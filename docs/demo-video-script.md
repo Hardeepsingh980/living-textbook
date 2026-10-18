@@ -34,8 +34,8 @@ Every shot below is a phone recording, except the two cards (numbers and end car
 
 ### 3a. Every subject (0:22 to 0:47)
 
-**Biology, 0:22 to 0:34 (you have this).** The heart page from the class 7 science book (Transportation in Animals and Plants). Use the part where blood starts to flow through the heart on the printed diagram. If the tutor speaks in your recording, keep two or three seconds of it after the narrator line.
-- Narrator: "It works for every subject. On a biology page, blood flows through the heart, right on the printed diagram."
+**Graphs, 0:22 to 0:34 (you have this).** Your distance-time graph page. Use the part where the graph is plotted on the paper, point by point. If the tutor speaks in your recording, keep two or three seconds of it after the narrator line.
+- Narrator: "It works for every subject. On a graph page, the lesson plots distance against time, point by point, right on the paper."
 
 **Maths, 0:34 to 0:47 (you have this).** The SAS similarity page from the class 10 maths book (Triangles). Use the part where the two triangles move: one angle stays equal while the sides around it change in the same ratio.
 - Narrator: "On a maths page, the two triangles move to show why the SAS rule makes them similar."
@@ -139,7 +139,7 @@ Read this if you record your own voice. The app's lines are in brackets.
 
 > [Tutor: A simple pendulum moves back and forth in what we call an oscillatory motion.]
 > Most students have no tutor or lab at home. But every student has a textbook. Living Textbook turns its pages into lessons you can see, hear and talk to.
-> It works for every subject. On a biology page, blood flows through the heart, right on the printed diagram. On a maths page, the two triangles move to show why the SAS rule makes them similar.
+> It works for every subject. On a graph page, the lesson plots distance against time, point by point, right on the paper. On a maths page, the two triangles move to show why the SAS rule makes them similar.
 > Nothing here is prepared. Pick any page. Gemini reads it and builds the lesson in about fifteen seconds.
 > A Gemini Live tutor explains it. You can stop it at any time, with your voice. [Student: Wait. What is one oscillation?] [Tutor answers]
 > Change a number, and the page changes with it. [Tutor: the time period becomes longer]
@@ -154,7 +154,7 @@ Read this if you record your own voice. The app's lines are in brackets.
 ## What to record
 
 You already have:
-1. The heart page (3a).
+1. The distance-time graph page (3a).
 2. The SAS similarity page (3a).
 3. The old man story from Honeycomb (3h).
 
@@ -180,7 +180,7 @@ The diagram (3i) and the cards (Pay, end card) can come from the reference video
 | Feedback | Where |
 |---|---|
 | 1. No problem statement | Why (0:10) |
-| 2. "Any page" not proven | 3a: biology and maths pages; 3b: a page nobody prepared, in one take |
+| 2. "Any page" not proven | 3a: a graph page and a maths page; 3b: a page nobody prepared, in one take |
 | 3. Hindi missing | 3f: a Hindi page and a Hindi answer |
 | 4. Trust narrated, not shown | 3e: the green check, "expected 0.25 A, got 0.25 A" |
 | 5. Process narration too early | One line only, during the wait in 3b |
