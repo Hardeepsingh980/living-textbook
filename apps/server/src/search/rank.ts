@@ -33,7 +33,8 @@ export function fuse(ix: SearchIndex, pq: ParsedQuery, dense: Scored[], lex: Lex
   for (const l of lex) {
     const c = by.get(l.doc) ?? { doc: l.doc, fused: 0, score: 0 };
     c.lex = l;
-    c.fused += w.lex * l.score + (l.exact ? w.exact : 0);
+    // a name typed exactly counts extra, except that a concept's name does not outrank its pictures when a picture was asked for
+    c.fused += w.lex * l.score + (l.exact && !(pq.intent === 'figure' && ix.docs[l.doc]!.t !== 'figure') ? w.exact : 0);
     by.set(l.doc, c);
   }
   for (const c of by.values()) {

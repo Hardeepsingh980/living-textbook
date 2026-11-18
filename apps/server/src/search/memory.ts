@@ -87,6 +87,8 @@ export class SearchIndex {
   private serial = 0;
 
   private figOrder: number[] = [];
+  /** concept key -> the figures and pages tagged with it */
+  private tagged = new Map<string, number[]>();
 
   constructor(meta: IxMeta, vectors: Int8Array) {
     this.version = meta.version; this.builtAt = meta.builtAt; this.dims = meta.dims; this.docs = meta.docs; this.paths = meta.paths ?? {};
@@ -208,8 +210,8 @@ export class SearchIndex {
       else if (d.t === 'figure') {
         const nums = d.label ? fold(d.label).split(' ').filter((w) => /^\d+$/.test(w)) : [];
         if (nums.length) this.addEntry(i, 'label', d.label!, nums);
-        for (const k of d.tags) this.addEntry(i, 'tag', '', k.split(' '));
-      } else if (d.t === 'page' || d.t === 'chapter') for (const k of d.tags) this.addEntry(i, 'tag', '', k.split(' '));
+        for (const k of d.tags) { this.addEntry(i, 'tag', '', k.split(' ')); this.tag(k, i); }
+      } else if (d.t === 'page' || d.t === 'chapter') for (const k of d.tags) { this.addEntry(i, 'tag', '', k.split(' ')); if (d.t === 'page') this.tag(k, i); }
       else if (d.t === 'book') { const b = this.books.get(d.b); if (b) this.addEntry(i, 'alias', `${b.subjectLabel} ${b.classLevel}`); }
     });
     const E = this.eDoc.length;
@@ -218,6 +220,10 @@ export class SearchIndex {
     this.maxIdf = Math.log(1 + E);
     this.sAcc = new Float32Array(E); this.sCnt = new Uint8Array(E); this.sNice = new Uint8Array(E); this.sMask = new Uint16Array(E); this.sBest = new Float32Array(E); this.sWord = new Uint32Array(E); this.sSeen = new Uint32Array(E);
   }
+
+  private tag(key: string, doc: number) { const l = this.tagged.get(key); if (l) l.push(doc); else this.tagged.set(key, [doc]); }
+  /** The figures and pages that show or teach a concept. */
+  taggedWith(key: string): number[] { return this.tagged.get(key) ?? []; }
 
   private idf(token: string) { return Math.log(1 + this.eDoc.length / (1 + (this.postings.get(token)?.length ?? 0))); }
   hasWord(token: string) { return this.postings.has(token); }
