@@ -115,7 +115,9 @@ const wordsOn = (text: string | undefined) => (text ?? '').replace(/Reprint\s*\d
 const forNotes = (p: LibChapter['pages'][number]) => p.kind === 'other' && !p.figures.length && /\b(blank|lined|dot grid|notes page|doodles)\b/i.test(p.summary ?? '');
 const TWIN = 0.985;
 async function buildPageVectors(lib: LibrarySnapshot) {
-  const pages = lib.chapters.flatMap((c) => c.pages.filter((p) => !NO_LESSON.has(p.kind) && !forNotes(p) && (p.figures.length > 0 || wordsOn(lib.text.get(p.id)) >= 40)).map((p) => ({ id: p.id, subject: lib.books.find((b) => b.id === c.bookId)?.subject ?? '', rel: `books/${c.bookId}/ch${pad(c.n, 2)}/p${pad(p.n, 3)}.jpg` })));
+  // a sheet to cut out or draw on (an activity or other page with almost no words) is confirmed against blank pages
+  // too (measured: a doodle page against a cone's net, 0.71), so a page with a figure must be a page of the lesson
+  const pages = lib.chapters.flatMap((c) => c.pages.filter((p) => !NO_LESSON.has(p.kind) && !forNotes(p) && (wordsOn(lib.text.get(p.id)) >= 40 || (p.figures.length > 0 && p.kind !== 'activity' && p.kind !== 'other'))).map((p) => ({ id: p.id, subject: lib.books.find((b) => b.id === c.bookId)?.subject ?? '', rel: `books/${c.bookId}/ch${pad(c.n, 2)}/p${pad(p.n, 3)}.jpg` })));
   const pcache = new EmbedCache(path.join(CACHE_DIR, 'pages'), config.embedModel, EMBED_DIMS);
   const keys = new Map<string, string>();
   await pool(pages, 32, async (p) => { const b = await libFiles.read(p.rel); if (b) keys.set(p.id, pcache.key('image', b)); });
