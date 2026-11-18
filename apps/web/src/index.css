@@ -256,6 +256,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 /* sheet: a page of notes */
 .sheet { position: fixed; inset: 0; background: color-mix(in srgb, var(--pencil) 45%, transparent); z-index: 20; display: grid; align-items: end; }
 .sheet-body { background: var(--paper); color: var(--pencil); border: 3px solid var(--pencil); border-bottom: 0; border-radius: 28px 60px 0 0 / 40px 28px 0 0; padding: var(--space-5) var(--space-4) calc(var(--space-4) + var(--safe-bottom)); max-height: 80vh; overflow: auto; display: grid; gap: var(--space-3); animation: rise var(--standard) var(--ease-out) 1; }
+.sheet-body .sheet-title { font-size: 24px; }
 .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); font-size: 16px; }
 .checks li { padding: 10px 12px; background: var(--white); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: var(--shadow-faint); }
 .checks li.fail { border-color: var(--marker); }

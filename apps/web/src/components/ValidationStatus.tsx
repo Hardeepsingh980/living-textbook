@@ -35,7 +35,7 @@ export function ValidationStatus({ compact = false }: { compact?: boolean }) {
       <button className={`seal ${l.cls}`} onClick={() => setOpen(true)} aria-label={compact ? `${l.text}: see the checks` : undefined} aria-haspopup="dialog" title={l.text}>{glyph}{compact ? '' : ` ${l.text}`}</button>
       {open && (
         <ChecksSheet onClose={() => setOpen(false)}>
-            <h3 id="checks-title">{l.text}</h3>
+            <h2 id="checks-title" className="sheet-title">{l.text}</h2>
             <p>{v.summary}{v.repaired ? ' I fixed a part that did not match the page before you saw it.' : ''}</p>
             {lowConfidence && <p className="muted">I am not sure that I read this page correctly.</p>}
             <ul className="checks">

@@ -240,7 +240,18 @@ const mainOf = () => document.querySelector<HTMLElement>('main, [role="main"]');
 /** One skip link for the screens that have none of their own, and a page title that says where the reader is. */
 function installPageHelp() {
   const skip = document.createElement('a');
-  skip.className = 'lt-skip'; skip.href = '#main'; skip.textContent = 'Skip to the main part';
+  skip.className = 'lt-skip'; skip.textContent = 'Skip to the main part';
+  // the link points at the screen's <main>, which changes with the screen: kept in step as screens are drawn
+  let pending = 0;
+  const sync = () => {
+    pending = 0;
+    const main = mainOf();
+    if (!main) { skip.removeAttribute('href'); skip.hidden = true; return; }
+    if (!main.id) main.id = 'lt-main';
+    skip.hidden = false; skip.href = `#${main.id}`;
+  };
+  new MutationObserver(() => { if (!pending) pending = requestAnimationFrame(sync); }).observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true });
+  sync();
   skip.addEventListener('click', (e) => {
     const main = mainOf(); if (!main) return;
     e.preventDefault();

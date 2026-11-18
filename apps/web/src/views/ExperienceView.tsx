@@ -40,7 +40,8 @@ const REVIEW = new URLSearchParams(location.search).has('review'); // chrome-fre
 const PRESENT = new URLSearchParams(location.search).has('present'); // whole page, title and captions, no controls: for recordings
 /** Desktops and landscape tablets: the page sits whole on the left and the lesson panel is docked at the right (the
  *  same query is in index.css, `.experience.wide`). */
-const WIDE_QUERY = '(min-width: 900px) and (min-aspect-ratio: 5/4)';
+// short and wide windows too (a phone held sideways, a laptop zoomed to 200%): there the page would be tiny above the panel
+const WIDE_QUERY = '(min-width: 900px) and (min-aspect-ratio: 5/4), (min-width: 600px) and (max-height: 520px) and (min-aspect-ratio: 5/4)';
 /** The docked panel's width on a wide screen, and the room kept under the page for the caption and controls elsewhere. */
 const panelWidth = (cw: number) => Math.round(Math.min(420, Math.max(320, cw * 0.3)));
 const reserveBelow = (cw: number) => (cw <= 440 ? 262 : 214);

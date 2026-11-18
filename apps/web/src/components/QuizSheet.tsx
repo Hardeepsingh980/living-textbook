@@ -71,7 +71,7 @@ export function QuizSheet({ experienceId, meta, onClose, onExplain, onScore }: P
         {error && <div className="quiz-wait" role="alert"><span>{error}</span><button className="secondary small" onClick={onClose}>Back to the page</button></div>}
         {q && !done && (
           <div className="quiz-body" key={`${attempt}-${i}`}>
-            <h3 className="quiz-q" id="quiz-q" lang={langOf(q.q)}>{q.q}</h3>
+            <h2 className="quiz-q" id="quiz-q" lang={langOf(q.q)}>{q.q}</h2>
             <div className="quiz-options" role="group" aria-labelledby="quiz-q">
               {q.options.map((o, k) => {
                 const state = picked === null ? '' : k === q.answer ? 'right' : k === picked ? 'wrong' : 'dim';
