@@ -99,7 +99,7 @@
 .bk-lib.is-ready .bk-world { opacity: 1; }
 .bk-world.is-dragging { cursor: grabbing !important; }
 .bk-lib.is-3d .bk-top { position: absolute; left: 0; right: 0; top: 0; z-index: 4; padding: var(--space-3) var(--space-5) var(--space-5); pointer-events: none; flex-wrap: nowrap;
-  background: linear-gradient(to bottom, var(--paper) 0, color-mix(in srgb, var(--paper) 86%, transparent) 58%, color-mix(in srgb, var(--paper) 0%, transparent)); }
+  background: linear-gradient(to bottom, var(--paper) 0, var(--paper) calc(100% - 26px), color-mix(in srgb, var(--paper) 0%, transparent)); }
 .bk-lib.is-3d .bk-top-tags > *, .bk-lib.is-3d .bk-top h1, .bk-lib.is-3d .bk-tools > * { pointer-events: auto; }
 .bk-lib.is-3d .bk-top h1 { font-size: clamp(26px, 3.2vw, 38px); justify-self: start; }
 .bk-lib.is-3d .bk-status { font-size: 17px; }

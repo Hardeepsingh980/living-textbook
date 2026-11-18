@@ -147,7 +147,7 @@ export class World {
     this.stage.scene.add(this.scenery.group);
     const dpr = this.stage.size.dpr, bookPx = this.compact ? 88 : 108;
     const skinScale = clamp(Math.round(((bookPx * dpr) / 188) * 4) / 4, 0.75, this.stage.tier === 'full' ? 1.5 : 1);
-    this.shelves = new Shelves(this.stage, this.hall, this.scenery.frames, this.pictures, { skinScale, maxSkins: this.stage.tier === 'full' ? 120 : 64 });
+    this.shelves = new Shelves(this.stage, this.hall, this.scenery.frames, this.pictures, { skinScale, maxSkins: this.stage.tier === 'full' ? (this.compact ? 72 : 110) : 48 }); // about 0.4 MB of picture memory each on a phone
     this.shelves.onChange = () => this.ev.onFrame?.();
     this.stage.scene.add(this.shelves.group);
     if (this.lettered) this.scenery.letter();
@@ -167,13 +167,17 @@ export class World {
     const slack = this.compact ? 1 : 1.3;
     this.frames.clear();
     for (const s of this.hall.cases) {
-      // a narrow screen gives the books all its room: the sign over the bookcase may go out of view (the heading says it)
-      const c = s.cas!, top = c.height + (this.compact ? 0.035 : DIM.signGap + DIM.signH + 0.05), bottom = -0.05, tall = top - bottom;
+      const c = s.cas!, bottom = -0.05, withSign = c.height + DIM.signGap + DIM.signH + 0.05;
+      // A narrow screen gives the books all its room. A low bookcase is shown whole, with its sign; a tall one starts
+      // at its crown, with its sign above the picture under the heading (which says the same), and is moved by hand.
+      const seenNear = (free.h / h) * 2 * distW * tan;
+      const top = this.compact && withSign - bottom > seenNear ? c.height + 0.035 : withSign, tall = top - bottom;
       const distH = (h * tall) / (2 * tan * free.h * 0.97);
       const dist = Math.min(R - 0.45, Math.max(distW, Math.min(distH, distW * slack)));
       const seen = (free.h / h) * 2 * dist * tan;
       const fits = tall <= seen + 0.001;
-      const yMax = fits ? (top + bottom) / 2 : top - seen / 2, yMin = fits ? yMax : bottom + seen / 2;
+      // shown whole with its sign: in the middle. Else its crown sits at the top of the free part of the screen.
+      const yMax = fits && top === withSign ? (top + bottom) / 2 : top - seen / 2, yMin = fits ? yMax : bottom + seen / 2;
       this.frames.set(s.index, { dist, yHome: yMax, yMin, yMax });
     }
     this.hallView = { dist: Math.min(2 * R - 0.7, R * 1.66), eye: 1.8, look: Math.min(1.0, this.hall.wallH * 0.4) };

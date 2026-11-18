@@ -128,7 +128,7 @@ export default function Stage3D(props: Stage3DProps) {
       onView: (v) => latest.current.onAround(v === 'hall'),
       onLost: () => latest.current.onLost(),
       onSlow: () => latest.current.onSlow(),
-      onReady: () => { markIntroSeen(); latest.current.onReady(); },
+      onReady: () => { markIntroSeen(); try { performance.mark('lb-hall-ready'); } catch { /* an old browser */ } latest.current.onReady(); },
     });
     world.current = w;
     (window as unknown as { __lb3d?: World }).__lb3d = w; // for measuring from a test

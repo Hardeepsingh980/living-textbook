@@ -19,7 +19,7 @@ export function BookPage({ bookId }: { bookId: string }) {
     if (!book) return;
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
-      if (document.querySelector('[aria-modal="true"], [role="listbox"]') || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
+      if (document.querySelector('[aria-modal="true"], [role="listbox"]:not([hidden])') || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
       navigate(backToShelf(book).url);
     };
     window.addEventListener('keydown', key);

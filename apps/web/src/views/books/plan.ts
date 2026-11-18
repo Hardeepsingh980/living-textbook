@@ -3,7 +3,8 @@
 // subject, a bookend before each), and where every book stands. The 3D library and the plain shelves are both drawn
 // from this plan, so they always hold the same books in the same order. Nothing here draws anything.
 import type { LibCollection } from '@living-book/scene';
-import { SHELF_GROUPS, SUBJECT_LOOK, bookHash, onShelfOf, rememberedClass, type Catalog, type ShelfBook } from '../../lib/books';
+import type { Catalog, ShelfBook } from '../../lib/books';
+import { SHELF_GROUPS, SUBJECT_LOOK, bookHash, onShelfOf } from './subjects';
 
 export type Wing = LibCollection & { places: Place[] };
 export type Group = { key: string; label: string; books: ShelfBook[] };
@@ -129,7 +130,7 @@ export function nearestClass(w: Wing, cls: number): Place | undefined {
 }
 /** Where a reader arrives: the address, else their class in the first wing (remembered on this device or from their
  *  profile); nothing when we do not know their class yet. */
-export function arrivalPlace(wings: Wing[], knownClass: number | null = rememberedClass()): Place | undefined {
+export function arrivalPlace(wings: Wing[], knownClass: number | null): Place | undefined {
   const asked = placeFromAddress(wings);
   if (asked) return asked;
   const first = wings[0];
