@@ -25,6 +25,8 @@ import { getStory, matchStoryPage, scannedStory } from './lib/stories';
 import { navigate } from './lib/nav';
 import { currentReader, useReader } from './lib/firebase';
 import { GeminiSpark } from './components/GeminiSpark';
+import { OnboardingHost } from './components/onboarding/Onboarding'; // onboarding: the three questions, opened on demand
+import { useProfileSync } from './lib/profile';
 
 // The journey: the homepage (anyone can try a page, a few a day) → sign in → the app: Home (dashboard), Library,
 // Progress, and New (scan, photo, short video, chapter film). Lessons open at /x/<id> for anyone with the link.
@@ -66,6 +68,7 @@ export function App() {
   const [signinMessage, setSigninMessage] = useState('');
   const [reading, setReading] = useState(false);
   const reader = useReader();
+  useProfileSync(); // onboarding: the reader's profile, on this device and on the account
   const status = useStore((s) => s.status);
   const beginGeneration = useStore((s) => s.beginGeneration);
   const applyEvent = useStore((s) => s.applyEvent);
@@ -149,6 +152,7 @@ export function App() {
   const sheet = <>
     {signinMessage && !reader ? <SignInSheet message={signinMessage} onClose={() => setSigninMessage('')} /> : null}
     {reading && route.name !== 'capture' ? <div className="scan-reading" role="status"><GeminiSpark state="thinking" size={20} />Reading the page</div> : null}
+    <OnboardingHost />{/* onboarding: opens only when the home, the shelves or the account menu ask */}
   </>;
   const shell = (place: Place, body: React.ReactNode, title?: string, line?: string) => (
     <SignInGate title={title} line={line}><AppShell place={place} onPhoto={onPhoto}>{body}</AppShell>{sheet}</SignInGate>
