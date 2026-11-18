@@ -11,6 +11,7 @@ import { DevelopersView } from './views/DevelopersView';
 import { DocsView } from './views/DocsView';
 import { StoryView } from './views/StoryView';
 import { NewStoryView } from './views/NewStoryView';
+import { LegalView } from './views/LegalView';
 import { isEmbed, embedKey, embedParent, embedLessonPath, embedScanPath, postToHost } from './lib/embed';
 import { AppShell, type Place } from './components/AppShell';
 import { SignInGate } from './components/SignInGate';
@@ -145,6 +146,7 @@ export function App() {
     <SignInGate title={title} line={line}><AppShell place={place} onPhoto={onPhoto}>{body}</AppShell>{sheet}</SignInGate>
   );
 
+  const legal = /^\/(privacy|terms|parents)\/?$/.exec(location.pathname); if (legal) return <LegalView page={legal[1] as 'privacy' | 'terms' | 'parents'} />;
   switch (route.name) {
     case 'embedLesson': return <ExperienceView embed fromScanner={route.fromScanner} onBack={() => { reset(); navigate(embedScanPath()); }} />;
     case 'embedScan': return <ScanExperience autoStart embed onCapture={onCapture} onBack={() => postToHost('close')} />;
