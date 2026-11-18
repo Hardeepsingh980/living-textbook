@@ -43,7 +43,7 @@ export const MODELS = {
 };
 const CHUNK = 20;
 /** below these the crop is located again (whole) or dropped (figure) */
-const WHOLE_MIN = 0.4, FIGURE_MIN = 0.3, STRAY_MAX = 0.6;
+const WHOLE_MIN = 0.4, FIGURE_MIN = 0.3, STRAY_MAX = 0.6, TRIM_FROM = 0.4;
 
 type FigCache = {
   /** per page n: the boxes the first model gave, and the retry model's if it was asked */
@@ -196,15 +196,15 @@ export async function processChapter(book: ScopeBook, n: number, pdf: string): P
           const again = await tryBox(k, entry.refine[String(k)] ?? null, 'c');
           if (again && score(again) > score(c)) chosen[k - 1] = again;
         }
-        // stray text left: cut off thin strips of ink at the edges (a piece of a heading, a caption line)
-        for (let k = 1; k <= figs.length; k++) {
-          const c = chosen[k - 1];
-          if (!c || c.tags.stray <= STRAY_MAX) continue;
-          const t = trimFragments(ink, c.box);
-          if (iou(t, c.box) > 0.98) continue;
-          const again = await tryBox(k, t, 'd', true);
-          if (again && score(again) > score(c)) chosen[k - 1] = again;
-        }
+      }
+      // stray text left: cut off thin strips of ink at the edges (a piece of a heading, a caption line)
+      for (let k = 1; k <= figs.length; k++) {
+        const c = chosen[k - 1];
+        if (!c || c.tags.stray <= TRIM_FROM) continue;
+        const t = trimFragments(ink, c.box);
+        if (iou(t, c.box) > 0.98) continue;
+        const again = await tryBox(k, t, 'd', true);
+        if (again && score(again) > score(c)) chosen[k - 1] = again;
       }
       // keep the ones that pass; a box that is mostly another kept box is the same figure twice
       const kept: { k: number; c: NonNullable<Cand> }[] = [];

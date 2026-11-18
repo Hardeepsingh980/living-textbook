@@ -21,11 +21,13 @@ const err = (where: string, msg: string) => { errors.push(`${where}: ${msg}`); }
 const warn = (where: string, msg: string) => { warnings.push(`${where}: ${msg}`); };
 const zodErr = (where: string, e: any) => { for (const i of e.issues.slice(0, 5)) err(where, `${i.path.join('.')}: ${i.message}`); };
 
-const DEVA = /\p{Script=Devanagari}/u;
+const DEVA_ALL = /\p{Script=Devanagari}/gu;
 /** what we write ourselves: English, our own words, short */
 function ours(where: string, s: string | undefined, max: number) {
   if (!s) return;
-  if (DEVA.test(s)) err(where, `not English: "${s.slice(0, 60)}"`);
+  // a Hindi word quoted in an English sentence is fine; a sentence in Hindi is not
+  const deva = (s.match(DEVA_ALL) ?? []).length, latin = (s.match(/[A-Za-z]/g) ?? []).length;
+  if (deva > 0.3 * (deva + latin)) err(where, `not English: "${s.slice(0, 60)}"`);
   if (s.length > max) warn(where, `long (${s.length} characters): "${s.slice(0, 60)}..."`);
 }
 
