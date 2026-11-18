@@ -9,8 +9,8 @@ export type SpeechClock = () => { played: number; total: number; done: boolean }
 const HINDI = /[ऀ-ॿ]/;
 export const langOf = (text: string) => (HINDI.test(text) ? 'hi' : undefined);
 
-export function CaptionWords({ text, clock, demo = false }: { text: string; clock?: SpeechClock | null; demo?: boolean }) {
-  const on = useA11y((s) => s.profile.wordHighlight);
+export function CaptionWords({ text, clock, demo = false, forceOn = false, onWord }: { text: string; clock?: SpeechClock | null; demo?: boolean; forceOn?: boolean; onWord?: (el: HTMLElement) => void }) {
+  const on = useA11y((s) => s.profile.wordHighlight) || forceOn;
   const ruler = useA11y((s) => s.profile.readingRuler);
   const words = useMemo(() => timeWords(text), [text]);
   const [idx, setIdx] = useState(-1);
@@ -32,6 +32,7 @@ export function CaptionWords({ text, clock, demo = false }: { text: string; cloc
           if (el) { const top = el.getBoundingClientRect().top - clip.getBoundingClientRect().top + clip.scrollTop; const line = el.getBoundingClientRect().height; clip.scrollTop = Math.max(0, top - line * 1.2); }
           else clip.scrollTop = clip.scrollHeight;
         }
+        if (el && onWord) onWord(el);
         if (ruler && el) { const r = el.getBoundingClientRect(); dispatchEvent(new CustomEvent('lt:spoken', { detail: { y: r.top + r.height / 2, h: r.height } })); }
       }
       raf = requestAnimationFrame(tick);

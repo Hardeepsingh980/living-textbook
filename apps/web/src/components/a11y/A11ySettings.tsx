@@ -18,7 +18,7 @@ const SIZES = [{ v: 1, l: '100%' }, { v: 1.15, l: '115%' }, { v: 1.3, l: '130%' 
 const FONTS: { v: ReaderA11y['font']; l: string }[] = [{ v: 'default', l: 'Handwritten' }, { v: 'dyslexia', l: 'Lexend (dyslexia friendly)' }, { v: 'legible', l: 'Atkinson (very clear)' }];
 
 /** A row of choices of which exactly one is on: arrow keys move between them, as a radio group does. */
-function Choices<T extends string | number>({ label, hint, value, options, onPick }: { label: string; hint?: string; value: T; options: { v: T; l: string; title?: string }[]; onPick: (v: T) => void }) {
+export function Choices<T extends string | number>({ label, hint, value, options, onPick }: { label: string; hint?: string; value: T; options: { v: T; l: string; title?: string }[]; onPick: (v: T) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const onKey = (e: KeyboardEvent, i: number) => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
