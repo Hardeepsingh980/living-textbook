@@ -82,7 +82,8 @@ export const realFacts: Facts = {
   catalog: () => memo(catalogCache, catalogFlight, 'c', async () => {
     const books = new Map<string, BookFacts>();
     // the famous commercial books (listed only) first, so a hosted book with the same id wins
-    for (const b of (catalogueBooks as unknown as LibBook[]) ?? []) if (b?.id && ID_RE.test(b.id)) books.set(b.id, bookFacts({ ...b, source: 'catalogue', ready: false }));
+    // only books whose chapter list was confirmed are on the shelves (the library API applies the same rule)
+    for (const b of (catalogueBooks as unknown as (LibBook & { verified?: boolean })[]) ?? []) if (b?.id && ID_RE.test(b.id) && b.verified !== false) books.set(b.id, bookFacts({ ...b, source: 'catalogue', ready: false }));
     const cat = await libFiles.readJson<LibCatalog>('catalog.json').catch(() => null);
     for (const b of cat?.books ?? []) if (b?.id && ID_RE.test(b.id)) books.set(b.id, bookFacts(b));
     return { updatedAt: cat?.updatedAt ?? new Date(0).toISOString(), books };

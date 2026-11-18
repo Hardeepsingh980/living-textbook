@@ -398,7 +398,18 @@ if (fs.existsSync(webDist)) {
     return c.html(indexHtml(), 200, { 'Content-Security-Policy': `frame-ancestors ${ancestors}`, 'Cache-Control': 'no-cache' });
   });
   // every page goes out with the title, description and share card of its own address (see seo.ts)
-  app.get('*', async (c) => { const page = await pageHtml(c.req.path, indexHtml(), publicOrigin(c)); return c.html(page.html, 200, page.headers ?? {}); });
+  // The few query values that change what a page is about (the class of a shelf, the words of a search) go with it;
+  // anything else in the query string (tracking tags, filters) does not make a new page.
+  const seoPath = (c: Context) => {
+    const p = c.req.path;
+    const key = p === '/books' ? 'class' : p === '/search' ? 'q' : '';
+    const v = key ? (c.req.query(key) ?? '').slice(0, 80) : '';
+    return v ? `${p}?${key}=${encodeURIComponent(v)}` : p;
+  };
+  app.get('*', async (c) => {
+    const page = await pageHtml(seoPath(c), indexHtml(), publicOrigin(c));
+    return c.html(page.html, page.status === 404 ? 404 : 200, page.headers ?? {});
+  });
   console.log(`[web] serving ${webDist}`);
 }
 
