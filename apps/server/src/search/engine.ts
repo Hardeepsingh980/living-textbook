@@ -110,7 +110,7 @@ export class SearchEngine {
     const ix = this.ix;
     if (!ix || !q.trim()) return [];
     const pq = parseQuery(q);
-    const lex = ix.match(pq, { typing: true, limit: 120 });
+    const lex = { hits: this.withTagged(ix, ix.match(pq, { typing: true, limit: 120 }).hits, { ...pq, intent: 'figure' }, {}) };
     const caps: Partial<Record<IxType, number>> = pq.intent === 'figure' ? { figure: 4, concept: 3, chapter: 2, book: 1 } : { concept: 4, figure: 3, chapter: 2, book: 2 };
     const out: (RichSuggestion & { s: number })[] = [];
     const used: Record<string, number> = {};
@@ -209,7 +209,11 @@ export class SearchEngine {
 
     // 4. what is kept: scored candidates that are at least about a related topic; without scores, the cheap order
     let list: Candidate[];
-    if (ranked) list = picked.filter((c) => (c.rel ?? 0) >= 0.4).sort((a, b) => b.score - a.score);
+    if (ranked) {
+      // a picture was asked for: among answers about as good, the picture comes first
+      if (pq.intent === 'figure') for (const c of picked) if (ix.docs[c.doc]!.t === 'figure' && (c.rel ?? 0) >= 0.5) c.score = Math.min(1, c.score + 0.1);
+      list = picked.filter((c) => (c.rel ?? 0) >= 0.4).sort((a, b) => b.score - a.score);
+    }
     else {
       const top = Math.max(1e-6, picked[0]?.fused ?? 0);
       list = picked.filter((c) => c.fused >= top * 0.45).map((c) => ({ ...c, score: Math.min(1, c.fused / Math.max(1, top)) * 0.9 }));
