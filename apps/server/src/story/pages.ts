@@ -5,6 +5,7 @@
 import sharp from 'sharp';
 import { clients, generateJson, imagePart } from '../gemini.js';
 import { store } from '../store.js';
+import { decide } from '../decide.js';
 import type { StoryDoc } from './types.js';
 
 export type PageEntry = {
@@ -27,6 +28,11 @@ const EMBED_MODEL = process.env.PAGE_EMBED_MODEL || 'gemini-embedding-2';
 // scores about the same against every story (0.01 apart at most). So the gap to the next story decides, and Gemini
 // confirms anything that is not the page itself.
 const EXACT = 0.93, NEAR = 0.76, MARGIN = 0.03;
+/** The Decisions API's yes-probability above which a photo counts as a page of the story. Measured 2026-11-19
+ *  (scripts/story-same-bench.mts, 219 photo-story pairs: 19 pages of five stories and phone-like copies, against every
+ *  story, plus other tales of the same book): true pairs scored 0.82 or more, false pairs 0.53 at most, so 0.7 got all
+ *  219 right (the quick model also 219/219), in 0.68 s p50 against 1.2 s. */
+export const SAME_STORY_AT = 0.7;
 
 /** A page photo (or a scan) as a 3072-number vector. */
 export async function embedPage(image: Buffer): Promise<number[]> {
@@ -83,7 +89,25 @@ export async function matchPage(photo: Buffer, opts: { locate?: boolean } = {}):
   return { storyId: story.id, page: best.e.page, score: Math.round(best.s * 1000) / 1000, exact, title: story.title, status: story.status, ...located };
 }
 
-async function sameStory(photo: Buffer, story: StoryDoc): Promise<boolean> {
+/** Is the photo a page of this story? SAME_STORY=model asks the quick model instead of the Decisions API. */
+export async function sameStory(photo: Buffer, story: StoryDoc): Promise<boolean> {
+  if (process.env.SAME_STORY !== 'model') {
+    const p = await sameStoryP(photo, story).catch(() => null);
+    if (p !== null) return p >= SAME_STORY_AT;
+  }
+  return sameStoryModel(photo, story);
+}
+
+/** The probability that the photo is a page of this story, from the Decisions API (or null when it does not answer). */
+export async function sameStoryP(photo: Buffer, story: StoryDoc): Promise<number> {
+  const cast = story.characters.map((c) => c.name).join(', ');
+  const d = await decide([{ image: await sharp(photo).rotate().resize(1024, 1024, { fit: 'inside' }).jpeg({ quality: 80 }).toBuffer(), resolution: 'medium' }], {
+    same: { type: 'yesno', ask: `Is this photo a page of the story "${story.title}"${story.book ? ` from the book ${story.book}` : ''}? The story's characters: ${cast}. What happens in it: ${story.summary}`, yes: 'A page of this story (any page of it).', no: 'A page of another story or book, or not a page.' },
+  }, { label: 'page-same-story', timeoutMs: 6000, noFallback: true });
+  return d.answers.same.yes;
+}
+
+export async function sameStoryModel(photo: Buffer, story: StoryDoc): Promise<boolean> {
   const cast = story.characters.map((c) => c.name).join(', ');
   const r = await generateJson<{ same: boolean }>({
     model: 'quick', label: 'page-same-story', maxTokens: 60, thinking: 'minimal', mediaResolution: 'low',

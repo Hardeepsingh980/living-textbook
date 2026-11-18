@@ -43,6 +43,8 @@ export type VerificationCheck = {
   detail: string;
   /** a claim that is correct and agrees with the page, but that the page itself does not state: a note, not a failure */
   beyond?: boolean;
+  /** for a check graded by the Decisions API: the calibrated probability (0..1) that the page supports the text */
+  confidence?: number;
 };
 export type Verification = {
   status: 'verified-page' | 'checked-independently' | 'faithful' | 'unverified' | 'failed';
@@ -52,6 +54,10 @@ export type Verification = {
 };
 
 export type StageName = 'upload' | 'read' | 'understand' | 'build' | 'narrate' | 'voice' | 'illustrate' | 'verify' | 'track' | 'save';
+
+/** One model call of a lesson: which step asked (`label`), which model answered, when it returned (`t`, ms since the
+ *  capture), how long it took, when its first words arrived, and what it cost. Sent with the `done` event. */
+export type CallUsage = { label: string; model: string; t: number; ms: number; ttfbMs?: number; inTokens: number; outTokens: number; thoughtTokens: number; costUsd: number };
 
 export type AudioClipKind = 'opener' | 'narration' | 'line';
 
@@ -66,7 +72,7 @@ export type PipelineEvent =
   | { type: 'tracking'; url: string; width: number; height: number; trackPts: number[]; t: number }
   | { type: 'verification'; data: Verification; version?: number; t: number }
   | { type: 'ready'; t: number; experienceId: string }   // scene v1 + narration + verification are in; upgrades may follow
-  | { type: 'done'; t: number; timings: Record<string, number>; costUsd: number; experienceId: string }
+  | { type: 'done'; t: number; timings: Record<string, number>; costUsd: number; experienceId: string; usage?: CallUsage[] }
   | { type: 'error'; message: string; recoverable: boolean; t: number };
 
 export type QuizQuestion = { q: string; options: string[]; answer: number; why: string };

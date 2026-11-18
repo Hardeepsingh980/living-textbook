@@ -1,0 +1,22 @@
+# The fixed page set of the model comparison of November 2026 (docs/research/models-2026-11.md).
+# Ten synthetic pages (in git, with truth files) and eight textbook pages (eval/pages-ncert is not in git: copy the
+# files there from your own NCERT downloads, or from the main checkout). Run with:
+#   node eval/run.mjs --server http://localhost:8101 --set eval/sets/models-2026-11.txt --name baseline
+pages/synthetic-biology-photosynthesis.jpg
+pages/synthetic-geography-water-cycle.jpg
+pages/synthetic-hindi-free-fall.jpg
+pages/synthetic-history-timeline.jpg
+pages/synthetic-maths-pythagoras.jpg
+pages/synthetic-nonfiction-rainbow.jpg
+pages/synthetic-physics-free-fall.jpg
+pages/synthetic-physics-ohms-law.jpg
+pages/synthetic-picture-book-boat.jpg
+pages/synthetic-story-fox-crow.jpg
+pages-ncert/ncert-c10-maths-lamppost-shadow.jpg
+pages-ncert/ncert-c10-maths-proportionality.jpg
+pages-ncert/ncert-c10-science-ohms-law.jpg
+pages-ncert/ncert-c10-science-refraction-slab.jpg
+pages-ncert/ncert-c10-science-resistors-series.jpg
+pages-ncert/ncert-c7-science-distance-time-graph.jpg
+pages-ncert/ncert-c7-science-pendulum.jpg
+pages-ncert/ncert-c3-hindi-seekho-poem.jpg

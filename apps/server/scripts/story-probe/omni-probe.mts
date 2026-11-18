@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { clients } from '../../src/gemini.js';
 const [out, prompt, image, mode = 'both'] = process.argv.slice(2);
 const { ai } = await clients();
-const MODEL = process.env.OMNI_MODEL || 'gemini-omni-1.1-flash-preview';
+const MODEL = process.env.OMNI_MODEL || 'gemini-omni-1.2-flash';
 const img = image ? { data: fs.readFileSync(image).toString('base64'), mime: image.endsWith('.png') ? 'image/png' : 'image/jpeg' } : null;
 if (mode === 'both' || mode === 'interactions') {
   const t0 = Date.now();
