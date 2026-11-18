@@ -4,7 +4,22 @@
 // reader with credit. 'catalogue' books are famous commercial books that are only listed (title, chapters, topics):
 // their pages are never downloaded, stored or shown.
 
-export type LibSource = 'ncert' | 'catalogue';
+// 'open' books are hosted like NCERT books, under an open licence (Creative Commons, public domain) from any source.
+export type LibSource = 'ncert' | 'catalogue' | 'open';
+
+/** A collection is one wing of the library: school books by class, famous books we only list, open textbooks, and
+ *  whatever public knowledge is added later. The shelves, the search and the page credits are built from these, so
+ *  nothing in the app may assume that every book is an NCERT book. */
+export type LibCollection = {
+  id: string;                // 'ncert', 'famous', 'open-textbooks'
+  title: string;             // 'School books'
+  blurb: string;             // one line for the shelves
+  kind: 'school' | 'listed' | 'open';
+  byClass: boolean;          // its books are arranged by class 1..12
+  credit?: string;           // default credit of its books ('© NCERT')
+  licence?: string;          // default licence of its books ('CC BY 4.0')
+  sourceUrl?: string;
+};
 export type LibSubject =
   | 'maths' | 'science' | 'physics' | 'chemistry' | 'biology' | 'evs'
   | 'social-science' | 'history' | 'geography' | 'civics' | 'economics'
@@ -41,7 +56,13 @@ export type LibBook = {
   ready: boolean;            // its pages can be read here (false: only listed, for catalogue books and books not processed yet)
   coverUrl?: string;         // ncert only: the book's own cover page
   sourceUrl?: string;        // the book's official page
-  credit?: string;           // shown wherever a page of the book is shown ('© NCERT')
+  credit?: string;           // shown wherever a page of the book is shown ('© NCERT', '© OpenStax, CC BY 4.0')
+  collection?: string;       // the id of its LibCollection (missing: 'ncert' or 'famous', by `source`)
+  licence?: string;          // the licence its pages are shown under, when it is an open one ('CC BY 4.0')
+  licenceUrl?: string;
+  level?: string;            // for books outside classes 1..12 ('College', 'General'); classLevel is then 0
+  coverThumbUrl?: string;    // the cover, about 320 px wide: small enough to be a texture
+  coverColors?: { main: string; dark: string; light: string };  // taken from the cover, for the spine and the edges
 };
 
 export type LibPageKind = 'content' | 'exercise' | 'activity' | 'cover' | 'contents' | 'answers' | 'blank' | 'other';
@@ -92,7 +113,7 @@ export type LibPage = {
 export type LibChapter = LibChapterRef & { bookId: string; pages: LibPage[]; pdfUrl?: string };
 
 /** Every book on the shelves, with chapter titles but without pages. Small enough to send whole. */
-export type LibCatalog = { version: string; updatedAt: string; books: LibBook[] };
+export type LibCatalog = { version: string; updatedAt: string; books: LibBook[]; collections?: LibCollection[] };
 
 export const pageIdOf = (bookId: string, chapter: number, n: number) => `${bookId}-${String(chapter).padStart(2, '0')}-${String(n).padStart(3, '0')}`;
 export function parsePageId(id: string): { bookId: string; chapter: number; n: number } | null {

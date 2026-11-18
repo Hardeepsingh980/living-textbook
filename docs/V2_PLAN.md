@@ -169,3 +169,36 @@ cd apps/server && STORE=local PORT=<port> DEV_USERS=1 LB_USE_GCLOUD_TOKEN=1 \
 - Commit in small steps on your worktree branch, with plain messages. Never add an AI or Claude attribution line, a "Co-Authored-By" line or a robot emoji to a commit.
 - Write comments and UI text in plain English. Comments say why, not what.
 - Your final report is all the lead sees. Say what you built (files), what you verified and how, what you could not verify, what you changed outside your files, numbers you measured, and what should happen next. Do not claim something works unless you ran it.
+
+## 9. Added on 2026-11-19: a 3D library world, and a library for all public knowledge
+
+The owner asked for more after phase 1 was merged:
+
+- "Make the library section 3D, use actual covers from the book with proper animations": the library must look like an interactive 3D library world.
+- "Similarly add 3D things into the landing page as well for the wow factor."
+- "Do not limit it to NCERT books, this will grow into an all public knowledge library."
+- "Make sure this portrays an actual production product that people can use", and "the mobile experience is as good as web".
+- Deploy when everything is verified.
+
+### 9.1 Collections (the library is not an NCERT viewer)
+
+`GET /api/books` returns `collections: LibCollection[]` beside `books`, and every book carries `collection` (see `packages/scene/src/library.ts`). Today: `ncert` ("School books", by class, hosted, © NCERT), `famous` ("Famous books", listed only), `open-textbooks` (hosted under an open licence). More will follow. Rules for every screen and every text:
+
+- Never write "NCERT" where "the book" or "the library" is meant. A page's credit and its link to the original come from the book (`credit`, `licence`, `sourceUrl`), never from a constant.
+- A book may have no class (`classLevel: 0`, `level: 'College'`). Shelves by class are one way to arrange a collection, not the only one.
+- Only books we may host are hosted: NCERT (permission pending, with credit), open licences that allow it (CC BY, CC BY-SA, public domain), each with its licence shown. Never copyrighted books.
+
+### 9.2 Covers as textures
+
+Each hosted book has `coverUrl` (large). The API also gives `coverThumbUrl` (about 320 px, WebP) and `coverColors` (`main`, `dark`, `light`, taken from the cover) so a 3D book can wear its real cover and a matching spine. Listed-only books never show the publisher's cover: they wear a cover we draw. If a field is missing, the screen must still work (fall back to `coverUrl`, or to the drawn cover).
+
+### 9.3 3D on the web, done responsibly
+
+- The 3D code lives in `apps/web/src/three/**` (shared pieces: book model, materials, loaders, quality tiers) and is loaded only where it is shown (a separate chunk), never on the scanner or inside a lesson.
+- It must hold 60 frames a second on a mid-range Android phone: cap the pixel ratio, instance repeated meshes, keep textures small, stop drawing when off-screen or when the tab is hidden.
+- Every 3D screen keeps a plain version with the same content and actions: for reduced motion, for no WebGL, for weak devices, and for screen readers and the keyboard. The plain shelves that exist today are that version for the library.
+- 3D keeps the product's look: warm paper, pencil lines, hard shadows. Stylised, not photo-real. Colours come from the CSS variables where a colour is ours to choose.
+
+### 9.4 Ports for this round
+
+Trust 8110, 3D library 8112, open collections 8113, landing 3D 8114, mobile pass 8115.
