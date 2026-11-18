@@ -1,4 +1,4 @@
-// Small pieces the library's screens share: a book's spine, its cover (the NCERT cover, or one we draw), and the
+// Small pieces the library's screens share: a book's spine, its cover (its own cover, or one we draw), and the
 // loading and failure notes, all in the hand-drawn language.
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
@@ -38,33 +38,37 @@ export function SpineFace({ book }: { book: ShelfBook }) {
     <>
       <span className="bk-spine-top" aria-hidden="true"><Icon d={look.glyph} size={18} /></span>
       <span className="bk-spine-title" style={{ '--fs': `${fs}px` } as CSSProperties}>{title}</span>
-      <span className="bk-spine-foot" aria-hidden="true">{isListed(book) ? (book.series ? initials(book.series) : 'Book') : 'NCERT'}</span>
+      <span className="bk-spine-foot" aria-hidden="true">{imprint(book)}</span>
     </>
   );
 }
 const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+/** The few letters at the foot of a spine: the series of a listed book, the publisher of a hosted one. */
+const imprint = (b: ShelfBook) => (isListed(b) ? (b.series ? initials(b.series) : 'Book') : !b.publisher ? '' : b.publisher.length <= 7 ? b.publisher : initials(b.publisher));
+/** Where a book belongs, in words: its class, or its level when it has no class. */
+export const levelOf = (b: Pick<ShelfBook, 'classLevel' | 'level'>) => (b.classLevel >= 1 ? `Class ${b.classLevel}` : b.level || '');
 
-/** A cover we draw ourselves: the subject's paper and pattern, the title and the class. Used for commercial books
- *  (never their publisher's art) and for NCERT books whose cover is not here yet. */
+/** A cover we draw ourselves: the subject's paper and pattern, the title and the class. Used for books we only list
+ *  (never their publisher's art) and for hosted books whose cover is not here yet. */
 export function DrawnCover({ book, small = false }: { book: ShelfBook; small?: boolean }) {
   const look = lookOf(book);
   return (
-    <div className={`bk-drawn-cover look-${look.look} ${small ? 'small' : ''}`} role="img" aria-label={`Cover of ${book.title}${book.series ? ` by ${book.series}` : ''}, class ${book.classLevel}, drawn by us`}>
+    <div className={`bk-drawn-cover look-${look.look} ${small ? 'small' : ''}`} role="img" aria-label={`Cover of ${book.title}${book.series ? ` by ${book.series}` : ''}${levelOf(book) ? `, ${levelOf(book).toLowerCase()}` : ''}, drawn by us`}>
       <span className="bk-dc-band" aria-hidden="true" />
-      {book.series ? <span className="bk-dc-series">{book.series}</span> : <span className="bk-dc-series">{book.publisher || 'NCERT'}</span>}
+      <span className="bk-dc-series">{book.series || book.publisher}</span>
       <span className="bk-dc-title">{book.title}</span>
       <span className="bk-dc-glyph" aria-hidden="true"><Icon d={look.glyph} size={small ? 40 : 64} /></span>
-      <span className="bk-dc-class" aria-hidden="true"><small>Class</small>{book.classLevel}</span>
+      {book.classLevel >= 1 ? <span className="bk-dc-class" aria-hidden="true"><small>Class</small>{book.classLevel}</span> : null}
       <span className="bk-dc-subject">{book.subjectLabel}</span>
     </div>
   );
 }
 
-/** The book's own cover when we host it (NCERT), else a drawn one. */
+/** The book's own cover when we host it, else a drawn one. */
 export function Cover({ book, small = false, eager = false }: { book: ShelfBook; small?: boolean; eager?: boolean }) {
   const [broken, setBroken] = useState(false);
   if (!book.coverUrl || isListed(book) || broken) return <DrawnCover book={book} small={small} />;
-  return <img className="bk-cover-img" src={book.coverUrl} alt={`Cover of ${book.title}, class ${book.classLevel}`} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} />;
+  return <img className="bk-cover-img" src={book.coverUrl} alt={`Cover of ${book.title}${levelOf(book) ? `, ${levelOf(book).toLowerCase()}` : ''}`} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} />;
 }
 
 /** A pencil sketch of a book being looked for, with a line saying what is happening. */
