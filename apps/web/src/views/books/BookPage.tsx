@@ -2,17 +2,29 @@
 // A commercial book shows its chapters and topics (each topic is a search) and a way to scan the reader's own copy.
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon';
-import { Link } from '../../lib/nav';
-import { NotFound, bookUrl, firstPageUrl, getBook, pageUrl, peekBook, shelfUrl, type BookView } from '../../lib/books';
+import { Link, navigate } from '../../lib/nav';
+import { NotFound, bookUrl, firstPageUrl, getBook, pageUrl, peekBook, type BookView } from '../../lib/books';
 import { parsePageId } from '@living-book/scene';
-import { Cover, Failed, Loading, isListed } from './parts';
+import { Cover, Failed, Loading, isListed, levelOf } from './parts';
+import { backToShelf } from './view';
 
 export function BookPage({ bookId }: { bookId: string }) {
   const [book, setBook] = useState<BookView | undefined>(() => peekBook(bookId));
   const [error, setError] = useState<{ message: string; missing: boolean } | null>(null);
   const load = () => { setError(null); getBook(bookId).then(setBook, (e) => setError({ message: String(e?.message || e), missing: e instanceof NotFound })); };
   useEffect(load, [bookId]);
-  useEffect(() => { if (book) document.title = `${book.title}, class ${book.classLevel} | Living Textbook`; }, [book]);
+  useEffect(() => { if (book) document.title = `${book.title}${levelOf(book) ? `, ${levelOf(book).toLowerCase()}` : ''} | Living Textbook`; }, [book]);
+  // Escape puts the book back on its shelf (unless something on top of the page is open and wants the key)
+  useEffect(() => {
+    if (!book) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (document.querySelector('[aria-modal="true"], [role="listbox"]') || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
+      navigate(backToShelf(book).url);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [book]);
 
   if (error) return (
     <div className="site-page">
@@ -25,10 +37,11 @@ export function BookPage({ bookId }: { bookId: string }) {
 
   const listed = isListed(book);
   const start = firstPageUrl(book);
+  const back = backToShelf(book);
   return (
     <div className="site-page bk-book-page bk-enter">
       <nav className="bk-crumbs" aria-label="Where you are">
-        <Link to={shelfUrl(book.classLevel)} className="link"><Icon name="back" size={18} /> Class {book.classLevel} shelves</Link>
+        <Link to={back.url} className="link"><Icon name="back" size={18} /> {back.label}</Link>
       </nav>
 
       <section className="bk-book-hero">
@@ -38,7 +51,7 @@ export function BookPage({ bookId }: { bookId: string }) {
           {listed ? <span className="bk-tag-listed on-cover"><Icon name="bookmark" size={16} /> Listed only</span> : null}
         </div>
         <div className="bk-book-info">
-          <span className="bk-postit">{book.subjectLabel} &middot; Class {book.classLevel}</span>
+          <span className="bk-postit">{book.subjectLabel}{levelOf(book) ? <> &middot; {levelOf(book)}</> : null}</span>
           <h1>{book.title}<span className="marker-dot">.</span></h1>
           <p className="bk-book-by">{byline(book)}</p>
           {listed ? <ListedNote book={book} />
@@ -115,13 +128,21 @@ function ListedNote({ book }: { book: BookView }) {
   );
 }
 
-export function Credit({ book }: { book: Pick<BookView, 'credit' | 'sourceUrl' | 'title'> }) {
+/** Whose book this is, the licence it is shown under, and where the original is. All of it comes from the book. */
+export function Credit({ book }: { book: Pick<BookView, 'credit' | 'sourceUrl' | 'title' | 'licence' | 'licenceUrl'> }) {
+  const host = hostOf(book.sourceUrl);
+  if (!book.credit && !book.licence && !book.sourceUrl) return null;
+  const dot = <span aria-hidden="true">&middot;</span>;
   return (
     <p className="bk-credit">
-      <span>{book.credit || '© NCERT'}</span>
-      {book.sourceUrl ? <> &middot; <a href={book.sourceUrl} target="_blank" rel="noopener noreferrer" className="bk-out">Read the original on ncert.nic.in<Icon name="open" size={15} /><span className="bk-sr"> (opens in a new tab)</span></a></> : null}
+      {book.credit ? <span>{book.credit}</span> : null}
+      {book.licence ? <>{book.credit ? dot : null}{book.licenceUrl ? <a href={book.licenceUrl} target="_blank" rel="noopener noreferrer license" className="bk-out">{book.licence}<span className="bk-sr"> (the licence, opens in a new tab)</span></a> : <span>{book.licence}</span>}</> : null}
+      {book.sourceUrl ? <>{book.credit || book.licence ? dot : null}<a href={book.sourceUrl} target="_blank" rel="noopener noreferrer" className="bk-out">Read the original{host ? ` on ${host}` : ''}<Icon name="open" size={15} /><span className="bk-sr"> (opens in a new tab)</span></a></> : null}
     </p>
   );
+}
+function hostOf(url: string | undefined): string {
+  try { return url ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch { return ''; }
 }
 
 function FigureStrip({ book }: { book: BookView }) {

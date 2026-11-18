@@ -1,6 +1,6 @@
 // The book library in the browser: reading the library API, remembering the reader's class, how each subject looks
 // on a shelf, and bringing a library page alive through the app's normal lesson flow.
-import type { LibBook, LibChapter, LibFigure, LibPage, LibSubject, PipelineEvent } from '@living-book/scene';
+import type { LibBook, LibChapter, LibCollection, LibFigure, LibPage, LibSubject, PipelineEvent } from '@living-book/scene';
 import { ApiError, authHeaders } from './api';
 import { navigate } from './nav';
 import { useStore } from './store';
@@ -8,12 +8,12 @@ import { useStore } from './store';
 // ---- what the API sends (see apps/server/src/library/routes.ts)
 
 export type ShelfBook = LibBook & { classLevels?: number[] };
-export type Catalog = { version: string; updatedAt: string; books: ShelfBook[] };
+export type Catalog = { version: string; updatedAt: string; books: ShelfBook[]; collections?: LibCollection[] };
 export type BookView = ShelfBook & { bestFigures: LibFigure[]; lessonCount?: number };
 export type PageRef = { id: string; chapter: number; n: number; printed?: string; thumbUrl: string };
 export type PageView = LibPage & {
   prev?: PageRef; next?: PageRef; text?: string;
-  book: Pick<LibBook, 'id' | 'title' | 'classLevel' | 'subject' | 'subjectLabel' | 'language' | 'credit' | 'sourceUrl'>;
+  book: Pick<LibBook, 'id' | 'title' | 'classLevel' | 'subject' | 'subjectLabel' | 'language' | 'credit' | 'sourceUrl' | 'collection' | 'licence' | 'licenceUrl' | 'level' | 'publisher'>;
   chapterTitle: string; chapterPages: number;
 };
 
