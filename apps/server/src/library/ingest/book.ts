@@ -1,4 +1,4 @@
-// One book: unpack, cover, every chapter, book.json. A chapter that fails is recorded and the book goes on; the
+// One book: unpack, cover (NCERT's real front cover, ncertcover.ts), every chapter, book.json. A chapter that fails is recorded and the book goes on; the
 // next run tries only what is not done. The unpacked PDFs are deleted when every chapter is done.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +7,7 @@ import { writeCoverExtras, type CoverExtras } from '../covers.js';
 import { libFiles } from '../files.js';
 import { mapLimit } from './ai.js';
 import { processChapter } from './chapter.js';
+import { placeNcertCover } from './ncertcover.js';
 import { rel, WORK } from './paths.js';
 import { renderCover } from './render.js';
 import { baseBook, titleOf, type ScopeBook } from './scope.js';
@@ -29,7 +30,9 @@ export async function processBook(book: ScopeBook, opts: BookOptions = {}): Prom
   const archive = await unpack(book.id);
   st.extras = archive.extras;
   const tmp = path.join(WORK, 'tmp', `${book.id}-cover`);
-  const hasCover = await renderCover({ prelims: archive.prelims, coverJpg: archive.coverJpg, tmpDir: tmp, relCover: rel.cover(book.id) }).catch((e) => { st.notes.push(`cover: ${String(e?.message).slice(0, 120)}`); return false; });
+  // the real front cover NCERT serves (<id>cc.jpg); the archive's cover or first prelims page only when it has none
+  const hasCover = (await placeNcertCover(book.id).catch((e) => { st.notes.push(`ncert cover: ${String(e?.message).slice(0, 120)}`); return false; }))
+    || (await renderCover({ prelims: archive.prelims, coverJpg: archive.coverJpg, tmpDir: tmp, relCover: rel.cover(book.id) }).catch((e) => { st.notes.push(`cover: ${String(e?.message).slice(0, 120)}`); return false; }));
   const numbers = [...archive.chapters.keys()].sort((a, b) => a - b);
   if (numbers.length !== book.chapters && !st.notes.some((x) => x.startsWith('chapters:'))) st.notes.push(`chapters: the NCERT list says ${book.chapters}, the archive has ${numbers.length}`);
 
