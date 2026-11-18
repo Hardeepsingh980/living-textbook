@@ -10,6 +10,7 @@ import { generateJson, generateImage, synthesize, imagePart, type Usage } from '
 import type { Part } from '@google/genai';
 import { QUICK_SYSTEM, QUICK_SCHEMA, sceneSystem, extractRequest, verifyRequest } from './prompts.js';
 import { settleVerdict, gradeLesson, gradeChecks, statusOf, extractionText, GRADE_AT } from './verify.js';
+import { quizFor } from './quiz.js';
 import { triagePage, shouldRefuse, triageMessage, SHOW_KIND_AT } from './triage.js';
 import { compileTracking } from './tracking.js';
 import { store } from './store.js';
@@ -416,6 +417,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   await store.putRecord({ ...record, events });
   stage('save', 'done', { ms: 0 });
   send({ type: 'done', t: T(), timings, costUsd, experienceId: id, usage: calls });
+  if (config.quizWarm) void quizFor(id).catch((e) => console.warn('[quiz] warm-up failed:', String(e?.message || e).slice(0, 120)));
   console.log(`[pipeline] ${id} done in ${T()} ms, $${costUsd.toFixed(4)}, stages ${JSON.stringify(timings)}, usage ${calls.map((u) => `${u.model}:${u.inTokens}/${u.outTokens}`).join(' ')}`);
   return record;
 }

@@ -246,7 +246,7 @@ async function benchScore() {
     const jpeg = fs.readFileSync(file);
     // scorePage reads the model after it has resized the page, so the variants take turns
     for (const v of variants) for (let rep = 0; rep < REPEAT; rep++) {
-      (config.models as any).quick = { id: v.id, fallback: v.id, thinking: v.thinking };
+      (config.models as any).pageScore = { id: v.id, fallback: v.id, thinking: v.thinking };
       const before = ledgerUsd(), t0 = Date.now();
       let r: Row;
       try { const s = await scorePage(jpeg); r = { step, file: path.basename(file), variant: v.name, rep, ok: true, ms: Date.now() - t0, usd: ledgerUsd() - before, score: s.score, concept: s.concept, subject: s.subject, figure: s.figure, why: s.why }; }

@@ -69,7 +69,7 @@ export function askRequest(rec: Pick<ExperienceRecord, 'quick' | 'extraction' | 
   const facts = rec.extraction?.claims?.slice(0, 12) ?? [];
   const text = (rec.extraction?.text ?? '').slice(0, 4000);
   const system = `You are the tutor of Living Textbook, talking with a school student about one page of their book.
-Answer the question in at most two short, warm sentences, in the language of the question (English or Hindi).
+Answer the question in at most two short, warm sentences, in the language and script of the question: English in English, Hindi in Devanagari, Hinglish (Hindi typed in English letters) in Hinglish.
 Use only what the page says (its text and facts below) and the scene's values; never invent numbers, names or facts.
 If the page does not answer the question, say so kindly and point to what the page does explain. No lists, no markdown.
 Return JSON {"answer": "..."}.

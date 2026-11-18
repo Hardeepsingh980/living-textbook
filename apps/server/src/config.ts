@@ -40,8 +40,12 @@ export const config = {
     extract: model('EXTRACT', 'gemini-3.6-flash', 'gemini-3.8-flash', 'minimal'),
     verify: model('VERIFY', 'gemini-3.8-flash', 'gemini-3.6-flash', 'low'),
     // ---- around a lesson
-    quiz: model('QUIZ', 'gemini-3.6-flash', 'gemini-3.8-flash', 'minimal'),
-    ask: model('ASK', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'minimal'),           // the homepage's text preview of the tutor
+    // the quiz: Hydrogen wrote 70 of 72 good questions against 65 of 72 for 3.6 Flash (graded by the Decisions API),
+    // in 7 s against 3 s; it is written in the background once the lesson is saved (config.quizWarm), so no reader waits
+    quiz: model('QUIZ', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'low'),
+    // the homepage's text preview of the tutor: Hydrogen's answers kept to the page (grounded 0.95 against 0.87 for
+    // 3.1 Flash-Lite, 30 answers each), in 2.6 s against 1.2 s
+    ask: model('ASK', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'low'),
     pageScore: model('PAGE_SCORE', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'minimal'), // chapter films: which pages are worth a lesson
     listen: model('LISTEN', 'gemini-3.6-flash', 'gemini-3.8-flash', 'low'),                   // stories: is there speech in a clip's own sound
     image: model('IMAGE', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'),
@@ -69,6 +73,9 @@ export const config = {
   triage: process.env.CAPTURE_TRIAGE !== '0',
   /** the careful read starts with the quick read, without its language hint (pipeline.ts). EXTRACT_EARLY=0: after it */
   extractEarly: process.env.EXTRACT_EARLY !== '0',
+  /** write the quiz in the background as soon as a lesson is saved, so the first reader to open it does not wait for
+   *  the quiz model (about 7 s with Hydrogen). QUIZ_WARM=0 turns it off: the quiz is then written when first asked. */
+  quizWarm: process.env.QUIZ_WARM !== '0',
   embedModel: process.env.EMBED_MODEL || 'gemini-embedding-2',
   // USD per 1M tokens (standard paid tier, read from the pricing page on 2026-11-18); used for the cost line of each
   // lesson and for the spend ledger. Carbon and Argon double on 2026-12-01; 3.6 and 3.8 Flash double on 2027-01-01.
