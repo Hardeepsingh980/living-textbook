@@ -80,9 +80,15 @@ If the pages are not a fiction story, answer {"isStory": false}.`;
 export async function planStory(pages: Buffer[], spend: (model: string, usd: number) => void): Promise<StoryPlan> {
   let note = '';
   for (let attempt = 0; ; attempt++) {
-    const r = await generateJson<any>({
+    const ask = (extra: string) => generateJson<any>({
       model: 'storyPlan', system: SYSTEM, label: 'story-plan', maxTokens: 16000, thinking: 'medium', temperature: 0.6, mediaResolution: 'high',
-      parts: [...pages.map((b, i) => [{ text: `Page ${i} of ${pages.length}:` }, imagePart(b)]).flat(), { text: `Plan the film for these ${pages.length} pages.${note}` }] as any,
+      parts: [...pages.map((b, i) => [{ text: `Page ${i} of ${pages.length}:` }, imagePart(b)]).flat(), { text: `Plan the film for these ${pages.length} pages.${note}${extra}` }] as any,
+    });
+    // a plan this long sometimes comes back as broken JSON (Argon, 1 of 5 plans on 2026-11-19): one more try
+    const r = await ask('').catch((e) => {
+      if (!/JSON/i.test(String(e?.message))) throw e;
+      console.warn(`[story] plan was not valid JSON (${String(e?.message).slice(0, 100)}); planning again`);
+      return ask(' Answer with strictly valid JSON: every string quoted and escaped, no trailing commas.');
     });
     spend(r.usage.model, r.usage.costUsd);
     const plan = normalizePlan(r.json);

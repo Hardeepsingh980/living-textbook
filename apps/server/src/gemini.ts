@@ -167,6 +167,9 @@ export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJs
     catch (e: any) {
       // say why the JSON is broken when the model simply ran out of room (callers retry on "JSON" in the message)
       if (finish === 'MAX_TOKENS') throw new Error(`no complete JSON in model output: the answer was cut at the token limit (${outTokens} answer + ${thoughtTokens} thinking tokens)`);
+      // RECITATION: the Developer API (the API key: Carbon) stops an answer that copies long printed text, such as a
+      // book's sentences (measured 2026-11-19 on the story planner); SAFETY and the like also leave half an answer
+      if (finish && finish !== 'STOP') throw new Error(`no complete JSON in model output: the model stopped with ${finish}`);
       throw e;
     }
     return { json, text, usage: u };
