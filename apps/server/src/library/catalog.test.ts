@@ -128,7 +128,7 @@ describe('the library', () => {
   const stock = () => memFiles({
     'catalog.json': JSON.stringify({ version: 'v7', updatedAt: '2026-11-18T10:00:00.000Z', books: [ncert(), ncert({ id: 'kebo1', title: 'Biology', classLevel: 11, subject: 'biology', subjectLabel: 'Biology', chapters: [], pageCount: 0, ready: false, coverUrl: undefined }), { id: 'Bad Id', title: 'x' }, ncert()] }),
     'books/jesc1/ch01.json': JSON.stringify(chapter(1, [page(1, { figures: [figure({ id: 'jesc1-01-001-f1', lessonId: 'from-the-file' })], lessonId: 'from-the-file', text: 'words' }), page(2)])),
-    'books/jesc1/ch03.json': JSON.stringify(chapter(3, [page(2, { figures: [figure({ box: { x: 0.9, y: 0.5, w: 0.4, h: 0.9 } }), figure({ box: null })] }), page(1)])),
+    'books/jesc1/ch03.json': JSON.stringify(chapter(3, [page(2, { figures: [figure({ box: { x: 0.9, y: 0.5, w: 0.4, h: 0.9 } }), figure({ box: null as any })] }), page(1)])),
     'books/jesc1/ch01/p001.txt': 'Light travels in straight lines.',
     'books/jesc1/ch01/p001.jpg': 'JPEG',
   });
