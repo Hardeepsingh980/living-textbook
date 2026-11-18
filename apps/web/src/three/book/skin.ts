@@ -76,10 +76,12 @@ export type SkinInput = {
   cover?: CanvasImageSource | null;
   /** canvas pixels per skin unit: 1 for a shelf, 2 to 3 for a book held close */
   scale?: number;
+  /** width over height of the book's front face: the cover is drawn to that shape, never stretched */
+  aspect?: number;
 };
 
 /** Paint the whole skin. The canvas is sized here. */
-export function drawSkin(canvas: HTMLCanvasElement, { look, theme: t, cover, scale: k = 1 }: SkinInput) {
+export function drawSkin(canvas: HTMLCanvasElement, { look, theme: t, cover, scale: k = 1, aspect }: SkinInput) {
   canvas.width = Math.round(SKIN.W * k); canvas.height = Math.round(SKIN.H * k);
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -88,14 +90,18 @@ export function drawSkin(canvas: HTMLCanvasElement, { look, theme: t, cover, sca
   // a little of each face's own colour around it, so nothing dark creeps in at its border when drawn small
   const bleed = (r: Box, fill: string) => { ctx.fillStyle = fill; ctx.fillRect(r.x - 2 * k, r.y - 2 * k, r.w + 4 * k, r.h + 4 * k); };
 
+  const real = look.state === 'ready' && cover ? (cover as Sized) : null;
+  const strip = real ? spineStrip(real) : 0;
   if (look.state === 'soon') {
     ghostCover(ctx, front, look, t, k, rnd);
     ghostSpine(ctx, spine, look, t, k, rnd);
   } else {
-    if (look.state === 'ready' && cover) { bleed(front, cssOf(c.flat)); realCover(ctx, front, cover, t, k); }
+    if (real) { bleed(front, cssOf(c.flat)); realCover(ctx, front, real, t, k, strip, aspect ?? SKIN.front.w / SKIN.front.h); }
     else { bleed(front, t.white); drawnCover(ctx, front, look, t, k, rnd); }
     bleed(spine, c.spine);
-    paintSpine(ctx, spine, look, t, k, c, rnd);
+    // the cover carries its own spine: wear it, with the same roundness as a spine we paint
+    if (real && strip) { ctx.imageSmoothingQuality = 'high'; ctx.drawImage(real, 0, 0, real.width * strip * 0.92, real.height, spine.x, spine.y, spine.w, spine.h); spineRound(ctx, spine, t); }
+    else paintSpine(ctx, spine, look, t, k, c, rnd);
   }
 
   // page edges: thin pencil lines across the thickness
@@ -107,10 +113,57 @@ export function drawSkin(canvas: HTMLCanvasElement, { look, theme: t, cover, sca
   bleed(scaled(SKIN.back, k), look.state === 'soon' ? cssOf(c.flat) : c.spine);
 }
 
+type Sized = CanvasImageSource & { width: number; height: number };
+const strips = new WeakMap<object, number>();
+/** Many publisher's covers are a scan of the whole jacket: a strip of spine runs down their left edge, ending at a
+ *  fold. Where is that fold, as a share of the width (0: there is none)? A fold is a column where the colour changes
+ *  sharply on most rows while the columns a little to each side do not: busy pictures change everywhere, so they do
+ *  not count. Looked at on a small copy, once per picture. */
+export function spineStrip(pic: Sized): number {
+  const known = strips.get(pic);
+  if (known !== undefined) return known;
+  let found = 0;
+  try {
+    const W = 120, H = 172, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(pic, 0, 0, W, H);
+    const d = g.getImageData(0, 0, Math.ceil(W * 0.22), H).data, row = Math.ceil(W * 0.22) * 4;
+    const y0 = Math.floor(H * 0.03), y1 = Math.ceil(H * 0.97);
+    const hit = (x: number) => {
+      let n = 0;
+      for (let y = y0; y < y1; y++) {
+        const a = y * row + (x - 1) * 4, b = y * row + (x + 1) * 4;
+        if (Math.abs(d[a]! - d[b]!) + Math.abs(d[a + 1]! - d[b + 1]!) + Math.abs(d[a + 2]! - d[b + 2]!) > 36) n++;
+      }
+      return n / (y1 - y0);
+    };
+    const hs: number[] = [];
+    for (let x = 1; x < Math.floor(W * 0.2); x++) hs[x] = hit(x);
+    let best = 0, at = 0;
+    for (let x = 5; x < Math.floor(W * 0.16); x++) {
+      const s = hs[x]! - Math.max(hs[x - 3]!, hs[x + 3]!, hs[x - 4]!, hs[x + 4]!);
+      if (s > best) { best = s; at = x; }
+    }
+    if (best > 0.3) found = (at + 1) / W;
+  } catch { /* a picture we may not read: no strip */ }
+  strips.set(pic, found);
+  return found;
+}
+
+/** The part of a cover picture that is its front: past the spine strip, and cut to the face's shape (stretched by
+ *  a few per cent rather than cut, so a title near the edge is never lost). */
+function frontOf(cover: Sized, strip: number, aspect: number) {
+  let sx = cover.width * strip, sw = cover.width - sx, sy = 0, sh = cover.height;
+  const have = sw / sh, want = Math.min(have * 1.07, Math.max(have / 1.07, aspect));
+  if (want < have) { const w = sh * want; sx += (sw - w) / 2; sw = w; } else if (want > have) { const h = sw / want; sy += (sh - h) / 2; sh = h; }
+  return { sx, sy, sw, sh };
+}
+
 /** The book's own cover, with the crease of its hinge and a little light from the top left. */
-function realCover(ctx: Ctx, r: Box, cover: CanvasImageSource, t: Theme, k: number) {
+function realCover(ctx: Ctx, r: Box, cover: CanvasImageSource, t: Theme, k: number, strip: number, aspect: number) {
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(cover, r.x, r.y, r.w, r.h);
+  const s = frontOf(cover as Sized, strip, aspect);
+  ctx.drawImage(cover, s.sx, s.sy, s.sw, s.sh, r.x, r.y, r.w, r.h);
   const light = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
   light.addColorStop(0, 'rgba(255,255,255,0.08)'); light.addColorStop(0.5, 'rgba(255,255,255,0)'); light.addColorStop(1, cssOf(rgb(t.pencil), 0.07));
   ctx.fillStyle = light; ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -225,10 +278,7 @@ function paintSpine(ctx: Ctx, r: Box, look: BookLook, t: Theme, k: number, c: Re
   if (c.patterned) paintPattern(ctx, r, look.pattern ?? 'bands', t, k);
   else {
     ctx.fillStyle = c.spine; ctx.fillRect(r.x, r.y, r.w, r.h);
-    // a soft roundness: lighter down the middle, darker at the two hinges
-    const round = ctx.createLinearGradient(r.x, 0, r.x + r.w, 0);
-    round.addColorStop(0, cssOf(rgb(t.pencil), 0.14)); round.addColorStop(0.3, 'rgba(255,255,255,0.1)'); round.addColorStop(0.7, 'rgba(255,255,255,0)'); round.addColorStop(1, cssOf(rgb(t.pencil), 0.18));
-    ctx.fillStyle = round; ctx.fillRect(r.x, r.y, r.w, r.h);
+    spineRound(ctx, r, t);
   }
   const ink = c.ink, top = r.y + r.h * 0.13, foot = r.y + r.h * 0.86;
   ctx.strokeStyle = cssOf(rgb(ink), 0.7); ctx.lineWidth = Math.max(1, 1.4 * k); ctx.lineCap = 'round';
@@ -242,6 +292,13 @@ function paintSpine(ctx: Ctx, r: Box, look: BookLook, t: Theme, k: number, c: Re
     ctx.font = `700 ${(mark.length > 3 ? 11 : mark.length > 2 ? 14 : 19) * k}px ${t.fontHead}`;
     ctx.fillText(mark, r.x + r.w / 2, r.y + r.h * 0.935, r.w - 4 * k);
   }
+}
+
+/** A soft roundness on a spine: lighter down the middle, darker at the two hinges. */
+function spineRound(ctx: Ctx, r: Box, t: Theme) {
+  const round = ctx.createLinearGradient(r.x, 0, r.x + r.w, 0);
+  round.addColorStop(0, cssOf(rgb(t.pencil), 0.14)); round.addColorStop(0.3, 'rgba(255,255,255,0.1)'); round.addColorStop(0.7, 'rgba(255,255,255,0)'); round.addColorStop(1, cssOf(rgb(t.pencil), 0.18));
+  ctx.fillStyle = round; ctx.fillRect(r.x, r.y, r.w, r.h);
 }
 
 /** A title running down a spine (it reads from the top), on one or two lines, as large as fits. */

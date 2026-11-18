@@ -15,6 +15,12 @@ export type PaperShared = {
   uFog: IUniform<Vector3>;     // x: where the fade starts (m), y: where it is strongest, z: how strong (0..1)
   uLine: IUniform<Vector4>;    // x: pencil width (m), y: widest on screen (px), z: strength (0..1), w: wobble (m)
   uTones: IUniform<Vector3>;   // brightness of faces turned a little, more, and fully away from the light
+  /** a pool of warm light on the floor where the reader stands: x, z (world), radius (m), strength (0: no pool) */
+  uPool: IUniform<Vector4>;
+  uWarm: IUniform<Vector3>;    // the colour of that light
+  /** drawing the scene in: x the height (m) the pencil has reached, y the height the colour has reached, z softness (m).
+   *  Very large numbers (the default) mean everything is drawn. */
+  uDraw: IUniform<Vector3>;
 };
 
 export function paperShared(theme: Theme): PaperShared {
@@ -24,6 +30,9 @@ export function paperShared(theme: Theme): PaperShared {
     uFog: { value: new Vector3(6, 30, 0.5) },
     uLine: { value: new Vector4(0.007, 3, 1, 0.0016) },
     uTones: { value: new Vector3(0.93, 0.84, 0.74) },
+    uPool: { value: new Vector4(0, 0, 3, 0) },
+    uWarm: { value: new Vector3(1, 0.95, 0.8) },
+    uDraw: { value: new Vector3(1e4, 1e4, 0.3) },
   };
   themePaperShared(s, theme);
   return s;
@@ -33,6 +42,9 @@ export function themePaperShared(s: PaperShared, theme: Theme) {
   s.uPaper.value.set(...rgb(theme.paper));
   s.uLine.value.z = 1;
   s.uLine.value.x = theme.highContrast ? 0.01 : 0.007;
+  // lamplight is the post-it's yellow, thinned towards white so it warms without colouring
+  const p = rgb(theme.postit), w = rgb(theme.white);
+  s.uWarm.value.set(w[0] * 0.5 + p[0] * 0.5, w[1] * 0.5 + p[1] * 0.5, w[2] * 0.5 + p[2] * 0.5);
 }
 
 export type PaperOptions = {
@@ -57,7 +69,7 @@ export type PaperOptions = {
 };
 
 /** What the `style` attribute of an instance means when `patterns` is on. */
-export const PATTERN = { plain: 0, grain: 1, planks: 2, dots: 3, floor: 4, shade: 5, inset: 6, glow: 7 } as const;
+export const PATTERN = { plain: 0, grain: 1, planks: 2, dots: 3, floor: 4, shade: 5, inset: 6, glow: 7, soft: 8, beam: 9 } as const;
 
 const VERT = /* glsl */ `
 #ifdef P_FACE
@@ -117,6 +129,9 @@ uniform vec4 uLine;
 uniform vec3 uTones;
 uniform float uOpacity;
 uniform float uReveal;
+uniform vec4 uPool;
+uniform vec3 uWarm;
+uniform vec3 uDraw;
 #ifdef P_MAP
 uniform sampler2D map;
 #endif
@@ -188,6 +203,16 @@ void main() {
       vec2 q = vUv - 0.5;
       alpha *= (1.0 - smoothstep(0.1, 0.5, length(q))) * 0.55;
       lineStrength = 0.0;
+    } else if (vStyle < 8.5) {                             // a soft contact shadow: dark in the middle, gone at the edges
+      vec2 q = abs(vUv - 0.5) * 2.0;
+      float d = max(q.x, q.y * 0.6 + q.x * 0.4);
+      alpha *= (1.0 - smoothstep(0.25, 1.0, d)) * 0.42;
+      col = uPencil;
+      lineStrength = 0.0;
+    } else if (vStyle < 9.5) {                             // a beam of light: strongest at the top, fading down and to the sides
+      float side = 1.0 - smoothstep(0.15, 0.5, abs(vUv.x - 0.5));
+      alpha *= side * smoothstep(0.0, 0.9, vUv.y) * 0.32;
+      lineStrength = 0.0;
     }
   #endif
 
@@ -198,6 +223,15 @@ void main() {
     col *= vec3(1.0) - (1.0 - tone) * vec3(0.86, 1.0, 1.16);
   #endif
 
+  // the warm pool of light where the reader stands, and a little dusk away from it
+  float pool = 1.0 - smoothstep(0.0, uPool.z, length(vWorld.xz - uPool.xy));
+  col *= mix(vec3(1.0 - 0.13 * uPool.w), mix(vec3(1.0), uWarm, 0.55) * (1.0 + 0.07 * uPool.w), pool * uPool.w);
+  // drawing in: before the colour arrives a face is the paper; before the pencil arrives, nothing at all
+  float colourIn = smoothstep(vWorld.y - uDraw.z, vWorld.y, uDraw.y);
+  float pencilIn = smoothstep(vWorld.y - uDraw.z * 0.4, vWorld.y, uDraw.x);
+  col = mix(uPaper, col, colourIn);
+  if (alpha < 0.999) alpha *= colourIn;   // shadows and light patches come with the colour
+  lineStrength *= pencilIn;
   #ifdef P_EDGES
     vec2 e2 = min(vFace.xy, vFace.zw - vFace.xy);
     float e = min(e2.x, e2.y);
@@ -229,6 +263,7 @@ export function paperMaterial(o: PaperOptions): ShaderMaterial {
     defines,
     uniforms: {
       uLight: s.uLight, uPencil: s.uPencil, uPaper: s.uPaper, uFog: s.uFog, uLine: s.uLine, uTones: s.uTones,
+      uPool: s.uPool, uWarm: s.uWarm, uDraw: s.uDraw,
       uColor: { value: new Vector3(...(o.color ?? [1, 1, 1])) },
       uOpacity: { value: o.opacity ?? 1 },
       uReveal: { value: o.reveal ?? 1 },

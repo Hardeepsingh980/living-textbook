@@ -55,7 +55,10 @@ export const useViewStore = create<State>((set, get) => ({
   lost: () => set({ broken: 'lost' }),
 }));
 
-if (typeof window !== 'undefined') (window as unknown as { __lbView?: typeof useViewStore }).__lbView = useViewStore; // for tests: step down, lose the context
+/** `?probe` in the first address of the visit (read once: the library rewrites its address) gives a test handles
+ *  for measuring and for stepping the device down. Nobody else gets them. */
+export const PROBE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('probe');
+if (PROBE) (window as unknown as { __lbView?: typeof useViewStore }).__lbView = useViewStore;
 
 export type LibraryView = { mode: '3d' | 'simple'; why: ViewWhy; tier: Tier; can3d: boolean; calm: boolean };
 export function useLibraryView(): LibraryView {

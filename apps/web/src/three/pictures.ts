@@ -48,8 +48,10 @@ async function fetchPicture(url: string, maxW: number): Promise<Picture> {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`picture ${res.status}`);
       const blob = await res.blob();
-      // made small as it is decoded: the full-size pixels are never kept
-      try { return await createImageBitmap(blob, { resizeWidth: maxW, resizeQuality: 'medium' }); } catch { return await createImageBitmap(blob); }
+      // made small when it is larger than wanted, never larger than it is (an enlarged picture is only a blurred one)
+      const full = await createImageBitmap(blob);
+      if (full.width <= maxW) return full;
+      try { const small = await createImageBitmap(full, { resizeWidth: maxW, resizeHeight: Math.round((full.height * maxW) / full.width), resizeQuality: 'high' }); full.close(); return small; } catch { return full; }
     } catch { /* an old browser, or a picture it cannot read this way: the <img> way below */ }
   }
   const img = new Image();

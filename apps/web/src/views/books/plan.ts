@@ -150,8 +150,8 @@ export type BookDims = { w: number; h: number; t: number };
 /** Width, height and thickness of a book. Taller or shorter by a little, the same on every visit; thicker with more pages. */
 export function bookDims(b: ShelfBook): BookDims {
   const h = 0.255 + bookHash(b.id, 2) * 0.02;
-  // covers we draw are a little narrower than the covers of the school books (as on the plain shelves)
-  const w = h * (b.coverUrl && !isListed(b) ? 0.757 : 0.73);
+  // the shape of the real cover, so the picture is never stretched: the publisher's covers are 292 x 418 pixels (a little narrower once the strip of spine many carry is cut off)
+  const w = h * (b.coverUrl && !isListed(b) ? 0.69 : 0.73);
   const pages = b.pageCount || b.chapters.length * 14;
   return { w, h, t: Math.min(0.046, Math.max(0.016, 0.012 + pages * 0.00011)) };
 }

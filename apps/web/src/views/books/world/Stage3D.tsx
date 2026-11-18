@@ -9,7 +9,7 @@ import { announce } from '../../../lib/a11y';
 import { bookUrl, getBook, type ShelfBook } from '../../../lib/books';
 import type { Tier } from '../../../three/support';
 import { allPlaces, describeBook, type Place, type Wing } from '../plan';
-import { markIntroSeen, introSeen } from '../view';
+import { PROBE, markIntroSeen, introSeen } from '../view';
 import { World, type Insets } from './World';
 
 export type Stage3DHandle = {
@@ -119,7 +119,7 @@ export default function Stage3D(props: Stage3DProps) {
     if (!el) return;
     const p = latest.current;
     const w = new World(el, {
-      tier: p.tier, wings: p.wings, start: p.place?.key ?? null, insets: p.insets, calm: p.calm, intro: !introSeen() && !!p.place,
+      tier: p.tier, wings: p.wings, start: p.place?.key ?? null, insets: p.insets, calm: p.calm, intro: !introSeen(),
       onPlace: (key) => latest.current.onPlace(key),
       onHover: (h) => setTip(h ? { id: h.id } : null),
       onPress: (h) => press(h.id),
@@ -131,7 +131,7 @@ export default function Stage3D(props: Stage3DProps) {
       onReady: () => { markIntroSeen(); try { performance.mark('lb-hall-ready'); } catch { /* an old browser */ } latest.current.onReady(); },
     });
     world.current = w;
-    (window as unknown as { __lb3d?: World }).__lb3d = w; // for measuring from a test
+    if (PROBE) (window as unknown as { __lb3d?: World }).__lb3d = w; // ?probe in the address: a handle for measuring
     const key = (e: globalThis.KeyboardEvent) => { if (w.busy && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== 'Tab') w.skip(); };
     window.addEventListener('keydown', key, true);
     return () => { window.removeEventListener('keydown', key, true); w.dispose(); world.current = null; };
@@ -237,7 +237,8 @@ export default function Stage3D(props: Stage3DProps) {
                   const common = {
                     'data-book': b.id, className: `bk-hit ${open ? '' : 'is-soon'}`, tabIndex: tab, draggable: false,
                     ref: (el: HTMLAnchorElement | null) => { if (el) hits.current.set(id, el); else hits.current.delete(id); },
-                    onFocus: () => { setRoving(b.id); setFocusId(id); setTip({ id }); },
+                    // a tap focuses the link after the scene took the book: no label rides along on the flying book
+                    onFocus: () => { setRoving(b.id); setFocusId(id); if (!world.current?.busy && !world.current?.tappedJustNow()) setTip({ id }); },
                     onBlur: () => { setFocusId((f) => (f === id ? null : f)); setTip((t) => (t?.id === id ? null : t)); },
                   };
                   return (
