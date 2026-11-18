@@ -105,6 +105,8 @@ export const config = {
     'gemini-3.1-pro-preview': { in: 2, out: 12 },
     'gemini-decision-1': { in: 0.1, out: 0 },
     'gemini-embedding-2': { in: 0.2, out: 0 },
+    // the voice tutor, audio in and audio out (text costs less; this is the upper line, for the spend ledger)
+    'gemini-3.8-live': { in: 3, out: 12 },
   } as Record<string, { in: number; out: number }>,
   /** USD for one image sent to the embedding model */
   embedImageUsd: 0.00012,

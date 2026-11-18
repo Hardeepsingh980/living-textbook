@@ -14,9 +14,8 @@ import { config } from './config.js';
 import { store } from './store.js';
 import { recordSpend } from './spend.js';
 
-// Live audio is not in config.prices; an estimate for the development spend ledger only (USD per 1M tokens, the
-// published native-audio rates as of 2026-11), so test sessions count against a builder's allowance.
-const LIVE_PRICE = { in: 3, out: 12 };
+// What the voice tutor costs, for the spend ledger (the published audio rates are in config.prices).
+const LIVE_PRICE = config.prices[config.models.live.id] ?? { in: 3, out: 12 };
 import { TOOL_DECLARATIONS, DEFAULT_A11Y, type ExperienceRecord, type A11yProfile } from '@living-book/scene';
 import type { StoryCharacter, StoryDoc } from './story/types.js';
 
