@@ -16,6 +16,8 @@ import { SearchEngine } from './engine.js';
 import { KINDS, SUBJECTS, TYPES } from './memory.js';
 import { indexFiles } from './ixhome.js';
 import type { IxType } from './ixfile.js';
+import { addLessons } from './lessons.js';
+import { pageLessons } from '../library/routes.js';
 
 /** A short English search phrase for a query typed in Hindi or Hinglish, by the quickest model. */
 export async function rewriteQuery(text: string): Promise<string> {
@@ -33,6 +35,9 @@ export const engine = new SearchEngine(indexFiles(), {
   rewrite: rewriteQuery,
 });
 
+/** Hits and figures whose page already has its lesson link straight to it. */
+const lessonsOf = (bookId: string) => pageLessons.ofBook(bookId);
+
 const num = (s: string | undefined, lo: number, hi: number) => { const n = Number(s); return Number.isInteger(n) && n >= lo && n <= hi ? n : undefined; };
 const oneOf = <T extends string>(s: string | undefined, xs: readonly T[]) => (s && (xs as readonly string[]).includes(s) ? (s as T) : undefined);
 
@@ -46,7 +51,8 @@ export function mountSearch(app: Hono) {
       type: oneOf<IxType>(c.req.query('type'), TYPES), kind: oneOf<LibFigureKind>(c.req.query('kind'), KINDS), rank: c.req.query('rank') !== '0',
     });
     if (!engine.ix) return c.json({ ...r, error: 'The search is getting ready. Try again in a minute.', code: 'not-ready' }, 503);
-    return c.json(r, 200, { 'Cache-Control': 'public, max-age=300' });
+    const [hits, ...groups] = await Promise.all([addLessons(r.hits, lessonsOf), ...Object.values(r.groups).map((g) => addLessons(g ?? [], lessonsOf))]);
+    return c.json({ ...r, hits, groups: Object.fromEntries(Object.keys(r.groups).map((k, i) => [k, groups[i]])) }, 200, { 'Cache-Control': 'public, max-age=300' });
   });
 
   app.get('/api/search/suggest', async (c: Context) => {
@@ -63,13 +69,14 @@ export function mountSearch(app: Hono) {
     const limit = num(c.req.query('limit'), 1, 60) ?? 24;
     const offset = num(c.req.query('offset'), 0, 1_000_000) ?? 0;
     const r = engine.figures({ kind: oneOf<LibFigureKind>(c.req.query('kind'), KINDS), classLevel: num(c.req.query('class'), 1, 12), subject: oneOf<LibSubject>(c.req.query('subject'), SUBJECTS) }, offset, limit);
-    return c.json(r, 200, { 'Cache-Control': 'public, max-age=300' });
+    return c.json({ ...r, items: await addLessons(r.items, lessonsOf) }, 200, { 'Cache-Control': 'public, max-age=300' });
   });
 
   app.get('/api/figures/:id', async (c: Context) => {
     await engine.ready();
     const r = engine.figure(c.req.param('id') ?? '');
     if (!r) return c.json({ error: 'There is no such figure.', code: 'not-found' }, 404);
-    return c.json(r, 200, { 'Cache-Control': 'public, max-age=300' });
+    const [[figure], related] = await Promise.all([addLessons([r.figure], lessonsOf), addLessons(r.related, lessonsOf)]);
+    return c.json({ figure, related }, 200, { 'Cache-Control': 'public, max-age=300' });
   });
 }

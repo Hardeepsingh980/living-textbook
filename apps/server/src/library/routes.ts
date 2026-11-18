@@ -8,6 +8,8 @@
 //                                           what stands around it (`book`, `chapterTitle`, `chapterPages`)
 //   POST /api/books/pages/:pageId/lesson    the shared lesson of the page: JSON { lessonId } when it exists; otherwise
 //                                           it is made now and the answer is the event stream of POST /api/experiences
+//   POST /api/books/match                   a photo of a printed page (JPEG body): { match: PageMatchView | null, ms },
+//                                           the library page it shows, only when sure (see match.ts)
 //
 // Pages and figures carry `lessonId` when their page already has its lesson. A book that is on the shelves of more
 // than one class carries `classLevels`. Types are in packages/scene/src/library.ts; the file layout is in files.ts;
@@ -25,6 +27,8 @@ import { exempt, takeLessonQuota } from '../quota.js';
 import { libFiles, mimeOf, safeRel } from './files.js';
 import { Library, chapterNo, isBookId, readPageId } from './catalog.js';
 import { LIBRARY_OWNER, PageLessons, follow, type Opened } from './lessons.js';
+import { LivePageVectors, PageMatcher } from './match.js';
+import { indexFiles } from '../search/ixhome.js';
 import catalogue from './catalogue/books.json';
 
 /** In the bucket the files change rarely; on a developer's disk the ingestion is writing them right now. */
@@ -40,6 +44,16 @@ export const pageLessons = new PageLessons({
   image: (page) => library.pageImage(page.bookId, page.chapter, page.n),
   exists: async (lessonId) => (await store.getRecord(lessonId).catch(() => null))?.ownerId === LIBRARY_OWNER,
 });
+/** Recognising a photo of a printed page: the page vectors are built with the search index. */
+export const pageVectors = new LivePageVectors(indexFiles());
+export const pageMatcher = new PageMatcher({
+  vectors: () => pageVectors.vectors,
+  image: async (id) => { const at = readPageId(id); return at ? library.pageImage(at.bookId, at.chapter, at.n) : null; },
+  text: async (id) => { const at = readPageId(id); return at ? library.pageText(at.bookId, at.chapter, at.n) : null; },
+});
+/** What the scanner gets for a page it recognised. */
+export type PageMatchView = { pageId: string; bookId: string; chapter: number; n: number; title: string; bookTitle: string; printed?: string; lessonId?: string; imageUrl: string; w: number; h: number; score: number; yes: number };
+const matchHits = new Map<string, number[]>();
 
 // ---- answers a browser may keep: an ETag so an unchanged answer costs a few bytes, and gzip for the large ones
 
@@ -90,6 +104,27 @@ export function mountLibrary(app: Hono) {
   });
 
   app.get('/api/books', async (c) => sendJson(c, await library.catalog(), AGE));
+
+  /** Is this photo a page of a library book? Asked by the scanner beside the story match; a few dozen a minute. */
+  void pageVectors.start();
+  app.post('/api/books/match', async (c) => {
+    const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+    const now = Date.now(), hits = (matchHits.get(ip) ?? []).filter((t) => now - t < 60_000);
+    if (hits.length >= 40) return c.json({ error: 'too many pages for a minute' }, 429);
+    hits.push(now); matchHits.set(ip, hits); if (matchHits.size > 5000) matchHits.clear();
+    const body = Buffer.from(await c.req.arrayBuffer());
+    if (body.length < 1000 || body.length > 15 * 1024 * 1024) return c.json({ error: 'send a photo of a page' }, 400);
+    const r = await pageMatcher.match(body, { trace: true }).catch((e) => { console.warn('[match] failed', String(e?.message || e).slice(0, 160)); return null; });
+    const page = r?.match ? await library.page(r.match.pageId) : null;
+    let match: PageMatchView | null = null;
+    if (r?.match && page && !NOTHING_TO_TEACH.has(page.kind)) {
+      const known = await pageLessons.ofBook(page.bookId);
+      match = { pageId: page.id, bookId: page.bookId, chapter: page.chapter, n: page.n, title: page.title || page.chapterTitle, bookTitle: page.book.title, imageUrl: page.imageUrl, w: page.w, h: page.h, ...(page.printed ? { printed: page.printed } : {}), ...(known.get(page.id) ? { lessonId: known.get(page.id) } : {}), score: r.match.score, yes: r.match.yes };
+    }
+    const t = r?.trace;
+    console.log(`[match] ${match ? `${match.pageId} (${match.score}, ${match.yes})` : `no page (${t?.why ?? 'failed'}${t?.top[0] ? `, nearest ${t.top[0].id} ${t.top[0].score.toFixed(3)}` : ''}${t?.yes !== undefined ? `, ${t.yes.toFixed(2)}` : ''})`} in ${r?.ms ?? 0} ms`);
+    return c.json({ match, ms: r?.ms ?? 0 }, 200, { 'Cache-Control': 'no-store' });
+  });
 
   app.get('/api/books/pages/:pageId', async (c) => {
     const id = c.req.param('pageId'), at = readPageId(id);

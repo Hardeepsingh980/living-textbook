@@ -5,10 +5,11 @@
 //   cd apps/server && LB_USE_GCLOUD_TOKEN=1 LB_ENV_FILE=<main>/apps/server/.env.local \
 //     LIBRARY_DIR=<main>/data/library SPEND_LEDGER=<main>/data/spend/ledger.jsonl SPEND_WHO=search \
 //     pnpm exec tsx scripts/search/build-index.mts [--dry] [--figures both|text|image] [--pages both|gist|text]
-//                                                 [--concurrency 24] [--no-aliases] [--out <dir>]
+//                                                 [--concurrency 24] [--no-aliases] [--out <dir>] [--pages-only]
 //
 // --dry counts the work and prints what it would cost, without calling a model.
 // --out writes the version to another folder (a trial) instead of the library's index/.
+// --pages-only makes only the page vectors (index/pages/, see src/search/pagevec.ts), not a new search version.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,7 @@ import { buildDocs, type BuildOptions, type CatalogueBook, type LibrarySnapshot 
 import { EmbedCache } from '../../src/search/embcache.js';
 import { quantize, writeIndex, type IxMeta } from '../../src/search/ixfile.js';
 import { diskIndexFiles, indexFiles } from '../../src/search/ixhome.js';
+import { pagePicture, writePageVectors } from '../../src/search/pagevec.js';
 
 const CAP = 30, STOP_AT = 24, WHO = 'search';
 const argv = process.argv.slice(2);
@@ -31,7 +33,8 @@ const DRY = flag('dry');
 const opts: BuildOptions = { figures: arg('figures', 'both') as BuildOptions['figures'], pages: arg('pages', 'both') as BuildOptions['pages'] };
 const CONC = Number(arg('concurrency', '24'));
 const OUT = arg('out', '');
-if (process.env.SPEND_WHO !== WHO) console.warn(`SPEND_WHO is "${process.env.SPEND_WHO ?? ''}", expected "${WHO}"`);
+const PAGES_ONLY = flag('pages-only');
+if (process.env.SPEND_WHO !== WHO && !PAGES_ONLY) console.warn(`SPEND_WHO is "${process.env.SPEND_WHO ?? ''}", expected "${WHO}"`);
 if (libFiles.home.startsWith('gs://')) throw new Error('build the index from a library on disk (set LIBRARY_DIR)');
 const CACHE_DIR = process.env.SEARCH_CACHE_DIR || path.join(libFiles.home, '_work', 'embed-cache');
 const t0 = Date.now();
@@ -100,11 +103,73 @@ async function aliasesFor(names: Map<string, string>): Promise<Map<string, strin
   return new Map(Object.entries(have).filter(([k, v]) => names.has(k) && v.length));
 }
 
+// ---------------------------------------------------------------- page vectors
+// Every page that can have a lesson, as one picture embedding, for recognising a photo of a printed page
+// (library/match.ts). Cached by the bytes of the page image, so a rebuild pays only for new pages.
+const NO_LESSON = new Set(['cover', 'blank']);
+// Pages for notes ("Notes", "Noodles", lined or dotted sheets, graph paper) have almost no words and no figure: they
+// look alike in every book, so a photo of one would be confirmed as another (measured: a Notes page of one book against
+// another's, 0.94 and 0.69). Pages that are nearly the same picture as another page (a tangram sheet printed in two
+// books) cannot be told apart either. Both are left out: such a page is never named.
+const wordsOn = (text: string | undefined) => (text ?? '').replace(/Reprint\s*\d{4}-\d{2}/gi, '').replace(/\b(notes|graph paper)\b/gi, '').replace(/\s+/g, '').length;
+const forNotes = (p: LibChapter['pages'][number]) => p.kind === 'other' && !p.figures.length && /\b(blank|lined|dot grid|notes page|doodles)\b/i.test(p.summary ?? '');
+const TWIN = 0.985;
+async function buildPageVectors(lib: LibrarySnapshot) {
+  // a sheet to cut out or draw on (an activity or other page with almost no words) is confirmed against blank pages
+  // too (measured: a doodle page against a cone's net, 0.71), so a page with a figure must be a page of the lesson
+  const pages = lib.chapters.flatMap((c) => c.pages.filter((p) => !NO_LESSON.has(p.kind) && !forNotes(p) && (wordsOn(lib.text.get(p.id)) >= 40 || (p.figures.length > 0 && p.kind !== 'activity' && p.kind !== 'other'))).map((p) => ({ id: p.id, subject: lib.books.find((b) => b.id === c.bookId)?.subject ?? '', rel: `books/${c.bookId}/ch${pad(c.n, 2)}/p${pad(p.n, 3)}.jpg` })));
+  const pcache = new EmbedCache(path.join(CACHE_DIR, 'pages'), config.embedModel, EMBED_DIMS);
+  const keys = new Map<string, string>();
+  await pool(pages, 32, async (p) => { const b = await libFiles.read(p.rel); if (b) keys.set(p.id, pcache.key('image', b)); });
+  const todo = pages.filter((p) => keys.has(p.id) && !pcache.get(keys.get(p.id)!));
+  log(`page vectors: ${pages.length} pages, ${keys.size} with an image, ${todo.length} to embed, about $${(todo.length * config.embedImageUsd).toFixed(3)}`);
+  if (DRY) { pcache.close(); return; }
+  let made = 0, failed = 0;
+  await pool(todo, CONC, async (p) => {
+    try {
+      const b = await libFiles.read(p.rel);
+      if (!b) return;
+      pcache.put(keys.get(p.id)!, await withRetry(async () => embedImage(await pagePicture(b), { label: 'page-vectors' }), 6));
+    } catch (e: any) { failed++; if (failed < 6) log(`a page failed: ${String(e?.message || e).slice(0, 140)}`); }
+    if (++made % 500 === 0) log(`page vectors: ${made}/${todo.length}`);
+  });
+  pcache.close();
+  const have = pages.map((p) => ({ ...p, v: keys.has(p.id) ? pcache.get(keys.get(p.id)!) : undefined })).filter((p): p is typeof p & { v: Float32Array } => !!p.v);
+  // twins: compared within a subject (templates repeat between the books of one subject), every pair once
+  const twins = new Set<string>();
+  for (const subject of new Set(have.map((p) => p.subject))) {
+    const g = have.filter((p) => p.subject === subject);
+    for (let a = 0; a < g.length; a++) for (let b = a + 1; b < g.length; b++) {
+      const x = g[a]!.v, y = g[b]!.v;
+      let s = 0;
+      for (let j = 0; j < EMBED_DIMS; j++) s += x[j]! * y[j]!;
+      if (s >= TWIN) { twins.add(g[a]!.id); twins.add(g[b]!.id); }
+    }
+  }
+  if (twins.size) log(`page vectors: ${twins.size} pages left out that look the same as another page (${[...twins].slice(0, 8).join(', ')}${twins.size > 8 ? ', ...' : ''})`);
+  const ids: string[] = [], vecs: Float32Array[] = [];
+  for (const p of have) if (!twins.has(p.id)) { ids.push(p.id); vecs.push(p.v); }
+  const { data, scale } = quantize(vecs, EMBED_DIMS);
+  const now = new Date();
+  const version = `p${now.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')}`;
+  const files = OUT ? diskIndexFiles(OUT) : indexFiles();
+  await writePageVectors(files, { format: 1, version, builtAt: now.toISOString(), model: config.embedModel, dims: EMBED_DIMS, scale, ids }, data);
+  log(`wrote ${files.home}/pages/${version}: ${ids.length} pages (${failed} failed)`);
+  // keep the live version and the one before it
+  const dir = path.join(files.home, 'pages');
+  if (!files.home.startsWith('gs://') && fs.existsSync(dir)) {
+    const versions = [...new Set(fs.readdirSync(dir).map((f) => /^(p\d{8}-\d{6})\.(json|bin)$/.exec(f)?.[1]).filter((v): v is string => !!v))].sort();
+    for (const old of versions.slice(0, -2)) for (const ext of ['json', 'bin']) fs.rmSync(path.join(dir, `${old}.${ext}`), { force: true });
+  }
+}
+
 // ---------------------------------------------------------------- main
 assertBudget(CAP, WHO);
 log(`library ${libFiles.home}; cache ${CACHE_DIR}; figures=${opts.figures} pages=${opts.pages}`);
 const lib = await readLibrary();
 log(`read ${lib.books.filter((b) => b.ready).length} ready books, ${lib.chapters.length} chapters, ${lib.chapters.reduce((s, c) => s + c.pages.length, 0)} pages, ${lib.text.size} page texts, ${lib.catalogue.filter((b) => b.verified).length} catalogue books`);
+
+if (PAGES_ONLY) { await buildPageVectors(lib); process.exit(0); }
 
 const first = buildDocs(lib, opts);
 const names = new Map<string, string>();
@@ -132,7 +197,7 @@ for (let i = 0; i < built.jobs.length; i++) {
 }
 const estUsd = (newChars / 4) * (config.prices[config.embedModel]?.in ?? 0.2) / 1e6 + newImages * config.embedImageUsd;
 log(`embeddings: ${built.jobs.length} rows, ${cache.size} in the cache; to make: ${newText} texts (${(newChars / 1e6).toFixed(2)}M characters) and ${newImages} pictures, about $${estUsd.toFixed(3)}; search has spent $${spentUsd(WHO).toFixed(3)}`);
-if (DRY) { cache.close(); process.exit(0); }
+if (DRY) { cache.close(); await buildPageVectors(lib); process.exit(0); }
 
 // ---------------------------------------------------------------- 3. embed what the cache does not have
 const todo = built.jobs.map((j, i) => i).filter((i) => keys[i] && !cache.get(keys[i]!));
@@ -169,4 +234,5 @@ if (!home.startsWith('gs://') && fs.existsSync(home)) {
   const versions = fs.readdirSync(home).filter((d) => /^v\d{8}-\d{6}$/.test(d)).sort();
   for (const old of versions.slice(0, -3)) if (old !== version) fs.rmSync(path.join(home, old), { recursive: true, force: true });
 }
+await buildPageVectors(lib);
 log(`done; search has spent $${spentUsd(WHO).toFixed(3)} in all`);

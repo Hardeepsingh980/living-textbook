@@ -136,15 +136,19 @@ export function cleanPageText(text: string | undefined): string {
 
 /** Opens the page's lesson. If it already exists the reader goes straight to it; otherwise the lesson is made with the
  *  same stream and the same loading screen as a scanned page, and plays at /x/<lessonId>. Throws ApiError when the
- *  reader has used today's allowance (the caller offers sign in). */
-export async function bringPageAlive(page: Pick<LibPage, 'id' | 'bookId' | 'chapter' | 'imageUrl' | 'w' | 'h'>): Promise<void> {
+ *  reader has used today's allowance (the caller offers sign in). `ar`: the camera is already looking for the page
+ *  (CameraSession.onPage), so the lesson sits on the paper; `from`: where the lesson's back button returns. */
+export async function bringPageAlive(page: Pick<LibPage, 'id' | 'bookId' | 'chapter' | 'imageUrl' | 'w' | 'h'>, opts: { ar?: boolean; from?: string } = {}): Promise<void> {
   const ctrl = new AbortController();
   const res = await fetch(`/api/books/pages/${encodeURIComponent(page.id)}/lesson`, { method: 'POST', headers: await authHeaders(), signal: ctrl.signal });
   if (res.status === 429 || res.status === 401 || res.status === 403) { const j = await res.json().catch(() => ({})); throw new ApiError(j.error || 'Please sign in to continue.', j.code || 'signin-required'); }
   if (res.status === 422 || res.status === 404) { const j = await res.json().catch(() => ({})); throw new NotFound(j.error || 'There is nothing to bring alive on this page.', j.code); }
   if (!res.ok || !res.body) throw new Error(`The lesson could not start (${res.status}).`);
+  noteOrigin(opts.from);
+  useStore.getState().setMode(opts.ar ? 'ar' : 'photo');
   if ((res.headers.get('content-type') ?? '').includes('application/json')) {
     const { lessonId } = await res.json();
+    noteOrigin(opts.from, lessonId);
     navigate(`/x/${encodeURIComponent(lessonId)}`);
     return;
   }
@@ -152,14 +156,13 @@ export async function bringPageAlive(page: Pick<LibPage, 'id' | 'bookId' | 'chap
   const st = useStore.getState();
   const signal = st.beginGeneration(page.imageUrl, { w: page.w, h: page.h });
   signal.addEventListener('abort', () => ctrl.abort());
-  st.setMode('photo');
   navigate('/x/new');
   const { applyEvent, fail } = useStore.getState();
   try {
     await readEvents(res.body, (e) => {
       if (signal.aborted) return;
       applyEvent(e);
-      if (e.type === 'ready' || e.type === 'done') history.replaceState(null, '', `/x/${encodeURIComponent(e.experienceId)}`);
+      if (e.type === 'ready' || e.type === 'done') { noteOrigin(opts.from, e.experienceId); history.replaceState(null, '', `/x/${encodeURIComponent(e.experienceId)}`); }
     });
     const after = useStore.getState();
     if (!signal.aborted && !after.scene && after.phase !== 'failed') fail('no scene');
@@ -168,6 +171,44 @@ export async function bringPageAlive(page: Pick<LibPage, 'id' | 'bookId' | 'chap
   } finally {
     forgetPage(page.id, page.bookId, page.chapter);
   }
+}
+
+// ---- where a lesson was opened from: its back button returns to the book page, not to the home screen
+
+const ORIGIN_KEY = 'lb.lessonFrom';
+/** `lessonId` is unknown while a lesson is being made; it is filled in when the id arrives. */
+function noteOrigin(from: string | undefined, lessonId?: string) {
+  try { if (from) sessionStorage.setItem(ORIGIN_KEY, JSON.stringify({ from, lessonId })); else sessionStorage.removeItem(ORIGIN_KEY); } catch { /* private mode: back goes home */ }
+}
+/** The book page a lesson was opened from, if it was opened from the library in this tab. */
+export function lessonOrigin(lessonId: string | undefined): string | null {
+  try {
+    const o = JSON.parse(sessionStorage.getItem(ORIGIN_KEY) ?? 'null') as { from: string; lessonId?: string } | null;
+    return o && (!o.lessonId || o.lessonId === lessonId) && o.from.startsWith('/books/') ? o.from : null;
+  } catch { return null; }
+}
+
+// ---- a scanned page that is in the library
+
+/** What POST /api/books/match answers (apps/server/src/library/routes.ts, PageMatchView). */
+export type LibraryMatch = { pageId: string; bookId: string; chapter: number; n: number; title: string; bookTitle: string; printed?: string; lessonId?: string; imageUrl: string; w: number; h: number; score: number; yes: number };
+/** Is this photo a page of a library book? Null when it is not, or when the server is not sure, or slow: then the
+ *  scan goes on as before. About a second and a half (an embedding, then the Decisions API). */
+export async function matchLibraryPage(photo: Blob, timeoutMs = 5000): Promise<LibraryMatch | null> {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const body = await smaller(photo, 1280);
+    const r = await fetch('/api/books/match', { method: 'POST', body, headers: { 'content-type': 'image/jpeg' }, signal: ctl.signal });
+    return r.ok ? ((await r.json()).match ?? null) : null;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+async function smaller(photo: Blob, max: number): Promise<Blob> {
+  const bmp = await createImageBitmap(photo).catch(() => null);
+  if (!bmp || Math.max(bmp.width, bmp.height) <= max) return photo;
+  const s = max / Math.max(bmp.width, bmp.height), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob((b) => r(b ?? photo), 'image/jpeg', 0.85));
 }
 
 async function readEvents(body: ReadableStream<Uint8Array>, onEvent: (e: PipelineEvent) => void) {
