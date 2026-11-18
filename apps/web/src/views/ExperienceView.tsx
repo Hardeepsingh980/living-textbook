@@ -707,7 +707,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
           <form className="ask-form" onSubmit={(e) => { e.preventDefault(); askTyped(typed); setTyped(''); }}>
             <label className="sr-only" htmlFor="ask-input">Type a question for the tutor</label>
             <input id="ask-input" className="ask-input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type a question" autoComplete="off" maxLength={400} />
-            <button type="submit" className="pill" disabled={!typed.trim()}><Icon name="send" size={18} />Ask</button>
+            <button type="submit" className="pill" disabled={!typed.trim()}><Icon name="send" size={18} />Send</button>
           </form>
         )}
         {scene && !PRESENT && (

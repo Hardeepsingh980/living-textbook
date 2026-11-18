@@ -12,6 +12,11 @@ import { Modality, type LiveServerMessage, type Session } from '@google/genai';
 import { clients } from './gemini.js';
 import { config } from './config.js';
 import { store } from './store.js';
+import { recordSpend } from './spend.js';
+
+// Live audio is not in config.prices; an estimate for the development spend ledger only (USD per 1M tokens, the
+// published native-audio rates as of 2026-11), so test sessions count against a builder's allowance.
+const LIVE_PRICE = { in: 3, out: 12 };
 import { TOOL_DECLARATIONS, DEFAULT_A11Y, type ExperienceRecord, type A11yProfile } from '@living-book/scene';
 import type { StoryCharacter, StoryDoc } from './story/types.js';
 
@@ -116,6 +121,8 @@ export async function handleLiveSocket(ws: WebSocket) {
       if (sc?.outputTranscription?.text) send({ type: 'transcript', role: 'model', text: sc.outputTranscription.text, final: !!(sc as any).outputTranscription?.finished });
       if (sc?.interrupted) send({ type: 'interrupted' });
       if (sc?.turnComplete) send({ type: 'turnComplete' });
+      const use = (m as any).usageMetadata;
+      if (use && process.env.SPEND_LEDGER) { const i = Number(use.promptTokenCount) || 0, o = Number(use.responseTokenCount) || 0; recordSpend({ purpose: 'live-tutor', model: config.models.live.id, inTokens: i, outTokens: o, usd: (i * LIVE_PRICE.in + o * LIVE_PRICE.out) / 1e6 }); }
       const upd = (m as any).sessionResumptionUpdate;
       if (upd?.resumable && upd.newHandle) resumeHandle = upd.newHandle;
       if ((m as any).goAway) console.log('[live] goAway', JSON.stringify((m as any).goAway).slice(0, 120));
