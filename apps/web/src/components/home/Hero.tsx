@@ -1,12 +1,16 @@
-// The first screen: who the page speaks to, what the product is, the two things to do, and the product at work
-// (a real recording of a lesson, on a phone held over the book).
-import { useRef } from 'react';
+// The first screen: who the page speaks to, what the product is, the two things to do, and the product at work: a real
+// book open on a desk whose printed page comes alive (3D, with the real lesson recording on the page), or, for less
+// motion, no WebGL or a weak device, the same recording on a phone held over the book.
+import { Suspense, lazy, useRef, useState, type RefObject } from 'react';
 import { Link } from '../../lib/nav';
 import { Icon } from '../Icon';
 import { LoopClip } from './Clips';
 import { MarkerUnderline, MarkerRing, ArrowNote, Scribbles } from './Doodles';
 import { useMotionOK } from './motion';
 import type { Audience } from './data';
+import { useHome3d } from './use3d';
+
+const Hero3D = lazy(() => import('./hero3d/Hero3D'));
 
 const COPY: Record<Audience, { first: string; lede: string; main: string; mainIcon: string; second: string; secondTo: string; note: string }> = {
   student: {
@@ -32,13 +36,15 @@ type Props = {
   onScan: () => void;   // teachers get the scanner as a second way in
   onPhoto: (file: File) => void;
   tryNote: string;      // how many pages are left today, for a visitor who is not signed in
+  scroller: RefObject<HTMLElement | null>;
 };
 
-export function Hero({ audience, onAudience, onMain, onScan, onPhoto, tryNote }: Props) {
+export function Hero({ audience, onAudience, onMain, onScan, onPhoto, tryNote, scroller }: Props) {
   const copy = COPY[audience];
   const fileRef = useRef<HTMLInputElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   return (
-    <section className="hm-hero" id="start" aria-labelledby="hm-hero-title">
+    <section ref={sectionRef} className="hm-hero" id="start" aria-labelledby="hm-hero-title">
       <Scribbles />
       <div className="hm-hero-words">
         <AudienceSwitch value={audience} onChange={onAudience} />
@@ -68,7 +74,7 @@ export function Hero({ audience, onAudience, onMain, onScan, onPhoto, tryNote }:
         </p>
       </div>
       <div className="hm-hero-stage-wrap">
-        <Stage />
+        <HeroPicture scroller={scroller} section={sectionRef} />
         <ArrowNote className="hm-hero-arrow">a real lesson</ArrowNote>
       </div>
     </section>
@@ -90,6 +96,32 @@ function AudienceSwitch({ value, onChange }: { value: Audience; onChange: (a: Au
       ))}
       <span className="hm-sr" role="status">{value === 'teacher' ? 'This page now speaks to teachers.' : 'This page now speaks to students.'}</span>
     </fieldset>
+  );
+}
+
+const STILL = typeof location !== 'undefined' && new URLSearchParams(location.search).has('hero-still');
+
+/** The 3D book when this device can draw it, else the recording on a drawn phone. Until the 3D code has come (it is
+ *  loaded after the first paint) a still of its first frame stands in its place, so nothing jumps when it takes over. */
+function HeroPicture({ scroller, section }: { scroller: RefObject<HTMLElement | null>; section: RefObject<HTMLElement | null> }) {
+  const [tier, fail] = useHome3d();
+  const [shown, setShown] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  if (tier === 'plain') return <Stage />;
+  return (
+    <div ref={card} className={`hm-stage hm-stage3d ${shown ? 'is-live' : ''}`} role="img"
+      aria-label="A science book lies open on a desk at the page about resistors in series. A pencil line sweeps across the page and behind it the page is alive: dots move along the printed circuit, the lamp glows and the total resistance is shown.">
+      <div className="hm-stage3d-frame">
+        <img className="hm-stage3d-still" src="/home/hero-3d-800.webp" srcSet="/home/hero-3d-800.webp 800w, /home/hero-3d-1200.webp 1200w" sizes="(min-width: 900px) 600px, 92vw" alt="" fetchPriority="high" decoding="async" draggable={false} />
+        {tier !== 'deciding' ? (
+          <Suspense fallback={null}>
+            <Hero3D tier={tier} still={STILL} pointerArea={card} scroller={scroller} section={section} onReady={() => setShown(true)} onFail={fail} />
+          </Suspense>
+        ) : null}
+      </div>
+      <span className="postit hm-stage-badge" aria-hidden="true"><span className="live-dot" aria-hidden="true" />AR: on your real book</span>
+      <span className="postit hm-stage-title" aria-hidden="true">Series combination of resistors</span>
+    </div>
   );
 }
 

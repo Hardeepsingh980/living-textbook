@@ -192,7 +192,8 @@ export class World {
     const cam = this.stage.camera, aspect = w / h;
     cam.fov = aspect < 0.8 ? 46 : aspect < 1.35 ? 42 : 38;
     // how many books fit side by side at a size a finger (or an eye at a desk) is comfortable with
-    const fill = this.compact ? 0.95 : 0.7, bookPx = this.compact ? 88 : 108;
+    // a window inside a page shows a whole bookcase at a glance: smaller books, more of them on a shelf
+    const fill = this.compact ? 0.95 : 0.7, bookPx = this.inPage ? (this.compact ? 54 : 76) : this.compact ? 88 : 108;
     const room = (free.w * fill) / (bookPx / 0.2);
     let cols = 3;
     while (cols < 8 && caseInnerWidth(cols + 1) + 2 * DIM.side <= room) cols++;
@@ -203,11 +204,11 @@ export class World {
     const { cols } = this.measure();
     this.maxCols = cols;
     const widest = caseInnerWidth(cols) + 2 * DIM.side;
-    this.hall = planHall(this.wings, cols, { gap: this.compact ? 0.1 : 0.34, bannerW: this.compact ? 0.74 : 1.15, minR: this.distFor(widest) + (this.compact ? 0.9 : 1.3) });
+    this.hall = planHall(this.wings, cols, { gap: this.compact ? 0.1 : 0.34, bannerW: this.compact ? 0.74 : 1.15, minR: this.distFor(widest) * (this.inPage ? 2.2 : 1) + (this.compact ? 0.9 : 1.3) }); // a window in a page steps back to see a whole bookcase: a larger room
     this.frame();
     this.scenery = buildScenery(this.stage, this.hall, { extras: this.stage.tier === 'full', ink: this.stage.tier === 'full' ? 1 : 0.72 });
     this.stage.scene.add(this.scenery.group);
-    const dpr = this.stage.size.dpr, bookPx = this.compact ? 88 : 108;
+    const dpr = this.stage.size.dpr, bookPx = this.inPage ? (this.compact ? 54 : 76) : this.compact ? 88 : 108;
     const skinScale = clamp(Math.round(((bookPx * dpr) / 188) * 4) / 4, 0.75, this.stage.tier === 'full' ? 1.5 : 1);
     this.shelves = new Shelves(this.stage, this.hall, this.scenery.frames, this.pictures, { skinScale, maxSkins: this.stage.tier === 'full' ? (this.compact ? 72 : 110) : 48 }); // about 0.4 MB of picture memory each on a phone
     this.shelves.onChange = () => this.ev.onFrame?.();
@@ -233,9 +234,9 @@ export class World {
       // A narrow screen gives the books all its room. A low bookcase is shown whole, with its sign; a tall one starts
       // at its crown, with its sign above the picture under the heading (which says the same), and is moved by hand.
       const seenNear = (free.h / h) * 2 * distW * tan;
-      const top = this.compact && withSign - bottom > seenNear ? c.height + 0.035 : withSign, tall = top - bottom;
+      const top = !this.inPage && this.compact && withSign - bottom > seenNear ? c.height + 0.035 : withSign, tall = top - bottom;
       const distH = (h * tall) / (2 * tan * free.h * 0.97);
-      const dist = Math.min(R - 0.45, Math.max(distW, Math.min(distH, distW * slack)));
+      const dist = Math.min(R - 0.45, this.inPage ? Math.max(distW, distH) : Math.max(distW, Math.min(distH, distW * slack)));
       const seen = (free.h / h) * 2 * dist * tan;
       const fits = tall <= seen + 0.001;
       // shown whole with its sign: in the middle. Else its crown sits at the top of the free part of the screen.
