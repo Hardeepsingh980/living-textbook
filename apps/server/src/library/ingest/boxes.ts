@@ -15,7 +15,7 @@ const SYSTEM = `You find figures on one page of a school textbook. You get the p
 
 Rules for a box:
 - It holds the WHOLE figure: every part of the drawing, its axes and their numbers and names, labels and callouts that point into it, its legend, and all sub-figures (a), (b), (c) that share one figure label.
-- It does NOT hold the caption line ("Figure 9.2 ..."), body text, headings, or any other figure.
+- It does NOT hold the caption line ("Figure 9.2 ..."), body text, headings, or any other figure. A small figure often sits beside a column of text or right under a paragraph: the box stops at the figure's own edge and holds no word of that text.
 - For a table: the whole grid with its header row, without the title line above it.
 - box_2d is [ymin, xmin, ymax, xmax]. Each number goes from 0 to 1000: thousandths of the page height (y) and width (x), with 0, 0 at the top left corner of the page.
 - When a listed figure is not on this page, answer "found": false and box_2d [0, 0, 0, 0] for it. Never invent a box.
@@ -63,6 +63,34 @@ export async function locateFigures(pageJpeg: Buffer, figures: RawFigure[], opts
   return { located, usage: r.usage };
 }
 
+const REFINE_SYSTEM = `You correct the bounding box of one figure on a page of a school textbook. The page shows the current box as a thick red rectangle. A check found a problem with it. Look at the page and give the corrected box.
+- The box holds the WHOLE figure: every part of the drawing, its labels, axes, legend and sub-figures (a), (b).
+- It holds NO body text: no word of a paragraph beside, above or below the figure, no heading, no caption line. Where a figure sits beside a text column, the box ends in the white gap between the figure and the text.
+- box_2d is [ymin, xmin, ymax, xmax] in thousandths of the page height (y) and width (x), 0, 0 at the top left.
+Answer with JSON only: {"box_2d": [ymin, xmin, ymax, xmax]}`;
+
+/** A third look at a figure whose crop failed the checks: the model sees its last box drawn on the page and what
+ *  was wrong with it. */
+export async function refineBox(pageJpeg: Buffer, f: RawFigure, box: FracBox, problems: string[], opts: { model?: ModelKey; label?: string } = {}): Promise<{ box: FracBox | null; usage: Usage }> {
+  const meta = await sharp(pageJpeg).metadata();
+  const W = meta.width ?? 1400, H = meta.height ?? 1800;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect x="${box.x * W}" y="${box.y * H}" width="${box.w * W}" height="${box.h * H}" fill="none" stroke="red" stroke-width="${Math.round(W / 250)}"/></svg>`;
+  const drawn = await sharp(pageJpeg).composite([{ input: Buffer.from(svg), top: 0, left: 0 }]).png().toBuffer();
+  const img = await sharp(drawn).resize({ width: 1024 }).jpeg({ quality: 80 }).toBuffer();
+  const r = await aiCall(() => generateJson<{ box_2d: number[] }>({
+    model: opts.model ?? 'understand', label: 'ingest-boxes-refine', system: REFINE_SYSTEM, thinking: 'low', temperature: 0, maxTokens: 1500, mediaResolution: 'high',
+    schema: { type: 'object', properties: { box_2d: { type: 'array', items: { type: 'integer' } } }, required: ['box_2d'] },
+    parts: [imagePart(img), { text: `The figure: ${describe(f, 1).slice(3)}\nProblem with the red box: ${problems.join('; ')}.` }],
+  }).then((res) => { if (!Array.isArray(res.json?.box_2d)) throw new Error('bad answer: no box'); return res; }), { label: opts.label ?? 'refine' });
+  const b = r.json.box_2d.map((v) => Math.min(1000, Math.max(0, Number(v))));
+  if (b.length !== 4 || b.some((v) => !Number.isFinite(v))) return { box: null, usage: r.usage };
+  let [y0, x0, y1, x1] = b as [number, number, number, number];
+  if (y1 < y0) [y0, y1] = [y1, y0];
+  if (x1 < x0) [x0, x1] = [x1, x0];
+  if (x1 - x0 < 8 || y1 - y0 < 8) return { box: null, usage: r.usage };
+  return { box: { x: x0 / 1000, y: y0 / 1000, w: (x1 - x0) / 1000, h: (y1 - y0) / 1000 }, usage: r.usage };
+}
+
 // ---- fitting a box to the ink of the page
 
 /** A map of where the page has ink, with running sums so the ink in any rectangle is four look-ups. "Ink" is a
@@ -104,7 +132,7 @@ export type Fit = { box: FracBox; inkShare: number; grew: number; shrank: number
 /** Fits a model's box to the ink. Edges move out while they cut ink (at most `maxGrow` of the page) and move in
  *  while they lie in empty paper; then a small margin is added. */
 export function fitBox(m: InkMap, box: FracBox, opts: { maxGrow?: number; pad?: number } = {}): Fit {
-  const maxGrowX = Math.round((opts.maxGrow ?? 0.035) * m.w), maxGrowY = Math.round((opts.maxGrow ?? 0.035) * m.h);
+  const maxGrowX = Math.round((opts.maxGrow ?? 0.015) * m.w), maxGrowY = Math.round((opts.maxGrow ?? 0.015) * m.h);
   let x0 = Math.round(box.x * m.w), y0 = Math.round(box.y * m.h), x1 = Math.round((box.x + box.w) * m.w), y1 = Math.round((box.y + box.h) * m.h);
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(m.w, x1); y1 = Math.min(m.h, y1);
   const start = { x0, y0, x1, y1 };
@@ -116,11 +144,14 @@ export function fitBox(m: InkMap, box: FracBox, opts: { maxGrow?: number; pad?: 
   // out: until two clear lines in a row (one clear line can be the gap inside a letter)
   const clearRows = (y: number) => !busyRow(y) && !busyRow(y - 1) && !busyRow(y + 1);
   const clearCols = (x: number) => !busyCol(x) && !busyCol(x - 1) && !busyCol(x + 1);
+  // An edge that finds no clear gap within the limit is not cutting a figure but running into a block of body text
+  // beside it (measured on Science 10, chapter 9: growing on regardless pulled half a paragraph into the crop).
+  // Such an edge goes back to where the model put it.
   let grew = 0;
-  for (let i = 0; i < maxGrowY && y0 > 0 && !clearRows(y0); i++) { y0--; grew++; }
-  for (let i = 0; i < maxGrowY && y1 < m.h && !clearRows(y1 - 1); i++) { y1++; grew++; }
-  for (let i = 0; i < maxGrowX && x0 > 0 && !clearCols(x0); i++) { x0--; grew++; }
-  for (let i = 0; i < maxGrowX && x1 < m.w && !clearCols(x1 - 1); i++) { x1++; grew++; }
+  { const s = y0; let i = 0; for (; i < maxGrowY && y0 > 0 && !clearRows(y0); i++) y0--; if (i >= maxGrowY) y0 = s; else grew += s - y0; }
+  { const s = y1; let i = 0; for (; i < maxGrowY && y1 < m.h && !clearRows(y1 - 1); i++) y1++; if (i >= maxGrowY) y1 = s; else grew += y1 - s; }
+  { const s = x0; let i = 0; for (; i < maxGrowX && x0 > 0 && !clearCols(x0); i++) x0--; if (i >= maxGrowX) x0 = s; else grew += s - x0; }
+  { const s = x1; let i = 0; for (; i < maxGrowX && x1 < m.w && !clearCols(x1 - 1); i++) x1++; if (i >= maxGrowX) x1 = s; else grew += x1 - s; }
   // in: drop empty paper, but never below a third of the box the model gave
   let shrank = 0;
   const minW = Math.max(12, (start.x1 - start.x0) / 3), minH = Math.max(12, (start.y1 - start.y0) / 3);
