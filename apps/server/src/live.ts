@@ -3,7 +3,7 @@
 // transcripts. Gemini acts on the scene only through typed tools: every tool call is forwarded to the browser,
 // executed on the running scene, and the confirmed result goes back to the model before it speaks about it.
 //
-// Client → server: {type:'start', experienceId, state?}, {type:'audio', data:<base64 pcm16 16k>}, {type:'text', text},
+// Client → server: {type:'start', experienceId, state?, a11y?}, {type:'a11y', a11y} (the reader changed a setting), {type:'audio', data:<base64 pcm16 16k>}, {type:'text', text},
 //   {type:'state', state:{...}}, {type:'tool-result', id, result}, {type:'end'}
 // Server → client: {type:'ready', resumed?}, {type:'audio', data:<base64 pcm16 24k>}, {type:'transcript', role, text, final},
 //   {type:'turnComplete'}, {type:'interrupted'}, {type:'tool', id, name, args}, {type:'reconnecting'}, {type:'error', message}, {type:'closed'}
@@ -12,7 +12,7 @@ import { Modality, type LiveServerMessage, type Session } from '@google/genai';
 import { clients } from './gemini.js';
 import { config } from './config.js';
 import { store } from './store.js';
-import { TOOL_DECLARATIONS, type ExperienceRecord } from '@living-book/scene';
+import { TOOL_DECLARATIONS, DEFAULT_A11Y, type ExperienceRecord, type A11yProfile } from '@living-book/scene';
 import type { StoryCharacter, StoryDoc } from './story/types.js';
 
 const TOOL_TIMEOUT_MS = 6000;
@@ -46,6 +46,31 @@ ${script || '(no steps)'}
 THE SCENE: kind ${sc.kind}; adjustable parameters: ${params || 'none'}; formulas: ${derived || 'none'}; objects: ${objects || 'none'}; figures: ${Object.keys(sc.anchors).join(', ') || 'none'}.`;
 }
 
+/** What this reader needs from the voice (their accessibility settings, sent by their device). The lesson is shared;
+ *  the session is theirs, so this is the one place where the tutor adapts to one reader. Empty for the defaults. */
+export function readerInstruction(input: unknown): string {
+  const p = readerProfile(input);
+  const rules: string[] = [];
+  if (p.colourVision !== 'default') {
+    const what = p.colourVision === 'achromatopsia' ? 'sees no colours, only light and dark' : p.colourVision === 'tritanopia' ? 'finds blue, green and yellow hard to tell apart' : 'finds red and green hard to tell apart';
+    rules.push(`This reader ${what}, and the app has changed the colours on their screen, so the colours named in the script may not be the colours they see. Never name a part only by its colour: name it by what it is, its shape, its label or where it is ("the dashed line from the bus to the time axis", "the circle at the top"). If you mention a colour at all, say it together with one of those.`);
+  }
+  if (p.describeVisuals) rules.push('This reader may not see the screen well. Describe in words what is drawn on the page and what moves: where things are (top, left, beside the label ...), their shape, which way they move and how fast, and how a number on the page changes. When you change the scene with a tool, say what changed on the screen. Keep each description short and concrete.');
+  if (p.motion === 'reduced') rules.push('On this reader\'s screen nothing moves on its own: each step shows its final picture. Do not say "watch it move"; describe the picture as it ends.');
+  if (p.tutorPace === 'slow') rules.push('Speak slowly and calmly. Use short sentences of at most twelve words, one idea per sentence, with a small pause between ideas. Say each number clearly, with its unit.');
+  if (p.simpleLanguage) rules.push('Use only simple, everyday words. Explain any word from the page before you use it. One idea at a time. No idioms.');
+  if (p.typeToAsk) rules.push('The reader reads your words as captions, and may type questions instead of speaking. Questions typed by the reader arrive as text starting with "THE READER TYPED".');
+  return rules.length ? `\n\nTHIS READER (follow this in every answer, during the lesson and after it):\n- ${rules.join('\n- ')}` : '';
+}
+function readerProfile(input: unknown): A11yProfile & { typeToAsk?: boolean } {
+  const p = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...DEFAULT_A11Y };
+  for (const [k, v] of Object.entries(DEFAULT_A11Y)) if (typeof p[k] === typeof v) out[k] = p[k];
+  if (typeof p.typeToAsk === 'boolean') out.typeToAsk = p.typeToAsk;
+  if (!['default', 'protanopia', 'deuteranopia', 'tritanopia', 'achromatopsia'].includes(String(out.colourVision))) out.colourVision = 'default';
+  return out as A11yProfile & { typeToAsk?: boolean };
+}
+
 /** A story character talking with the reader after the film: in character, in the character's voice, only the story. */
 function characterInstruction(story: StoryDoc, c: StoryCharacter): string {
   const lines = story.shots.flatMap((s) => s.lines).map((l) => `${l.speaker === 'narrator' ? 'Narrator' : story.characters.find((x) => x.id === l.speaker)?.name ?? l.speaker}: ${l.text.replace(/<[^>]+>/g, '')}`).join('\n');
@@ -63,6 +88,7 @@ export async function handleLiveSocket(ws: WebSocket) {
   let session: Session | null = null;
   let rec: ExperienceRecord | null = null;
   let sys = '';
+  let reader = '';     // the reader's own needs (accessibility settings), added to the lesson's instructions
   let voiceName = 'Kore';
   let useTools = true;
   let currentState: Record<string, number> = {};
@@ -108,7 +134,7 @@ export async function handleLiveSocket(ws: WebSocket) {
       model: config.models.live.id,
       config: {
         responseModalities: [Modality.AUDIO],
-        systemInstruction: sys,
+        systemInstruction: sys + reader,
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
@@ -138,6 +164,15 @@ export async function handleLiveSocket(ws: WebSocket) {
   const dispatch = (m: any) => {
     if (m.type === 'tool-result') { const p = pendingTools.get(String(m.id)); if (p) { clearTimeout(p.timer); pendingTools.delete(String(m.id)); p.resolve(m.result ?? { ok: false, reason: 'empty result' }); } return; }
     if (m.type === 'state' && m.state) { currentState = m.state; return; }
+    if (m.type === 'a11y') {
+      // a setting changed during the lesson: the next session (a reconnect) starts with it, and the model is told now,
+      // without a reply, so the lesson goes on
+      const next = readerInstruction(m.a11y);
+      if (next === reader) return;
+      reader = next;
+      if (session && useTools) session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: `NOTE FROM THE APP, NOT THE READER (do not answer it): the reader changed their settings. From now on:${reader || ' speak as you normally would.'}` }] }], turnComplete: false });
+      return;
+    }
     if (!session) { if (m.type !== 'audio') queue.push(m); return; } // audio before the session exists is dropped; text waits
     if (m.type === 'audio' && typeof m.data === 'string') session.sendRealtimeInput({ audio: { data: m.data, mimeType: 'audio/pcm;rate=16000' } });
     else if (m.type === 'text' && typeof m.text === 'string') session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: m.text }] }], turnComplete: true });
@@ -162,7 +197,7 @@ export async function handleLiveSocket(ws: WebSocket) {
         }
         rec = await store.getRecord(sid);
         if (!rec) { send({ type: 'error', message: 'experience not found' }); return; }
-        sys = systemInstruction(rec); voiceName = config.voices.narrator[rec.quick.language as 'en' | 'hi'] ?? 'Kore'; useTools = true;
+        sys = systemInstruction(rec); reader = readerInstruction(m.a11y); voiceName = config.voices.narrator[rec.quick.language as 'en' | 'hi'] ?? 'Kore'; useTools = true;
         if (m.state) currentState = m.state;
         await connect();
         send({ type: 'ready' });

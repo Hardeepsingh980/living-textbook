@@ -55,6 +55,7 @@ export function applyA11y(p: A11yProfile) {
   root.dataset.motion = p.motion;
   root.dataset.ruler = p.readingRuler ? 'on' : 'off';
   root.dataset.captions = p.captions ? 'on' : 'off';
+  root.dataset.words = p.wordHighlight ? 'on' : 'off';
   root.style.setProperty('--text-scale', String(p.textScale));
   // how text is really sized: see scaleText() below
   const fit = FONT_FIT[p.font] ?? 1;
@@ -198,10 +199,10 @@ function scaleDeclarations(style: CSSStyleDeclaration) {
 // The reading ruler: a clear band that follows the pointer, the finger or the keyboard focus, with the rest of the
 // screen a little darker, so the eye keeps its line.
 let ruler: HTMLDivElement | null = null;
-const moveRuler = (y: number) => { if (ruler) ruler.style.setProperty('--ruler-y', `${Math.round(y)}px`); };
+const moveRuler = (y: number, h?: number) => { if (!ruler) return; ruler.style.setProperty('--ruler-y', `${Math.round(y)}px`); if (h) ruler.style.setProperty('--ruler-h', `${Math.round(h * 1.3)}px`); else ruler.style.removeProperty('--ruler-h'); };
 const onPointer = (e: PointerEvent) => moveRuler(e.clientY);
 const onFocus = (e: FocusEvent) => { const r = (e.target as Element | null)?.getBoundingClientRect?.(); if (r && r.height > 0 && r.height < innerHeight * 0.5) moveRuler(r.top + r.height / 2); };
-const onSpoken = (e: Event) => { const y = (e as CustomEvent<{ y: number }>).detail?.y; if (typeof y === 'number') moveRuler(y); };
+const onSpoken = (e: Event) => { const d = (e as CustomEvent<{ y: number; h?: number }>).detail; if (typeof d?.y === 'number') moveRuler(d.y, d.h); };
 function setRuler(on: boolean) {
   if (typeof document === 'undefined' || on === !!ruler) return;
   if (on) {

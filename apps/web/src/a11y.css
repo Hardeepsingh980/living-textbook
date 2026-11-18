@@ -25,7 +25,7 @@ main:focus-visible, [tabindex="-1"]:focus-visible { outline: none; }
 :root[data-spacing="wide"] p + p { margin-top: 0.6em; }
 
 /* the reading ruler: a clear band over the line being read, the rest of the screen a little dimmer */
-.lt-ruler { position: fixed; left: 0; right: 0; top: calc(var(--ruler-y, 40vh) - 1.1em * var(--text-size, 1) - 6px); height: calc(2.2em * var(--text-size, 1) + 12px); z-index: 90; pointer-events: none; border-top: 3px solid var(--pen); border-bottom: 3px solid var(--pen); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--pencil) 28%, transparent); transition: top 80ms linear; }
+.lt-ruler { --band: var(--ruler-h, calc(2.2em * var(--text-size, 1) + 12px)); position: fixed; left: 0; right: 0; top: calc(var(--ruler-y, 40vh) - var(--band) / 2); height: var(--band); box-sizing: content-box; margin-top: -3px; z-index: 90; pointer-events: none; border-top: 3px solid var(--pen); border-bottom: 3px solid var(--pen); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--pencil) 28%, transparent); transition: top 80ms linear; }
 :root[data-motion="reduced"] .lt-ruler { transition: none; }
 
 /* ---- calm: nothing moves on its own; at most a short fade */
@@ -60,6 +60,8 @@ main:focus-visible, [tabindex="-1"]:focus-visible { outline: none; }
 :root[data-contrast="high"] .cap-word.now { background: var(--pencil); color: var(--white); box-shadow: 0 0 0 2px var(--pencil); text-decoration: none; }
 /* captions on for everything: larger and never clipped to three lines when the reader asked for captions */
 :root[data-captions="off"] .caption { display: none; }
+/* with words lit, the caption scrolls itself to the line being spoken (CaptionWords) */
+:root[data-words="on"] .caption-clip { justify-content: flex-start; }
 
 /* ---- the settings: a panel that opens in place, and the same settings on /settings/accessibility */
 .a11y-back { position: fixed; inset: 0; z-index: 70; background: color-mix(in srgb, var(--pencil) 40%, transparent); display: flex; justify-content: flex-end; }
@@ -100,8 +102,21 @@ main:focus-visible, [tabindex="-1"]:focus-visible { outline: none; }
 .a11y-switches { display: grid; gap: var(--space-2); }
 .a11y-preview { background: var(--white); color: var(--pencil); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); padding: var(--space-4); display: grid; gap: var(--space-3); }
 .a11y-preview .tag { justify-self: start; background: var(--postit); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); padding: 2px 10px; font-family: var(--font-head); font-weight: 700; font-size: 15px; }
-.a11y-preview svg { width: 100%; height: auto; max-height: 180px; }
+.a11y-preview svg { width: 100%; max-width: 380px; height: auto; justify-self: center; }
+.a11y-preview .caption-preview { background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); padding: 10px 14px; font-size: 19px; box-shadow: var(--shadow-sm); }
+@media (min-width: 980px) {
+  .a11y-page .a11y-settings { grid-template-columns: minmax(0, 1fr) 360px; column-gap: var(--space-6); }
+  .a11y-page .a11y-settings > :first-child { grid-column: 1 / -1; }
+  .a11y-page .a11y-settings > .a11y-preview { grid-column: 2; grid-row: 2 / span 5; position: sticky; top: var(--space-4); align-self: start; }
+  .a11y-page .a11y-settings > :not(:first-child):not(.a11y-preview) { grid-column: 1; }
+}
 .a11y-preview p { font-size: 18px; }
 .a11y-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
 .a11y-page { max-width: 880px; }
 .a11y-page h1 { font-size: clamp(34px, 6vw, 46px); }
+
+/* ---- a question typed to the tutor (hard of hearing, or a quiet room) */
+.ask-form { display: flex; gap: var(--space-2); width: 100%; align-items: center; }
+.ask-input { flex: 1; min-width: 0; min-height: 46px; padding: 8px 14px; background: var(--white); color: var(--pencil); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: var(--shadow-sm); font: inherit; font-size: 18px; }
+.ask-input::placeholder { color: var(--pencil-soft); }
+.ask-input:focus-visible { outline: 3px dashed var(--pen); outline-offset: 3px; border-color: var(--pen); }

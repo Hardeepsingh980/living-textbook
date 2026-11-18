@@ -25,11 +25,14 @@ export function CaptionWords({ text, clock, demo = false }: { text: string; cloc
       const shown = c && c.done && c.played > c.total + 0.8 ? -1 : i; // the speech is over: no word stays lit
       if (shown !== last) {
         last = shown; setIdx(shown);
-        if (ruler && shown >= 0) {
-          const el = box.current?.querySelector<HTMLElement>(`[data-w="${shown}"]`);
-          const r = el?.getBoundingClientRect();
-          if (r) dispatchEvent(new CustomEvent('lt:spoken', { detail: { y: r.top + r.height / 2 } }));
+        const el = shown >= 0 ? box.current?.querySelector<HTMLElement>(`[data-w="${shown}"]`) : null;
+        // a caption shows a few lines: keep the line being spoken in view (the newest lines when nothing is spoken)
+        const clip = box.current?.closest<HTMLElement>('.caption-clip');
+        if (clip) {
+          if (el) { const top = el.getBoundingClientRect().top - clip.getBoundingClientRect().top + clip.scrollTop; const line = el.getBoundingClientRect().height; clip.scrollTop = Math.max(0, top - line * 1.2); }
+          else clip.scrollTop = clip.scrollHeight;
         }
+        if (ruler && el) { const r = el.getBoundingClientRect(); dispatchEvent(new CustomEvent('lt:spoken', { detail: { y: r.top + r.height / 2, h: r.height } })); }
       }
       raf = requestAnimationFrame(tick);
     };

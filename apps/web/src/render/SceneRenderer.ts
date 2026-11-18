@@ -132,7 +132,7 @@ export class SceneRenderer {
   /** Lines get thicker with high contrast. */
   private sw(w: number) { return this.strong ? Math.max(5, w * 1.6) : w; }
   /** Text grows with the reader's text size (a little more with high contrast). */
-  private ts(size: number) { return size * Math.min(1.5, this.a11y.textScale) * (this.strong ? 1.08 : 1); }
+  private ts(size: number) { return size * Math.min(1.3, this.a11y.textScale) * (this.strong ? 1.08 : 1); } // a page has fixed room: its notes grow less than the app's text
   private fontFor(face: string) { return CLEAR[this.a11y.font] ?? face; }
   private textExtras(size: number) { return this.a11y.spacing === 'wide' ? { letterSpacing: size * 0.05, lineHeight: size * 1.5 } : {}; }
   private lineStyle(colour: string | undefined, dashed = false): LineStyle {

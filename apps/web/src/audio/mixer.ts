@@ -11,7 +11,7 @@ export class Mixer {
   private fxBus!: GainNode;
   private ambBus!: GainNode;
   private clips = new Map<string, Promise<Clip>>();
-  private current: { src: AudioBufferSourceNode; id: string; resolve: () => void } | null = null;
+  private current: { src: AudioBufferSourceNode; id: string; at: number; dur: number; resolve: () => void } | null = null;
   private ambience: { name: string; stop: () => void } | null = null;
   muted = false;
   onSpeechState?: (speaking: boolean, id: string | null) => void;
@@ -59,7 +59,7 @@ export class Mixer {
     src.connect(this.speechBus);
     this.duck(true);
     return new Promise<void>((resolve) => {
-      const entry = { src, id, resolve: () => { if (this.current === entry) { this.current = null; this.duck(false); this.onSpeechState?.(false, null); } resolve(); } };
+      const entry = { src, id, at: this.ctx!.currentTime, dur: clip.buffer.duration, resolve: () => { if (this.current === entry) { this.current = null; this.duck(false); this.onSpeechState?.(false, null); } resolve(); } };
       this.current = entry;
       src.onended = entry.resolve;
       this.onSpeechState?.(true, id);
@@ -71,6 +71,12 @@ export class Mixer {
     if (this.current) { const c = this.current; try { c.src.onended = null; c.src.stop(); } catch { /* already stopped */ } c.resolve(); }
   }
   get speakingId() { return this.current?.id ?? null; }
+  /** How far the recorded clip now playing has played (for the word lit in the captions). */
+  speechClock(): { played: number; total: number; done: boolean } | null {
+    const c = this.current;
+    if (!c || !this.ctx || !c.dur) return null;
+    return { played: this.ctx.currentTime - c.at, total: c.dur, done: true };
+  }
 
   private duck(on: boolean) {
     if (!this.ctx) return;
