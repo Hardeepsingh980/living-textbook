@@ -58,6 +58,7 @@ Server (`apps/server/src`):
 - `library/files.ts`: `libFiles` (read, readJson, write, exists, list) over one layout on disk or in the bucket; `libUrl(rel)`.
 - `library/routes.ts`: `mountLibrary(app)`. `GET /api/lib/files/*` works; the `/api/books...` routes are placeholders.
 - `search/routes.ts`: `mountSearch(app)`. Placeholders for `/api/search`, `/api/search/suggest`, `/api/figures`.
+- `quota.ts`: the daily allowance rules (`takeLessonQuota(c, user)`, `exempt`, `lessonKey`), shared by the scanner route and the library.
 - `index.ts`: mounts both; with `STORE=local` and `API_FALLBACK=<live site>` the server reads lessons, stories, files and the homepage samples from the live site when it does not have them (read-only).
 - `scripts/ai-smoke.mts`: checks every AI service from your machine in a minute.
 
@@ -115,11 +116,11 @@ Edit only your own files. If you need a change in someone else's file, say so in
 
 | Part | Owns |
 |---|---|
-| Models and Decisions | `apps/server/src/{config,gemini,decide,embed,spend,pipeline,prompts,quiz,chapters,showcase}.ts`, model calls in `apps/server/src/story/*`, `eval/*`, new scripts in `apps/server/scripts/` |
+| Models and Decisions | `apps/server/src/{config,gemini,decide,embed,spend,pipeline,prompts,quiz,chapters,showcase}.ts`, model calls in `apps/server/src/story/*`, additive changes in `packages/scene/src/protocol.ts`, `eval/*`, new scripts in `apps/server/scripts/` |
 | Ingestion | `apps/server/src/library/ingest/**`, `apps/server/scripts/library/**`, the content of `data/library` |
-| Library | `apps/server/src/library/*.ts` except `ingest/` and `catalogue/`, `apps/web/src/views/books/**`, `apps/web/src/books.css`, `apps/web/src/lib/books.ts`, `components/SiteShell.tsx`, `site.css`; one narrow edit in `App.tsx` if a handler is needed |
+| Library | `apps/server/src/library/*.ts` except `ingest/` and `catalogue/`, new methods (additions only) in `apps/server/src/store.ts`, `apps/web/src/views/books/**`, `apps/web/src/books.css`, `apps/web/src/lib/books.ts`, `components/SiteShell.tsx`, `site.css`; one narrow edit in `App.tsx` if a handler is needed |
 | Search | `apps/server/src/search/**`, `apps/server/scripts/search/**`, `apps/web/src/views/search/**`, `apps/web/src/search.css`, `apps/web/src/lib/search.ts`, `components/SearchBar.tsx` |
-| Accessibility | `apps/web/src/lib/a11y.ts`, `components/A11yButton.tsx`, `components/a11y/**`, `components/home/EveryLearner.tsx`, `views/SettingsView.tsx`, `a11y.css`, `index.css`, `index.html`, `render/SceneRenderer.ts`, `views/ExperienceView.tsx`, `views/StoryView.tsx`, `audio/*`, `apps/server/src/live.ts`, new files in `packages/scene/src/` for colour maths |
+| Accessibility | `apps/web/src/lib/a11y.ts`, `components/A11yButton.tsx`, `components/a11y/**`, `components/home/EveryLearner.tsx`, `views/SettingsView.tsx`, `a11y.css`, `index.css`, `app.css`, `learn.css`, `story.css`, `dev.css`, `index.html`, `render/SceneRenderer.ts`, `views/ExperienceView.tsx`, `views/StoryView.tsx`, `audio/*`, `apps/server/src/live.ts`, new files in `packages/scene/src/` for colour maths, and ARIA or focus fixes in the existing sheets and dialogs under `components/` (not `AppShell`, `Icon`, `SearchBar`, `SiteShell`, `home/*`) |
 | Homepage | `views/HomeView.tsx`, `home.css`, `components/home/**` except `EveryLearner.tsx`, `components/ScenePreview.tsx`, `apps/web/public/home/**` |
 | Catalogue and legal | `apps/server/src/library/catalogue/**`, `docs/legal/**`, `views/LegalView.tsx`, `legal.css`, `content/legal.ts` |
 

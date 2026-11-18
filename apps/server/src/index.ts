@@ -23,8 +23,8 @@ import { matchPage } from './story/pages.js';
 import { mountDeveloperPlatform } from './devapi.js';
 import { mountLibrary } from './library/routes.js';
 import { mountSearch } from './search/routes.js';
+import { clientIp, istDay, ipKey, FREE_LESSONS, MEMBER_LESSONS, exempt, lessonKey } from './quota.js';
 import { resolveKey, originAllowed, publicOrigin, rateLimit, touchKey, apiOwner, utcDay, frameAncestors, DEV_DAILY, EMBED_PER_VISITOR } from './devkeys.js';
-import { createHash } from 'node:crypto';
 import type { Context } from 'hono';
 import type { PipelineEvent, ApiInfo } from '@living-book/scene';
 
@@ -54,13 +54,8 @@ if (liveOrigin) {
 }
 
 // ---- who may make what: lessons are free to try (a few a day); short videos and chapter films need an account
-const clientIp = (c: Context) => c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-const istDay = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
-const ipKey = (ip: string) => createHash('sha256').update(`${ip}|${process.env.QUOTA_SALT || 'living-textbook'}`).digest('hex').slice(0, 24);
-const FREE_LESSONS = Number(process.env.FREE_LESSONS_PER_DAY || 3), MEMBER_LESSONS = Number(process.env.MEMBER_LESSONS_PER_DAY || 60);
+// (the allowance rules themselves are in quota.ts, shared with the book library)
 const MEMBER_SHORTS = 10, MEMBER_CHAPTERS = 4;
-const exempt = (c: Context) => clientIp(c) === 'local' || (!!process.env.EVAL_KEY && c.req.header('x-eval-key') === process.env.EVAL_KEY);
-const lessonKey = (uid: string | null, ip: string) => (uid ? `lesson-u-${uid.replace(/[^A-Za-z0-9_-]/g, '')}-${istDay()}` : `lesson-a-${ipKey(ip)}-${istDay()}`);
 const signinRequired = (c: Context, what: string) => c.json({ error: `Sign in to ${what}.`, code: 'signin-required' }, 401);
 
 app.get('/api/health', (c) => c.json({ ok: true, models: Object.fromEntries(Object.entries(config.models).map(([k, v]) => [k, v.id])), time: new Date().toISOString() }));

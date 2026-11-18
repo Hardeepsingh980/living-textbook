@@ -86,6 +86,7 @@ export type LibPage = {
   h: number;
   figures: LibFigure[];
   lessonId?: string;         // a lesson that already exists for this page (shared by every reader)
+  text?: string;             // the page's text in reading order; only sent when one page is asked for
 };
 
 export type LibChapter = LibChapterRef & { bookId: string; pages: LibPage[]; pdfUrl?: string };
