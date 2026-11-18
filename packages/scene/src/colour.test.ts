@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseColour, formatColour, colourNumber, contrastRatio, relativeLuminance, readableOn, over, colourDistance, simulate, seenDistance,
-  feColorMatrixValues, CVD_MATRICES, CVD_TYPES, SAFE_PALETTE, createColourMapper, leastSeenDistance, type Rgb,
+  feColorMatrixValues, CVD_MATRICES, CVD_TYPES, SAFE_PALETTE, createColourMapper, leastSeenDistance, daltonize, daltonizeMatrix, daltonizeValues, type Rgb,
 } from './colour.js';
 
 const c = (s: string) => parseColour(s)!;
@@ -158,10 +158,12 @@ describe('moving a scene to colours the reader can tell apart', () => {
 
 // The app's own colours (apps/web/src/index.css): for each colour vision, the inks that mark states must stay apart as
 // that reader sees them. Read from the stylesheet itself, so a change there that breaks this fails here.
+// @ts-ignore the tests run in Node; this package is typed for the browser and has no Node types
 import { readFileSync } from 'node:fs';
+// @ts-ignore as above
 import { fileURLToPath } from 'node:url';
 describe('the app colour sets in index.css', () => {
-  const css = readFileSync(fileURLToPath(new URL('../../../apps/web/src/index.css', import.meta.url)), 'utf8');
+  const css = readFileSync(fileURLToPath(new (globalThis as any).URL('../../../apps/web/src/index.css', (import.meta as any).url)), 'utf8') as string;
   const block = (selector: string) => { const i = css.indexOf(`${selector} {`); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
   const tokens = (text: string) => Object.fromEntries([...text.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{3,8})/gi)].map((m) => [m[1]!, m[2]!]));
   const base = tokens(block(':root'));
@@ -170,7 +172,7 @@ describe('the app colour sets in index.css', () => {
     it(`keeps marker, pen, warning and pencil apart for ${type}`, () => {
       const set = { ...base, ...(type === 'default' ? {} : tokens(block(`:root[data-cvd="${type}"]`))) };
       let least = 1;
-      for (let i = 0; i < STATES.length; i++) for (let j = i + 1; j < STATES.length; j++) least = Math.min(least, seenDistance(c(set[STATES[i]]!), c(set[STATES[j]]!), type));
+      for (let i = 0; i < STATES.length; i++) for (let j = i + 1; j < STATES.length; j++) least = Math.min(least, seenDistance(c(set[STATES[i]!]!), c(set[STATES[j]!]!), type));
       expect(least).toBeGreaterThan(type === 'achromatopsia' ? 0.09 : 0.15);
       // the post-it (an "on" state) stands out from white paper
       expect(seenDistance(c(set.postit!), c('#ffffff'), type)).toBeGreaterThan(type === 'default' ? 0.06 : 0.1);
@@ -180,5 +182,24 @@ describe('the app colour sets in index.css', () => {
   }
   it('the default set is the brand set, so a reader who changes nothing sees nothing new', () => {
     expect(base).toMatchObject({ paper: '#fdfbf7', pencil: '#2d2d2d', marker: '#ff4d4d', pen: '#2d5da1', postit: '#fff9c4' });
+  });
+});
+
+describe('recolouring pictures', () => {
+  it('leaves greys alone and does nothing for typical vision or no colour', () => {
+    for (const t of ['protanopia', 'deuteranopia', 'tritanopia'] as const) for (const g of ['#000000', '#808080', '#ffffff']) expect(formatColour(daltonize(c(g), t))).toBe(g);
+    expect(daltonizeMatrix('default')).toBeNull();
+    expect(daltonizeMatrix('achromatopsia')).toBeNull();
+  });
+  it('pulls apart the colours each reader confuses', () => {
+    const pairs = { protanopia: ['#e63946', '#2a9d8f'], deuteranopia: ['#d62728', '#2ca02c'], tritanopia: ['#1f77b4', '#2ca02c'] } as const;
+    for (const [t, [a, b]] of Object.entries(pairs) as [keyof typeof pairs, readonly [string, string]][]) {
+      const before = seenDistance(c(a), c(b), t), after = seenDistance(daltonize(c(a), t), daltonize(c(b), t), t);
+      expect(after).toBeGreaterThan(before);
+    }
+  });
+  it('gives the 20 values a colour-matrix filter takes', () => {
+    expect(daltonizeValues('deuteranopia')).toHaveLength(20);
+    expect(daltonizeValues('deuteranopia')!.slice(15)).toEqual([0, 0, 0, 1, 0]);
   });
 });

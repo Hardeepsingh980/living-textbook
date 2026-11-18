@@ -274,3 +274,41 @@ export function leastSeenDistance(colours: string[], type: ColourVision): number
   for (let i = 0; i < rgb.length; i++) for (let j = i + 1; j < rgb.length; j++) d = Math.min(d, seenDistance(rgb[i]!, rgb[j]!, type));
   return d;
 }
+
+// ---- recolouring a picture (a photo of the page, a drawn character) for a reader
+
+// Daltonisation (Fidaner, Lin and Ozguven, 2005): what the reader cannot see of a colour (the original minus how they
+// see it) is moved into channels they can see. Pictures cannot be remapped colour by colour like a scene's drawing, so
+// this is what pictures get. It works on the values as stored (sRGB), like the common tools; greys stay grey.
+const SHIFT: Record<Exclude<CvdType, 'achromatopsia'>, readonly number[]> = {
+  protanopia: [0, 0, 0, 0.7, 1, 0, 0.7, 0, 1],
+  deuteranopia: [0, 0, 0, 0.7, 1, 0, 0.7, 0, 1],
+  tritanopia: [1, 0, 0.7, 0, 1, 0.7, 0, 0, 0],
+};
+/** A 3×3 matrix (row by row) that recolours a picture for this reader; null when nothing can help (no colour at all). */
+export function daltonizeMatrix(type: ColourVision): number[] | null {
+  if (type === 'default' || type === 'achromatopsia') return null;
+  const S = CVD_MATRICES[type], E = SHIFT[type];
+  const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const err = I.map((v, i) => v - S[i]!);                        // I − S
+  const out: number[] = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    let shift = 0;
+    for (let k = 0; k < 3; k++) shift += E[r * 3 + k]! * err[k * 3 + c]!;
+    out.push(I[r * 3 + c]! + shift);
+  }
+  return out;
+}
+/** The same as the 20 values of an SVG <feColorMatrix> or a PixiJS ColorMatrixFilter (4 rows of 5). */
+export function daltonizeValues(type: ColourVision): number[] | null {
+  const m = daltonizeMatrix(type);
+  return m ? [m[0]!, m[1]!, m[2]!, 0, 0, m[3]!, m[4]!, m[5]!, 0, 0, m[6]!, m[7]!, m[8]!, 0, 0, 0, 0, 0, 1, 0] : null;
+}
+/** A colour put through the picture recolouring. */
+export function daltonize(c: Rgb, type: ColourVision): Rgb {
+  const m = daltonizeMatrix(type);
+  if (!m) return c;
+  const v = [c.r, c.g, c.b];
+  const row = (i: number) => byte(m[i * 3]! * v[0]! + m[i * 3 + 1]! * v[1]! + m[i * 3 + 2]! * v[2]!);
+  return { r: row(0), g: row(1), b: row(2), a: c.a };
+}
