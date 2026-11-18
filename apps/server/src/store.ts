@@ -42,6 +42,13 @@ export type DevKeyDoc = {
 };
 /** Lessons made with a developer's keys on one day (IST), in total and per key. */
 export type DevUsageDoc = { owner: string; day: string; total: number; byKey: Record<string, number> };
+/** The one lesson of a page of a library book, shared by every reader (collection lib_lessons; the key is the page
+ *  id). It is 'making' while the first reader's lesson is being made (`updatedAt` moves while the maker is alive;
+ *  `usable` says its first version can already be opened) and 'ready' when it is whole. */
+export type LibLessonDoc = {
+  pageId: string; bookId: string; chapter: number; lessonId: string; status: 'making' | 'ready'; usable?: boolean;
+  startedAt: number; updatedAt: number; readyAt?: string; title?: string; verification?: string;
+};
 
 export interface Store {
   putFile(experienceId: string, name: string, bytes: Buffer, mime: string): Promise<string>; // returns URL path
@@ -85,6 +92,16 @@ export interface Store {
   // story pages recognised from photos, shared by everyone (see story/pages.ts)
   putPageEntry(entry: PageEntry): Promise<void>;
   listPageEntries(): Promise<PageEntry[]>;
+  // the shared lesson of each library page (see library/lessons.ts)
+  getLibLesson(pageId: string): Promise<LibLessonDoc | null>;
+  listLibLessons(bookId: string): Promise<LibLessonDoc[]>;
+  /** take the right to make a page's lesson: `doc` is written when the page has no lesson and nobody is making one
+   *  (or its maker has been silent for `staleMs`); the answer is the entry that is stored afterwards. Atomic. */
+  claimLibLesson(doc: LibLessonDoc, staleMs: number): Promise<LibLessonDoc>;
+  /** change the entry, only while it still names `lessonId` */
+  patchLibLesson(pageId: string, lessonId: string, patch: Partial<LibLessonDoc>): Promise<void>;
+  /** remove the entry, only while it still names `lessonId` */
+  dropLibLesson(pageId: string, lessonId: string): Promise<void>;
 }
 
 const MIME_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'audio/wav': 'wav', 'audio/mpeg': 'mp3', 'video/mp4': 'mp4', 'application/octet-stream': 'bin', 'application/json': 'json' };
@@ -236,6 +253,31 @@ export class LocalStore implements Store {
     const out: PageEntry[] = [];
     for (const f of files) { try { out.push(JSON.parse(await fs.readFile(path.join(dir, f), 'utf8'))); } catch { /* skip */ } }
     return out;
+  }
+  private libLessonFile(pageId: string) { return path.join(this.root, 'lib_lessons', `${safeId(pageId)}.json`); }
+  private libChain = Promise.resolve<unknown>(null); // one change at a time, so a claim is atomic in this process
+  private libTurn<T>(fn: () => Promise<T>): Promise<T> { const next = this.libChain.then(fn); this.libChain = next.catch(() => null); return next; }
+  private async putLibLesson(doc: LibLessonDoc) { await fs.mkdir(path.join(this.root, 'lib_lessons'), { recursive: true }); await fs.writeFile(this.libLessonFile(doc.pageId), JSON.stringify(doc)); }
+  async getLibLesson(pageId: string) { try { return JSON.parse(await fs.readFile(this.libLessonFile(pageId), 'utf8')) as LibLessonDoc; } catch { return null; } }
+  async listLibLessons(bookId: string) {
+    const files = (await fs.readdir(path.join(this.root, 'lib_lessons')).catch(() => [] as string[])).filter((f) => f.startsWith(`${safeId(bookId)}-`));
+    const docs: LibLessonDoc[] = [];
+    for (const f of files) { try { const d = JSON.parse(await fs.readFile(path.join(this.root, 'lib_lessons', f), 'utf8')) as LibLessonDoc; if (d.bookId === bookId) docs.push(d); } catch { /* skip */ } }
+    return docs;
+  }
+  claimLibLesson(doc: LibLessonDoc, staleMs: number) {
+    return this.libTurn(async () => {
+      const cur = await this.getLibLesson(doc.pageId);
+      if (cur && (cur.status === 'ready' || Date.now() - cur.updatedAt < staleMs)) return cur;
+      await this.putLibLesson(doc);
+      return doc;
+    });
+  }
+  patchLibLesson(pageId: string, lessonId: string, patch: Partial<LibLessonDoc>) {
+    return this.libTurn(async () => { const cur = await this.getLibLesson(pageId); if (cur?.lessonId === lessonId) await this.putLibLesson({ ...cur, ...patch, pageId: cur.pageId, lessonId }); });
+  }
+  dropLibLesson(pageId: string, lessonId: string) {
+    return this.libTurn(async () => { const cur = await this.getLibLesson(pageId); if (cur?.lessonId === lessonId) await fs.rm(this.libLessonFile(pageId), { force: true }); });
   }
 }
 
@@ -403,6 +445,35 @@ export class CloudStore implements Store {
   }
   async putPageEntry(entry: PageEntry) { await this.ready; await this.db.collection('pageindex').doc(safeId(entry.id)).set(entry); }
   async listPageEntries() { await this.ready; const q = await this.db.collection('pageindex').limit(5000).get(); return q.docs.map((d) => d.data() as PageEntry); }
+  private libLessonRef(pageId: string) { return this.db.collection('lib_lessons').doc(safeId(pageId)); }
+  async getLibLesson(pageId: string) { await this.ready; const s = await this.libLessonRef(pageId).get(); return s.exists ? (s.data() as LibLessonDoc) : null; }
+  async listLibLessons(bookId: string) {
+    await this.ready;
+    const q = await this.db.collection('lib_lessons').where('bookId', '==', bookId).limit(3000).get(); // a single-field filter: no index to create
+    return q.docs.map((d) => d.data() as LibLessonDoc);
+  }
+  async claimLibLesson(doc: LibLessonDoc, staleMs: number) {
+    await this.ready;
+    const ref = this.libLessonRef(doc.pageId);
+    // a transaction, so that of two servers asked at the same moment only one is told to make the lesson
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const cur = snap.exists ? (snap.data() as LibLessonDoc) : null;
+      if (cur && (cur.status === 'ready' || Date.now() - cur.updatedAt < staleMs)) return cur;
+      tx.set(ref, doc);
+      return doc;
+    });
+  }
+  async patchLibLesson(pageId: string, lessonId: string, patch: Partial<LibLessonDoc>) {
+    await this.ready;
+    const ref = this.libLessonRef(pageId);
+    await this.db.runTransaction(async (tx) => { const snap = await tx.get(ref); if (snap.exists && (snap.data() as LibLessonDoc).lessonId === lessonId) tx.set(ref, { ...patch, pageId: (snap.data() as LibLessonDoc).pageId, lessonId }, { merge: true }); });
+  }
+  async dropLibLesson(pageId: string, lessonId: string) {
+    await this.ready;
+    const ref = this.libLessonRef(pageId);
+    await this.db.runTransaction(async (tx) => { const snap = await tx.get(ref); if (snap.exists && (snap.data() as LibLessonDoc).lessonId === lessonId) tx.delete(ref); });
+  }
 }
 
 export const store: Store = process.env.STORE === 'cloud'
