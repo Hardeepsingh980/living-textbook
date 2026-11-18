@@ -15,17 +15,24 @@ const THUMB_WEBP = { quality: 72 } as const;
 
 export type RenderedPage = { n: number; w: number; h: number; text: string };
 
-/** Renders every page that is not on disk yet. `relPage(n)` etc. give the library paths for page n. */
+/** Renders every page that is not on disk yet. `relPage(n)` etc. give the library paths for page n.
+ *  `range`: the chapter is pages first..last of a bigger PDF (an open book in one file). Its pages are drawn and read
+ *  straight from that PDF with -f/-l and numbered 1.. in the chapter; no copy of the PDF or of a page is written.
+ *  `info`: the PDF's pdfinfo, when the caller already has it. */
 export async function renderChapter(opts: {
   pdf: string; tmpDir: string;
   relPage: (n: number) => string; relThumb: (n: number) => string;
   onPage?: (n: number) => void;
+  range?: { first: number; last: number }; info?: PdfInfo;
 }): Promise<{ info: PdfInfo; pages: RenderedPage[] }> {
-  const info = await pdfInfo(opts.pdf);
-  const texts = (await pageTexts(opts.pdf, info)).map(cleanText);
+  const info = opts.info ?? await pdfInfo(opts.pdf);
+  const off = opts.range ? opts.range.first - 1 : 0;
+  const count = opts.range ? opts.range.last - opts.range.first + 1 : info.pages;
+  if (opts.range && (opts.range.first < 1 || opts.range.last > info.pages || count < 1)) throw new Error(`pages ${opts.range.first}-${opts.range.last} are not in a PDF of ${info.pages} pages`);
+  const texts = (await pageTexts(opts.pdf, info, opts.range)).map(cleanText);
   const pages: RenderedPage[] = [];
   const todo: number[] = [];
-  for (let n = 1; n <= info.pages; n++) {
+  for (let n = 1; n <= count; n++) {
     const have = (await libFiles.exists(opts.relPage(n))) && (await libFiles.exists(opts.relThumb(n)));
     if (!have) { todo.push(n); continue; }
     const m = await sharp(path.join(libFiles.home, opts.relPage(n))).metadata();
@@ -39,7 +46,8 @@ export async function renderChapter(opts: {
     while (j + 1 < todo.length && todo[j + 1] === todo[j]! + 1 && j - i + 1 < BATCH) j++;
     const first = todo[i]!, last = todo[j]!;
     await fs.promises.rm(opts.tmpDir, { recursive: true, force: true });
-    const files = await renderPages(opts.pdf, first, last, PAGE_WIDTH, opts.tmpDir);
+    const drawn = await renderPages(opts.pdf, first + off, last + off, PAGE_WIDTH, opts.tmpDir);
+    const files = new Map([...drawn.entries()].map(([src, f]) => [src - off, f] as const));
     await Promise.all([...files.entries()].map(async ([n, file]) => {
       const raw = readPpm(file);
       const input = { raw: { width: raw.width, height: raw.height, channels: 3 as const } };
@@ -59,13 +67,14 @@ export async function renderChapter(opts: {
   return { info, pages };
 }
 
-/** The book's cover: the ready-made picture if the archive has one, else the first page of the prelims. */
-export async function renderCover(opts: { prelims?: string; coverJpg?: string; tmpDir: string; relCover: string }): Promise<boolean> {
+/** The book's cover: the ready-made picture if the archive has one, else page `page` (default 1) of the prelims. */
+export async function renderCover(opts: { prelims?: string; page?: number; coverJpg?: string; tmpDir: string; relCover: string }): Promise<boolean> {
   if (await libFiles.exists(opts.relCover)) return true;
   if (opts.prelims) {
+    const page = opts.page ?? 1;
     await fs.promises.rm(opts.tmpDir, { recursive: true, force: true });
-    const files = await renderPages(opts.prelims, 1, 1, PAGE_WIDTH, opts.tmpDir);
-    const raw = readPpm(files.get(1)!);
+    const files = await renderPages(opts.prelims, page, page, PAGE_WIDTH, opts.tmpDir);
+    const raw = readPpm(files.get(page)!);
     const jpg = await sharp(raw.data, { raw: { width: raw.width, height: raw.height, channels: 3 } }).jpeg(PAGE_JPEG).toBuffer();
     await fs.promises.rm(opts.tmpDir, { recursive: true, force: true });
     await libFiles.write(opts.relCover, jpg);

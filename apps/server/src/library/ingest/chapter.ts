@@ -19,6 +19,7 @@ import { Limiter, mapLimit } from './ai.js';
 import { boxProblem, cropFigure, fitBox, inkMap, iou, locateFigures, refineBox, trimFragments, type Located } from './boxes.js';
 import { readPageText } from './ocr.js';
 import { bookWorkDir, chKey, rel, urlOf, WORK } from './paths.js';
+import type { PdfInfo } from './pdf.js';
 import { renderChapter } from './render.js';
 import { chapterPdfUrl, titleOf, type ScopeBook } from './scope.js';
 import { log, readJson, writeJsonAtomic, type ChapterStatus, type StageName } from './status.js';
@@ -57,7 +58,8 @@ async function stage<T>(name: StageName, fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } catch (e: any) { if (e?.name === 'BudgetError' || e?.name === 'StopError') throw e; throw new Stage(name, e); }
 }
 
-export async function processChapter(book: ScopeBook, n: number, pdf: string): Promise<ChapterStatus> {
+/** `src`: the chapter is pages first..last of `pdf` (an open book in one file); they are read in place. */
+export async function processChapter(book: ScopeBook, n: number, pdf: string, src?: { range: { first: number; last: number }; info: PdfInfo }): Promise<ChapterStatus> {
   const t0 = Date.now();
   const work = path.join(bookWorkDir(book.id), chKey(n));
   fs.mkdirSync(work, { recursive: true });
@@ -69,6 +71,7 @@ export async function processChapter(book: ScopeBook, n: number, pdf: string): P
     const { pages } = await stage('render', () => limits.render.run(() => renderChapter({
       pdf, tmpDir: path.join(WORK, 'tmp', `${book.id}-${n}`),
       relPage: (p) => rel.page(book.id, n, p), relThumb: (p) => rel.pageThumb(book.id, n, p),
+      ...(src ? { range: src.range, info: src.info } : {}),
     })));
     st.pages = pages.length;
     const jpegs = new Map<number, Buffer>();
