@@ -4,11 +4,12 @@ import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import {
   normalizeScene, fallbackScene, SceneRuntime, SceneSchema, inkMapFromGrey, formatDecimals, freeRegionsFromInk, layoutScene, motionReport,
-  type Scene, type QuickRead, type Extraction, type PipelineEvent, type ExperienceRecord, type Verification, type VerificationCheck, type BoxT, type Issue, type StageName, type ApiInfo,
+  type Scene, type QuickRead, type Extraction, type PipelineEvent, type ExperienceRecord, type Verification, type VerificationCheck, type BoxT, type Issue, type StageName, type ApiInfo, type CallUsage,
 } from '@living-book/scene';
 import { generateJson, generateImage, synthesize, imagePart, type Usage } from './gemini.js';
 import type { Part } from '@google/genai';
-import { QUICK_SYSTEM, QUICK_SCHEMA, sceneSystem, EXTRACT_SYSTEM, verifySystem, extractionDigest } from './prompts.js';
+import { QUICK_SYSTEM, QUICK_SCHEMA, sceneSystem, extractRequest, verifyRequest } from './prompts.js';
+import { settleVerdict } from './verify.js';
 import { compileTracking } from './tracking.js';
 import { store } from './store.js';
 import { config } from './config.js';
@@ -33,12 +34,27 @@ const toPageBox = (box2d: number[], w: number, h: number): BoxT => {
   return [Math.round((xmin / 1000) * w), Math.round((ymin / 1000) * h), Math.round((xmax / 1000) * w), Math.round((ymax / 1000) * h)];
 };
 
+/** The photo as each step sees it: upright, the page at 1000 px wide (the lesson's own coordinates), a small copy for
+ *  the quick read and a sharper one for the careful read. */
+export async function pageImages(image: Buffer): Promise<{ pageJpeg: Buffer; quickJpeg: Buffer; hiresJpeg: Buffer; page: { w: number; h: number } }> {
+  const base = sharp(image, { failOn: 'none' }).rotate();
+  const meta = await base.metadata();
+  const pageJpeg = await base.clone().resize({ width: config.pageWidth, withoutEnlargement: false }).jpeg({ quality: 86 }).toBuffer();
+  const pageMeta = await sharp(pageJpeg).metadata();
+  const quickJpeg = await base.clone().resize({ width: 768 }).jpeg({ quality: 80 }).toBuffer();
+  const hiresJpeg = (meta.width ?? 0) > 1400 ? await base.clone().resize({ width: 1600, withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer() : pageJpeg;
+  return { pageJpeg, quickJpeg, hiresJpeg, page: { w: pageMeta.width!, h: pageMeta.height! } };
+}
+
 export async function runPipeline(input: PipelineInput, emit: Emit): Promise<ExperienceRecord> {
   const id = input.id ?? randomUUID();
   const t0 = Date.now();
   const T = () => Date.now() - t0;
   const timings: Record<string, number> = {};
-  const usages: Usage[] = [];
+  // every model call of this lesson, with the moment it returned: the cost line, and the per-step numbers of the
+  // evaluation (first word, total, tokens) come from here
+  const calls: CallUsage[] = [];
+  const usages = { push: (u: Usage) => { calls.push({ label: u.label ?? 'call', model: u.model, t: T(), ms: u.ms, ttfbMs: u.ttfbMs, inTokens: u.inTokens, outTokens: u.outTokens, thoughtTokens: u.thoughtTokens, costUsd: u.costUsd }); }, cost: () => calls.reduce((a, u) => a + u.costUsd, 0) };
   const events: PipelineEvent[] = [];
   const send: Emit = (e) => { events.push(e); emit(e); };
   const stage = (stage: StageName, status: 'start' | 'done' | 'error', extra: Partial<{ detail: string; model: string; ms: number }> = {}) => {
@@ -51,13 +67,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   // ---- upload: normalise the photo ----
   stage('upload', 'start', { detail: 'preparing the page image' });
   const tUp = Date.now();
-  const base = sharp(input.image, { failOn: 'none' }).rotate();
-  const meta = await base.metadata();
-  const pageJpeg = await base.clone().resize({ width: config.pageWidth, withoutEnlargement: false }).jpeg({ quality: 86 }).toBuffer();
-  const pageMeta = await sharp(pageJpeg).metadata();
-  const page = { w: pageMeta.width!, h: pageMeta.height! };
-  const quickJpeg = await base.clone().resize({ width: 768 }).jpeg({ quality: 80 }).toBuffer();
-  const hiresJpeg = (meta.width ?? 0) > 1400 ? await base.clone().resize({ width: 1600, withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer() : pageJpeg;
+  const { pageJpeg, quickJpeg, hiresJpeg, page } = await pageImages(input.image);
   const greyRaw = await sharp(pageJpeg).greyscale().raw().toBuffer();
   // where the ink is: a coarse map of dark pixels, so overlays can be kept off printed text deterministically
   const ink = inkMapFromGrey(new Uint8Array(greyRaw.buffer, greyRaw.byteOffset, greyRaw.byteLength), page.w, page.h);
@@ -90,7 +100,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   let partialSent = 0;
   const quickRead = (nudge: string, temperature: number) => withTimeout(generateJson<any>({
     model: 'quick', system: QUICK_SYSTEM, schema: QUICK_SCHEMA, parts: [imagePart(quickJpeg), { text: `Read this page.${nudge}` }],
-    maxTokens: 700, thinking: 'minimal', mediaResolution: 'low', temperature, label: 'quick', // 768 px + low: first token ≈1.4 s, done ≈2 s (measured 2026-10-10)
+    maxTokens: 700, mediaResolution: 'low', temperature, label: 'quick', // 768 px + low: first token ≈1.4 s, done ≈2 s (measured 2026-10-10)
     onText: (so) => {
       const got: Partial<QuickRead> = {};
       for (const key of ['kind', 'subject', 'language', 'title', 'gist'] as const) {
@@ -157,7 +167,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
     const parts = sceneParts;
     let issues: Issue[] = [];
     try {
-      const r1 = await withTimeout(generateJson({ model: 'scene', system, parts, maxTokens: 2600, thinking: 'minimal', mediaResolution: 'medium', temperature: 0.5, label: 'scene' }), 30000, 'scene');
+      const r1 = await withTimeout(generateJson({ model: 'scene', system, parts, maxTokens: 2600, mediaResolution: 'medium', temperature: 0.5, label: 'scene' }), 30000, 'scene');
       usages.push(r1.usage);
       const n1 = normalize({ ...r1.json, page, v: 1, anchors: { ...anchorsFromQuick, ...(r1.json.anchors ?? {}) } }, { dropTexts: [quick.title] });
       issues = n1.issues;
@@ -182,7 +192,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
     stage('understand', 'start', { detail: 'reading every word, number and picture', model: config.models.extract.id });
     const t = Date.now();
     try {
-      const r = await withTimeout(generateJson<any>({ model: 'extract', system: EXTRACT_SYSTEM, parts: [imagePart(hiresJpeg), { text: `Page language hint: ${quick.language}. Extract now.` }], maxTokens: 3000, thinking: 'minimal', mediaResolution: 'high', temperature: 0.1, label: 'extract' }), 40000, 'extraction');
+      const r = await withTimeout(generateJson<any>(extractRequest(hiresJpeg, quick.language)), 40000, 'extraction');
       usages.push(r.usage);
       const x = r.json;
       const ex: Extraction = {
@@ -202,12 +212,12 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
     try {
       const richSystem = system + '\nThis is the detailed version: use the full element budget (6–10 elements, 5 steps) while staying compact in syntax.'
         + '\nVIVID (readers judge the app by this): the printed figure comes alive for the whole lesson. The key object moves ON the printed figure (the bob swings, the ray travels, the block slides, the needle turns, the point moves along the graph). Wherever the page shows a flow (current in wires, heat along a rod, light along a ray, blood through vessels, air or water currents), add a "particles" element with a "path" (the points of that printed line) and rate 40 or more: any preset flows along its path (electrons for current, fire for heat, bubbles for water, smoke for air, stars for light), in a colour that stands out from the print. Make the motion big enough to see from across a room: a moving object is at least a sixth of the width of the figure and travels across most of the figure; strokes are 6 or thicker. For geometry and graphs, draw the construction stroke by stroke (paths with "draw") and move the point or ratio the theorem is about. Live readouts change as the motion runs. At least 4 elements move; the time variable loops (play true in the first step); each step changes what is shown or highlighted so the lesson builds over about a minute.';
-      let r: { json: any; usage: (typeof usages)[number] };
-      try { r = await withTimeout(generateJson({ model: 'sceneRich', system: richSystem, parts: sceneParts, maxTokens: 3200, thinking: 'low', mediaResolution: 'medium', temperature: 0.5, label: 'scene-rich' }), 60000, 'scene rich'); }
+      let r: { json: any; usage: Usage };
+      try { r = await withTimeout(generateJson({ model: 'sceneRich', system: richSystem, parts: sceneParts, maxTokens: 3200, mediaResolution: 'medium', temperature: 0.5, label: 'scene-rich' }), 60000, 'scene rich'); }
       catch (e: any) {
         if (!/JSON/i.test(String(e?.message))) throw e;
         // malformed JSON (an unquoted expression, a truncated string): one more try with the error in hand
-        r = await withTimeout(generateJson({ model: 'sceneRich', system: richSystem, parts: [...sceneParts, { text: `Your previous output was not valid JSON (${String(e?.message).slice(0, 120)}). Output the LivingScene again as strictly valid JSON: every expression is a quoted string.` }], maxTokens: 3200, thinking: 'low', mediaResolution: 'medium', temperature: 0.3, label: 'scene-rich-retry' }), 60000, 'scene rich retry');
+        r = await withTimeout(generateJson({ model: 'sceneRich', system: richSystem, parts: [...sceneParts, { text: `Your previous output was not valid JSON (${String(e?.message).slice(0, 120)}). Output the LivingScene again as strictly valid JSON: every expression is a quoted string.` }], maxTokens: 3200, mediaResolution: 'medium', temperature: 0.3, label: 'scene-rich-retry' }), 60000, 'scene rich retry');
       }
       usages.push(r.usage);
       const n = normalize({ ...r.json, page, v: 1, anchors: { ...anchorsFromQuick, ...(r.json.anchors ?? {}) } }, { dropTexts: [quick.title] });
@@ -217,7 +227,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
       const m = motionReport(rich);
       if (m.moving.length < 4) {
         try {
-          const r3 = await withTimeout(generateJson({ model: 'sceneRich', system: richSystem, parts: [...sceneParts, { text: `The scene below has only ${m.moving.length} moving element(s)${m.moving.length ? ` (${m.moving.join(', ')})` : ''}. Rewrite it as the complete LivingScene JSON with at least 3 elements that visibly move and SHOW the concept: particles (rate ≥ 30) flowing along a "path" or across a region on the figure (carbon dioxide into the leaf, water up the stem, electrons round the wires, rain from the cloud, vapour rising), objects whose x/y are bound to t or animated along the figure, arrows that draw themselves. Keep every value, label and narration unchanged.\n${JSON.stringify(rich)}` }], maxTokens: 3400, thinking: 'low', mediaResolution: 'medium', temperature: 0.4, label: 'scene-motion' }), 50000, 'scene motion');
+          const r3 = await withTimeout(generateJson({ model: 'sceneRich', system: richSystem, parts: [...sceneParts, { text: `The scene below has only ${m.moving.length} moving element(s)${m.moving.length ? ` (${m.moving.join(', ')})` : ''}. Rewrite it as the complete LivingScene JSON with at least 3 elements that visibly move and SHOW the concept: particles (rate ≥ 30) flowing along a "path" or across a region on the figure (carbon dioxide into the leaf, water up the stem, electrons round the wires, rain from the cloud, vapour rising), objects whose x/y are bound to t or animated along the figure, arrows that draw themselves. Keep every value, label and narration unchanged.\n${JSON.stringify(rich)}` }], maxTokens: 3400, mediaResolution: 'medium', temperature: 0.4, label: 'scene-motion' }), 50000, 'scene motion');
           usages.push(r3.usage);
           const n3 = normalize({ ...r3.json, page, v: 1, anchors: { ...anchorsFromQuick, ...(r3.json.anchors ?? {}) } }, { dropTexts: [quick.title] });
           if (n3.scene && motionReport(n3.scene).moving.length > m.moving.length) { rich = n3.scene; richIssues = [...richIssues, ...n3.issues, { level: 'warn', where: 'scene', message: `motion pass: ${m.moving.length} → ${motionReport(n3.scene).moving.length} moving elements` }]; }
@@ -319,168 +329,13 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
     stage('verify', 'start', { detail: 'checking numbers and facts against the page', model: config.models.verify.id });
     const t = Date.now();
     try {
-      const r = await withTimeout(generateJson<any>({
-        model: 'verify', system: verifySystem(), thinking: 'low', maxTokens: 2500, temperature: 0.1, label: 'verify',
-        parts: [{ text: `EXTRACTION:\n${extractionDigest(ex)}\n\nSCENE:\n${JSON.stringify({ vars: scene.vars, derived: scene.derived, elements: scene.elements.map((e) => ({ id: e.id, type: e.type, text: (e as any).text })), steps: scene.steps.map((s) => ({ id: s.id, title: s.title, narration: s.narration, say: s.say })), lines: scene.audio.lines })}` }],
-      }), 40000, 'verify');
+      const r = await withTimeout(generateJson<any>(verifyRequest(ex, scene)), 40000, 'verify');
       usages.push(r.usage);
-      const checks: VerificationCheck[] = Array.isArray(r.json.checks) ? r.json.checks.filter((c: any) => c && c.name).map((c: any) => ({ name: String(c.name), method: ['page-answer', 'independent', 'faithfulness'].includes(c.method) ? c.method : 'faithfulness', expected: c.expected, got: c.got, pass: !!c.pass, detail: String(c.detail ?? ''), ...(c.beyond === true && !c.pass ? { beyond: true } : {}) })) : [];
-      // deterministic page-answer checks from the model's variable mapping
-      let repaired = false;
-      const runMapping = (sc: Scene) => {
-        const rt = new SceneRuntime(sc);
-        const out: VerificationCheck[] = [];
-        for (const m of Array.isArray(r.json.mapping) ? r.json.mapping : []) {
-          const w = ex.worked[m.worked];
-          if (!w || !m.derived || typeof m.answer !== 'number') continue;
-          if (!sc.derived.some((d) => d.id === m.derived)) { out.push({ name: `worked example ${m.worked + 1}`, method: 'page-answer', expected: `${m.answer} ${m.unit ?? w.unit ?? ''}`.trim(), got: 'not computed', pass: false, detail: `the lesson does not calculate "${m.derived}", so there is nothing to compare` }); continue; }
-          const vals = rt.evaluateWith(m.assign ?? {});
-          const got = vals[m.derived];
-          if (got === undefined) { out.push({ name: `worked example ${m.worked + 1}`, method: 'page-answer', expected: m.answer, got: 'n/a', pass: false, detail: `the lesson has no value "${m.derived}"` }); continue; }
-          const rel = Math.abs(got - m.answer) / Math.max(Math.abs(m.answer), 1e-9);
-          out.push({ name: `worked example ${m.worked + 1}: ${m.derived}`, method: 'page-answer', expected: `${m.answer} ${m.unit ?? w.unit ?? ''}`.trim(), got: `${Number(got.toFixed(4))} ${m.unit ?? w.unit ?? ''}`.trim(), pass: rel <= 0.02, detail: `calculated with the lesson's formula and the page's numbers ${JSON.stringify(m.assign ?? {})}. Difference: ${(rel * 100).toFixed(1)}%` });
-        }
-        return out;
-      };
-      // readouts of worked answers show the page's own precision: a two-decimal answer is not rounded to one
-      if (Array.isArray(r.json.mapping)) {
-        for (const m of r.json.mapping) {
-          const w = ex.worked[m.worked]; if (!w || typeof m.derived !== 'string') continue;
-          const decimals = (String(w.answer).split('.')[1] ?? '').length;
-          if (decimals < 2) continue;
-          const token = new RegExp(`\\{${m.derived.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?::([^{}]+))?\\}`, 'g');
-          const wanted = `{${m.derived}:0.${'0'.repeat(decimals - 1)}1}`;
-          for (const el of scene.elements) if (el.type === 'label' || el.type === 'bubble') {
-            const fixed = el.text.replace(token, (whole: string, fmt?: string) => (formatDecimals((fmt ?? '0.1').trim()) >= decimals ? whole : wanted));
-            if (fixed !== el.text) { el.text = fixed; repaired = true; }
-          }
-        }
-      }
-      let det = runMapping(scene);
-      if (r.json.fixes?.derived?.length) {
-        // the verifier's corrected formulas: taken when they fix a page answer, or (with no page answer at stake) when
-        // they replace a formula the page does not support; never when they break an answer that was right
-        const fixed = structuredClone(scene);
-        const changedIds: string[] = [];
-        for (const f of r.json.fixes.derived) { const d = fixed.derived.find((x) => x.id === f.id); if (d && typeof f.expr === 'string' && f.expr.trim() && f.expr !== d.expr) { d.expr = f.expr; changedIds.push(d.id); } }
-        const n = changedIds.length ? normalize(fixed) : null;
-        if (n?.scene) {
-          const det2 = runMapping(n.scene);
-          const better = det2.filter((c) => c.pass).length > det.filter((c) => c.pass).length;
-          const noWorse = det2.filter((c) => c.pass).length >= det.filter((c) => c.pass).length;
-          if (better || (det.every((c) => c.pass) && noWorse)) {
-            scene = n.scene; det = det2; repaired = true;
-            const mentions = (c: VerificationCheck) => changedIds.some((id) => new RegExp(`(^|[^\\p{L}\\p{N}_])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}\\p{N}_]|$)`, 'u').test(`${c.name} ${c.detail} ${typeof c.got === 'string' ? c.got : ''}`));
-            for (const c of checks) if (!c.pass && c.method === 'faithfulness' && mentions(c)) { c.pass = true; c.detail = `${c.detail} (formula corrected)`; }
-            checks.push({ name: 'formulas corrected to match the page', method: 'faithfulness', pass: true, detail: changedIds.map((id) => `${id} = ${scene.derived.find((d) => d.id === id)?.expr}`).join('; ').slice(0, 200) });
-          }
-        }
-      }
-      if (Array.isArray(r.json.fixes?.narration) && r.json.fixes.narration.length) {
-        const changed: string[] = [];
-        const oldText = new Map<string, string>();
-        for (const f of r.json.fixes.narration) {
-          const st = scene.steps.find((s) => s.id === f.step);
-          if (!st || typeof f.text !== 'string' || !f.text.trim() || f.text.trim() === st.narration) continue;
-          oldText.set(st.id, st.narration ?? ''); st.narration = f.text.trim().slice(0, 300); changed.push(st.id);
-        }
-        if (changed.length) {
-          repaired = true;
-          const normT = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-          const gone = (claim: string) => { const c = normT(claim); return c.length > 3 && changed.some((sid) => normT(oldText.get(sid) ?? '').includes(c.slice(0, 40)) && !normT(scene.steps.find((s) => s.id === sid)?.narration ?? '').includes(c.slice(0, 40))); };
-          const unsup: string[] = Array.isArray(r.json.unsupported) ? r.json.unsupported.filter((s: any) => typeof s === 'string') : [];
-          r.json.unsupported = unsup.filter((u: string) => !gone(u));
-          // the verifier wrote the fix for its own narration complaints: applying it settles them
-          for (const c of checks) if (!c.pass && c.method === 'faithfulness' && (/narration|step|script|says/i.test(`${c.name} ${c.detail}`) || changed.some((sid) => new RegExp(`(^|[^\\p{L}\\p{N}])${sid}([^\\p{L}\\p{N}]|$)`, 'u').test(`${c.name} ${c.detail}`)) || unsup.some((u) => gone(u) && normT(c.detail).includes(normT(u).slice(0, 30))) || (typeof c.got === 'string' && gone(c.got)))) { c.pass = true; c.detail = `${c.detail} (narration rewritten)`; }
-          checks.push({ name: 'narration rewritten to match the page', method: 'faithfulness', pass: true, detail: changed.map((sid) => `${sid}: "${scene.steps.find((s) => s.id === sid)?.narration?.slice(0, 80)}"`).join(' | ').slice(0, 220) });
-          await revoiceSteps(scene, version, changed);
-        }
-      }
-      if (Array.isArray(r.json.fixes?.labels) && r.json.fixes.labels.length) {
-        const fixed = structuredClone(scene);
-        const relabelled: { id: string; old: string }[] = [];
-        for (const f of r.json.fixes.labels) { const el = fixed.elements.find((x) => x.id === f.id); if (el && 'text' in el && typeof f.text === 'string' && f.text !== (el as any).text) { relabelled.push({ id: el.id, old: String((el as any).text) }); (el as any).text = f.text; } }
-        const n = relabelled.length ? normalize(fixed) : null;
-        if (n?.scene) {
-          scene = n.scene; repaired = true;
-          // the verifier rewrote the labels it complained about: those complaints are settled
-          const normL = (x: string) => x.toLowerCase().replace(/\{[^}]*\}/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-          const names = (c: VerificationCheck) => relabelled.some((l) => new RegExp(`(^|[^\\p{L}\\p{N}_])${l.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}\\p{N}_]|$)`, 'u').test(`${c.name} ${c.detail}`) || (typeof c.got === 'string' && normL(c.got).length > 3 && normL(l.old).includes(normL(c.got).slice(0, 40))));
-          for (const c of checks) if (!c.pass && c.method === 'faithfulness' && names(c)) { c.pass = true; c.detail = `${c.detail} (label rewritten)`; }
-          checks.push({ name: 'labels rewritten to match the page', method: 'faithfulness', pass: true, detail: relabelled.map((l) => `${l.id}: "${(scene.elements.find((e) => e.id === l.id) as any)?.text ?? ''}"`).join(' | ').slice(0, 200) });
-        }
-      }
-      // a claim that is correct and agrees with the page, but is not printed on it, stays visible as a note for the reader
-      const beyondText = checks.filter((c) => c.beyond && !c.pass).map((c) => `${typeof c.got === 'string' ? c.got : ''} ${c.detail}`.toLowerCase());
-      for (const c of checks) if (c.beyond && !c.pass && c.method === 'faithfulness') { c.pass = true; c.name = `Beyond this page: ${c.name}`; c.detail = `This is correct, but the page does not say it. ${c.detail}`; }
-      let unsupported: string[] = (Array.isArray(r.json.unsupported) ? r.json.unsupported.filter((s: any) => typeof s === 'string') : []).filter((u: string) => !beyondText.some((b) => b.includes(u.toLowerCase().slice(0, 40))));
-      // a failing check that names a character line ("l2", "line l2") counts as a complaint about that line's text
-      for (const c of checks) {
-        if (c.pass || c.method !== 'faithfulness') continue;
-        for (const l of scene.audio.lines) if (new RegExp(`(^|[^\\p{L}\\p{N}])${l.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}\\p{N}]|$)`, 'u').test(`${c.name} ${c.detail}`) && !unsupported.includes(l.text)) unsupported.push(l.text);
-      }
-      // repair: a character line the page does not print is removed rather than spoken (narration is left to the judge)
-      if (unsupported.length) {
-        const normText = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-        const same = (a: string, b: string) => { const x = normText(a), y = normText(b); return x.length > 3 && y.length > 3 && (x === y || (Math.min(x.length, y.length) >= 12 && (x.includes(y) || y.includes(x)))); };
-        const fixed = structuredClone(scene);
-        const resolved = new Set<string>();
-        const hit = (text: string) => { const u = unsupported.find((x) => same(x, text)); if (u) resolved.add(u); return !!u; };
-        const linesBefore = fixed.audio.lines.length, elsBefore = fixed.elements.length;
-        const removedLineIds = fixed.audio.lines.filter((l) => hit(l.text)).map((l) => l.id);
-        fixed.audio.lines = fixed.audio.lines.filter((l) => !hit(l.text));
-        fixed.elements = fixed.elements.filter((e) => !(e.type === 'bubble' && hit(e.text)));
-        let says = 0;
-        for (const st of fixed.steps) if (st.say) { const n0 = st.say.length; st.say = st.say.filter((l) => !hit(l.text)); says += n0 - st.say.length; }
-        if (resolved.size) {
-          const n = normalize(fixed);
-          if (n.scene) {
-            scene = n.scene; repaired = true;
-            checks.push({ name: 'dialogue not on the page removed', method: 'faithfulness', pass: true, detail: `${linesBefore - fixed.audio.lines.length} line(s), ${elsBefore - fixed.elements.length} bubble(s), ${says} step line(s): ${[...resolved].join(' | ').slice(0, 160)}` });
-            unsupported = unsupported.filter((u) => !resolved.has(u));
-            const namesRemoved = (s: string) => removedLineIds.some((lid) => new RegExp(`(^|[^\\p{L}\\p{N}])${lid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}\\p{N}]|$)`, 'u').test(s));
-            for (const c of checks) if (!c.pass && c.method === 'faithfulness' && (namesRemoved(`${c.name} ${c.detail}`) || [...resolved].some((u) => same(u, c.detail) || same(u, c.name) || normText(c.detail).includes(normText(u).slice(0, 40))))) { c.pass = true; c.detail = `${c.detail} (removed from the scene)`; }
-          }
-        }
-      }
-      // deterministic: every plain number a reader sees (label text outside {templates}, slider initial values) must appear on the page
-      const pageNums = new Set<string>();
-      const addNum = (v: unknown) => { const n = Number(v); if (Number.isFinite(n)) { pageNums.add(String(n)); pageNums.add(n.toFixed(1)); pageNums.add(n.toFixed(2)); } };
-      for (const v of ex.values) addNum(v.value);
-      for (const w of ex.worked) { addNum(w.answer); for (const i of w.inputs ?? []) addNum(i.value); }
-      for (const m of `${ex.text} ${ex.claims.join(' ')} ${ex.equations.join(' ')}`.matchAll(/\d+(?:[.,]\d+)?/g)) addNum(m[0].replace(',', '.'));
-      const invented: string[] = [];
-      for (const el of scene.elements) {
-        if (el.type !== 'label' && el.type !== 'bubble') continue;
-        const plain = el.text.replace(/\{[^}]*\}/g, ' ');
-        for (const m of plain.matchAll(/\d+(?:[.,]\d+)?/g)) { const n = Number(m[0].replace(',', '.')); if (!pageNums.has(String(n)) && !pageNums.has(n.toFixed(1)) && !pageNums.has(n.toFixed(2)) && n !== 0 && n !== 1) invented.push(`${el.id}: "${m[0]}"`); }
-      }
-      // a slider with a physical unit must start at a value printed on the page; unit-less "level" knobs (0..1, 0..100) are controls, not facts
-      const inventedVars: string[] = [];
-      for (const v of scene.vars) {
-        // only a slider with a physical unit (m, s, kg, V, Ω, m/s², …) states a fact; multipliers (x, ×), levels and percentages are controls
-        const unit = (v.unit ?? '').trim();
-        const physical = unit.length > 0 && /[a-zA-ZΩ°]/.test(unit) && !/^(x|×|times|factor|level|%|percent|amount|strength|scale|speed level|rate)$/i.test(unit);
-        const qualitative = !physical;
-        if (v.role === 'param' && !qualitative && v.init !== 0 && v.init !== 1 && !pageNums.has(String(v.init)) && !pageNums.has(v.init.toFixed(1))) inventedVars.push(`${v.id} starts at ${v.init} ${v.unit ?? ''}`.trim());
-      }
-      if (invented.length) {
-        // repair: numbers the reader would read as facts are removed from the scene, and the repair is reported
-        const fixed = structuredClone(scene);
-        const bad = new Set(invented.map((x) => x.split(':')[0]!));
-        fixed.elements = fixed.elements.filter((e) => !(bad.has(e.id) && (e.type === 'label' || e.type === 'bubble')));
-        const n = normalize(fixed);
-        if (n.scene && fixed.elements.length < scene.elements.length) { scene = n.scene; repaired = true; checks.push({ name: 'numbers not on the page removed', method: 'faithfulness', pass: true, detail: invented.join('; ').slice(0, 200) }); }
-        else unsupported.push(...invented.map((x) => `number not on the page: ${x}`));
-      }
-      // a slider's starting value is a control the reader will move, not a claim: it is noted, not failed
-      if (inventedVars.length) checks.push({ name: 'slider start values are examples', method: 'faithfulness', pass: true, detail: `not printed on the page: ${inventedVars.join('; ').slice(0, 160)}` });
-      const all = [...det, ...checks.filter((c) => c.method !== 'page-answer')];
-      if (unsupported.length) all.push({ name: 'faithfulness', method: 'faithfulness', pass: false, detail: `not on the page: ${unsupported.slice(0, 3).join(' | ')}` });
-      else if (!all.some((c) => c.method === 'faithfulness')) all.push({ name: 'faithfulness', method: 'faithfulness', pass: true, detail: 'the labels, dialogue and narration all come from the page' });
-      const failed = all.filter((c) => !c.pass);
-      const status: Verification['status'] = failed.length ? 'failed' : det.length ? 'verified-page' : all.some((c) => c.method === 'independent') ? 'checked-independently' : all.length ? 'faithful' : 'unverified';
-      const v: Verification = { status, checks: all, repaired, summary: String(r.json.summary ?? (failed.length ? `${failed.length} check(s) failed` : 'All checks passed')) };
+      const out = settleVerdict(r.json, ex, scene, normalize);
+      scene = out.scene;
+      const v = out.v, all = v.checks, repaired = v.repaired;
+      // a narration the verifier rewrote is recorded again before the lesson is shown
+      if (out.revoice.length) await revoiceSteps(scene, version, out.revoice);
       stage('verify', 'done', { ms: Date.now() - t, detail: `${all.filter((c) => c.pass).length} of ${all.length} checks passed${repaired ? ', lesson fixed' : ''}`, model: r.usage.model });
       if (repaired) send({ type: 'scene', data: scene, issues: [], version, t: T(), ...sceneMetrics(scene, []) });
       send({ type: 'verification', data: v, version, t: T() });
@@ -500,7 +355,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
     scene = r1.scene;
     timings.ready = T();
     // the tutor may connect from this moment: a provisional record (verified scene v1, clips and pictures so far) is saved now
-    try { await store.putRecord({ id, createdAt: new Date(t0).toISOString(), ownerId: input.ownerId, bookId: input.bookId, api: input.api, page: { ...page, imageUrl: pageUrl, ink }, quick, extraction: ex, scene, sceneVersion: 1, audio: [...audioClips], assets: [...assets], tracking: undefined, verification: r1.v, timings: { ...timings }, costUsd: usages.reduce((a, u) => a + u.costUsd, 0), events: [] }); } catch (e: any) { console.warn('[pipeline] provisional save failed', String(e?.message || e).slice(0, 120)); }
+    try { await store.putRecord({ id, createdAt: new Date(t0).toISOString(), ownerId: input.ownerId, bookId: input.bookId, api: input.api, page: { ...page, imageUrl: pageUrl, ink }, quick, extraction: ex, scene, sceneVersion: 1, audio: [...audioClips], assets: [...assets], tracking: undefined, verification: r1.v, timings: { ...timings }, costUsd: usages.cost(), events: [] }); } catch (e: any) { console.warn('[pipeline] provisional save failed', String(e?.message || e).slice(0, 120)); }
     send({ type: 'ready', t: T(), experienceId: id });
     const rich = await richP;
     if (!rich) return r1.v;
@@ -511,7 +366,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
 
   const [tracking, verification] = await Promise.all([trackingP, verifyP, openerP, voiceP, illustrateP, richVoiceP, richIllustrateP]);
   if (richScene) scene = richScene; // the saved experience opens straight into the richer version
-  const costUsd = usages.reduce((a, u) => a + u.costUsd, 0);
+  const costUsd = usages.cost();
   timings.total = T();
   stage('save', 'start');
   const record: ExperienceRecord = {
@@ -521,8 +376,8 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   };
   await store.putRecord({ ...record, events });
   stage('save', 'done', { ms: 0 });
-  send({ type: 'done', t: T(), timings, costUsd, experienceId: id });
-  console.log(`[pipeline] ${id} done in ${T()} ms, $${costUsd.toFixed(4)}, stages ${JSON.stringify(timings)}, usage ${usages.map((u) => `${u.model}:${u.inTokens}/${u.outTokens}`).join(' ')}`);
+  send({ type: 'done', t: T(), timings, costUsd, experienceId: id, usage: calls });
+  console.log(`[pipeline] ${id} done in ${T()} ms, $${costUsd.toFixed(4)}, stages ${JSON.stringify(timings)}, usage ${calls.map((u) => `${u.model}:${u.inTokens}/${u.outTokens}`).join(' ')}`);
   return record;
 }
 

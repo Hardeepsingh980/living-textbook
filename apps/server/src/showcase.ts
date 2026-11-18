@@ -1,7 +1,8 @@
 // The homepage's living samples: curated saved experiences any visitor can watch, and a small text preview of the
 // tutor that answers questions about one of them with the quick model, grounded on the page's own text.
-import { generateJson } from './gemini.js';
+import { generateJson, type GenJsonOptions } from './gemini.js';
 import { store } from './store.js';
+import type { ExperienceRecord } from '@living-book/scene';
 
 export const SHOWCASE = {
   hero: { id: '9aee2e9b-606b-4086-bb15-1f872b687149', title: 'Motion and Time', slider: 'L' },
@@ -58,6 +59,13 @@ export async function askShowcase(input: { id: string; question: string; ip: str
   if (!allowed(input.ip)) return { error: 'that is enough questions for a minute', status: 429 };
   const rec = await store.getRecord(input.id);
   if (!rec) return { error: 'not found', status: 404 };
+  const r = await generateJson<{ answer: string }>(askRequest(rec, q));
+  const answer = String(r.json?.answer ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  return { answer: answer || 'I could not find that on this page.' };
+}
+
+/** The request behind the text preview of the tutor (also used by the model comparison, scripts/model-bench.mts). */
+export function askRequest(rec: Pick<ExperienceRecord, 'quick' | 'extraction' | 'scene'>, question: string): GenJsonOptions {
   const facts = rec.extraction?.claims?.slice(0, 12) ?? [];
   const text = (rec.extraction?.text ?? '').slice(0, 4000);
   const system = `You are the tutor of Living Textbook, talking with a school student about one page of their book.
@@ -69,7 +77,5 @@ Page title: ${rec.quick.title}
 Page text: ${text}
 Facts: ${JSON.stringify(facts)}
 Scene values: ${JSON.stringify(rec.scene.vars.map((v) => ({ id: v.id, label: v.label, init: v.init, unit: v.unit })))}`;
-  const r = await generateJson<{ answer: string }>({ model: 'quick', system, parts: [{ text: `Question: ${q}` }], maxTokens: 220, temperature: 0.4, label: 'showcase-ask', schema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } });
-  const answer = String(r.json?.answer ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
-  return { answer: answer || 'I could not find that on this page.' };
+  return { model: 'ask', system, parts: [{ text: `Question: ${question}` }], maxTokens: 220, temperature: 0.4, label: 'showcase-ask', schema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } };
 }

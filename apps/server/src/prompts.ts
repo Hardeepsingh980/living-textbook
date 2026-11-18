@@ -1,6 +1,7 @@
 // Prompts for every pipeline stage. They describe the task and the LivingScene language; they never contain
 // page-specific content, so the same prompts serve any book.
-import type { QuickRead, Extraction } from '@living-book/scene';
+import type { QuickRead, Extraction, Scene } from '@living-book/scene';
+import { imagePart, type GenJsonOptions } from './gemini.js';
 
 export const QUICK_SYSTEM = `You are the first reader in Living Book, an app that makes any printed book page come alive on a phone.
 You receive one photo of a book page. Answer fast with compact JSON only.
@@ -130,4 +131,21 @@ The page is ALL of its text and figures: a scene that animates any figure printe
 
 export function extractionDigest(x: Extraction): string {
   return JSON.stringify({ headings: x.headings, values: x.values, worked: x.worked, equations: x.equations, entities: x.entities, setting: x.setting, dialogue: x.dialogue, steps: x.steps, claims: x.claims, text: x.text.slice(0, 3000) });
+}
+
+/** What the verifier is shown of a scene: its values and formulas, every text a reader sees or hears. */
+export function sceneDigest(scene: Scene): string {
+  return JSON.stringify({ vars: scene.vars, derived: scene.derived, elements: scene.elements.map((e) => ({ id: e.id, type: e.type, text: (e as any).text })), steps: scene.steps.map((s) => ({ id: s.id, title: s.title, narration: s.narration, say: s.say })), lines: scene.audio.lines });
+}
+
+// The requests of the two careful steps, built in one place so the lesson pipeline and the model comparison
+// (scripts/model-bench.mts) send exactly the same thing.
+/** Read every word and number of the page. `language` is a hint from the quick read; without it the model finds the
+ *  language itself (the extraction then need not wait for the quick read). */
+export function extractRequest(hiresJpeg: Buffer, language?: string): GenJsonOptions {
+  return { model: 'extract', system: EXTRACT_SYSTEM, parts: [imagePart(hiresJpeg), { text: `${language ? `Page language hint: ${language}. ` : ''}Extract now.` }], maxTokens: 3000, mediaResolution: 'high', temperature: 0.1, label: 'extract' };
+}
+/** Check a scene against what was read from the page. */
+export function verifyRequest(ex: Extraction, scene: Scene): GenJsonOptions {
+  return { model: 'verify', system: verifySystem(), maxTokens: 2500, temperature: 0.1, label: 'verify', parts: [{ text: `EXTRACTION:\n${extractionDigest(ex)}\n\nSCENE:\n${sceneDigest(scene)}` }] };
 }

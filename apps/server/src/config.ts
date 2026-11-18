@@ -1,10 +1,24 @@
 // Runtime configuration. Model ids live here so a deprecation is a one-line change; every model has a fallback.
+// Why each step uses the model it does, with the measurements, is in docs/research/models-2026-11.md.
 import './env.js';
 
 // The key is read once here. It is then taken out of the environment, because the Google SDK otherwise picks it up by
 // itself and warns, for every Vertex client, that it will not use it.
 const apiKey = process.env.GEMINI_API_KEY || '';
 delete process.env.GEMINI_API_KEY;
+
+export type Thinking = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+/** One step's model: the id, the id to use when that one fails, and how hard it thinks (a call may ask for another
+ *  level; without either, a call thinks at 'minimal'). */
+export type ModelSpec = { id: string; fallback: string; thinking?: Thinking };
+
+const LEVELS: Thinking[] = ['minimal', 'low', 'medium', 'high', 'xhigh'];
+/** A step's model. `<ENV>_MODEL` and `<ENV>_THINKING` change it for one process without a code change: that is how
+ *  the evaluation moves one step at a time (for example EXTRACT_MODEL=gemini-4-hydrogen EXTRACT_THINKING=low). */
+function model(env: string, id: string, fallback: string, thinking?: Thinking): ModelSpec {
+  const level = (process.env[`${env}_THINKING`] || '').toLowerCase() as Thinking;
+  return { id: process.env[`${env}_MODEL`] || id, fallback: process.env[`${env}_FALLBACK`] || fallback, thinking: LEVELS.includes(level) ? level : thinking };
+}
 
 export const config = {
   project: process.env.GCP_PROJECT || 'cheerio-app',
@@ -19,23 +33,29 @@ export const config = {
   apiKey,
   pageWidth: 1000,
   models: {
-    quick: { id: 'gemini-3.1-flash-lite', fallback: 'gemini-3.5-flash-lite' },
-    scene: { id: process.env.SCENE_MODEL || 'gemini-3.1-flash-lite', fallback: 'gemini-3.5-flash-lite' },      // scene v1: fast
-    sceneRich: { id: process.env.SCENE_RICH_MODEL || 'gemini-3.6-flash', fallback: 'gemini-3.8-flash' },   // scene v2: richer, swapped in at the next loop
-    extract: { id: 'gemini-3.6-flash', fallback: 'gemini-3.8-flash' },
-    verify: { id: 'gemini-3.8-flash', fallback: 'gemini-3.6-flash' },
-    image: { id: 'gemini-3.1-flash-lite-image', fallback: 'gemini-nano-banana-2.1' },
-    imageRef: { id: 'gemini-nano-banana-2.1', fallback: 'gemini-3.1-flash-lite-image' },
-    tts: { id: 'gemini-3.8-flash-lite-tts', fallback: 'gemini-3.8-flash-tts' },
-    live: { id: 'gemini-3.8-live', fallback: 'gemini-3.8-live' },
+    // ---- a lesson from a page (pipeline.ts)
+    quick: model('QUICK', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'minimal'),
+    scene: model('SCENE', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'minimal'),      // scene v1: fast
+    sceneRich: model('SCENE_RICH', 'gemini-3.6-flash', 'gemini-3.8-flash', 'low'),            // scene v2: richer, swapped in at the next loop
+    extract: model('EXTRACT', 'gemini-3.6-flash', 'gemini-3.8-flash', 'minimal'),
+    verify: model('VERIFY', 'gemini-3.8-flash', 'gemini-3.6-flash', 'low'),
+    // ---- around a lesson
+    quiz: model('QUIZ', 'gemini-3.6-flash', 'gemini-3.8-flash', 'minimal'),
+    ask: model('ASK', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'minimal'),           // the homepage's text preview of the tutor
+    pageScore: model('PAGE_SCORE', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'minimal'), // chapter films: which pages are worth a lesson
+    listen: model('LISTEN', 'gemini-3.6-flash', 'gemini-3.8-flash', 'low'),                   // stories: is there speech in a clip's own sound
+    image: model('IMAGE', 'gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1'),
+    imageRef: model('IMAGE_REF', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image'),
+    tts: model('TTS', 'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'),
+    live: model('LIVE', 'gemini-3.8-live', 'gemini-3.8-live'),
     // stories: the plan and the review of each film need the strongest model; it watches whole films
-    storyPlan: { id: process.env.STORY_PLAN_MODEL || 'gemini-4-argon', fallback: 'gemini-3.8-flash' },
-    storyReview: { id: process.env.STORY_REVIEW_MODEL || 'gemini-4-argon', fallback: 'gemini-3.1-pro-preview' },
+    storyPlan: model('STORY_PLAN', 'gemini-4-argon', 'gemini-3.8-flash', 'medium'),
+    storyReview: model('STORY_REVIEW', 'gemini-4-argon', 'gemini-3.1-pro-preview', 'medium'),
     // the Gemini 4 family (2026-11): Hydrogen is the fast one (first word in about 2.5 s at LOW thinking, measured
     // 2026-11-18, against 1.3 s for 3.1 Flash-Lite), so it reads and reasons where a second more is fine: library
     // pages, search help. Carbon is the strongest and slow, and only answers through the API key.
-    understand: { id: process.env.UNDERSTAND_MODEL || 'gemini-4-hydrogen', fallback: 'gemini-3.8-flash' },
-    deep: { id: process.env.DEEP_MODEL || 'gemini-4-carbon', fallback: 'gemini-4-argon' },
+    understand: model('UNDERSTAND', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'low'),
+    deep: model('DEEP', 'gemini-4-carbon', 'gemini-4-argon', 'low'),
   },
   /** models that only answer through the Gemini Developer API key, not through Vertex */
   apiKeyModels: ['gemini-4-carbon'],

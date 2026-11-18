@@ -4,7 +4,7 @@ import { GoogleGenAI, Modality, type Part } from '@google/genai';
 import { OAuth2Client } from 'google-auth-library';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { config, type ModelKey } from './config.js';
+import { config, type ModelKey, type Thinking } from './config.js';
 import { pcmToWav } from './wav.js';
 import { recordSpend } from './spend.js';
 
@@ -54,17 +54,28 @@ export async function clientFor(modelId: string): Promise<GoogleGenAI> {
   return c.ai;
 }
 
-export type Thinking = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+export type { Thinking };
+const isGemini4 = (modelId: string) => modelId.startsWith('gemini-4-');
 /** Each family accepts different thinking levels (a wrong one is a 400): the Gemini 4 models and 3.8 Flash have no
  *  MINIMAL, and only Hydrogen has XHIGH. Ask for what you want; this gives the nearest level the model accepts. */
 export function thinkingFor(modelId: string, level: Thinking): string {
   let l = level;
-  if (l === 'minimal' && (modelId.startsWith('gemini-4-') || modelId === 'gemini-3.8-flash' || modelId.includes('-pro'))) l = 'low';
+  if (l === 'minimal' && (isGemini4(modelId) || modelId === 'gemini-3.8-flash' || modelId.includes('-pro'))) l = 'low';
   if (l === 'xhigh' && modelId !== 'gemini-4-hydrogen') l = 'high';
   return l.toUpperCase();
 }
 
-export type Usage = { model: string; inTokens: number; outTokens: number; thoughtTokens: number; images?: number; costUsd: number; ms: number; ttfbMs?: number };
+/** Thinking is paid for out of the same limit as the answer (maxOutputTokens): a model that runs out while it thinks
+ *  answers with half a JSON, or nothing. A caller's `maxTokens` says how long the ANSWER may be; this is the room added
+ *  on top for the thinking of a Gemini 4 model at each level (the older models keep the limit they were tuned with). */
+export function thinkingRoom(modelId: string, level: Thinking): number {
+  if (!isGemini4(modelId)) return 0;
+  const l = thinkingFor(modelId, level);
+  return l === 'LOW' ? 2000 : l === 'MEDIUM' ? 6000 : l === 'HIGH' ? 16000 : 32000;
+}
+
+/** `label` names the call (the stage that asked); `ttfbMs` is the time to the first streamed piece of the answer. */
+export type Usage = { label?: string; model: string; inTokens: number; outTokens: number; thoughtTokens: number; images?: number; costUsd: number; ms: number; ttfbMs?: number };
 
 export function costOf(model: string, inTokens: number, outTokens: number): number {
   const p = config.prices[model];
@@ -116,15 +127,18 @@ export type GenJsonOptions = {
 
 export type GenJsonResult<T = any> = { json: T; text: string; usage: Usage };
 
-/** Streamed structured generation. Falls back to the model's fallback id on a model-not-found / quota error. */
+/** Streamed structured generation. Falls back to the model's fallback id on a model-not-found / quota error.
+ *  The thinking level is the call's, else the step's in config, else 'minimal'. */
 export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJsonResult<T>> {
   const m = config.models[opts.model];
+  const level: Thinking = opts.thinking ?? m.thinking ?? 'minimal';
   const run = async (modelId: string) => {
     const ai = await clientFor(modelId);
     const t0 = Date.now();
     let ttfb: number | undefined;
     let text = '';
     let usage: any = null;
+    let finish = '';
     const stream = await ai.models.generateContentStream({
       model: modelId,
       contents: [{ role: 'user', parts: opts.parts }],
@@ -132,9 +146,10 @@ export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJs
         systemInstruction: opts.system,
         responseMimeType: 'application/json',
         ...(opts.schema ? { responseSchema: opts.schema } : {}),
-        maxOutputTokens: opts.maxTokens ?? 2000,
-        temperature: opts.temperature ?? 0.4,
-        thinkingConfig: { thinkingLevel: thinkingFor(modelId, opts.thinking ?? 'minimal') } as any,
+        maxOutputTokens: (opts.maxTokens ?? 2000) + thinkingRoom(modelId, level),
+        // the Gemini 4 models ignore sampling settings (their guide says to leave them out)
+        ...(isGemini4(modelId) ? {} : { temperature: opts.temperature ?? 0.4 }),
+        thinkingConfig: { thinkingLevel: thinkingFor(modelId, level) } as any,
         ...(opts.mediaResolution ? { mediaResolution: `MEDIA_RESOLUTION_${opts.mediaResolution.toUpperCase()}` as any } : {}),
       },
     });
@@ -142,11 +157,19 @@ export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJs
       const piece = chunk.text ?? '';
       if (piece) { if (ttfb === undefined) ttfb = Date.now() - t0; text += piece; opts.onText?.(text); }
       if (chunk.usageMetadata) usage = chunk.usageMetadata;
+      const fr = chunk.candidates?.[0]?.finishReason; if (fr) finish = String(fr);
     }
     const inTokens = usage?.promptTokenCount ?? 0, outTokens = usage?.candidatesTokenCount ?? 0, thoughtTokens = usage?.thoughtsTokenCount ?? 0;
-    const u: Usage = { model: modelId, inTokens, outTokens, thoughtTokens, costUsd: costOf(modelId, inTokens, outTokens + thoughtTokens), ms: Date.now() - t0, ttfbMs: ttfb };
+    const u: Usage = { label: opts.label ?? opts.model, model: modelId, inTokens, outTokens, thoughtTokens, costUsd: costOf(modelId, inTokens, outTokens + thoughtTokens), ms: Date.now() - t0, ttfbMs: ttfb };
     recordSpend({ purpose: opts.label ?? opts.model, model: modelId, inTokens, outTokens: outTokens + thoughtTokens, usd: u.costUsd });
-    return { json: extractJson(text) as T, text, usage: u };
+    let json: T;
+    try { json = extractJson(text) as T; }
+    catch (e: any) {
+      // say why the JSON is broken when the model simply ran out of room (callers retry on "JSON" in the message)
+      if (finish === 'MAX_TOKENS') throw new Error(`no complete JSON in model output: the answer was cut at the token limit (${outTokens} answer + ${thoughtTokens} thinking tokens)`);
+      throw e;
+    }
+    return { json, text, usage: u };
   };
   // Dynamic shared quota can answer 429 under platform load: retry once quickly with jitter, then switch model.
   for (let attempt = 0; ; attempt++) {
@@ -185,7 +208,7 @@ export async function generateImage(opts: { prompt: string; model?: ModelKey; as
     const inTokens = u?.promptTokenCount ?? 0, outTokens = u?.candidatesTokenCount ?? 0;
     recordSpend({ purpose: 'image', model: modelId, inTokens, outTokens, usd: costOf(modelId, inTokens, outTokens) });
     return { bytes: Buffer.from(part.inlineData.data, 'base64'), mime: part.inlineData.mimeType ?? 'image/png',
-      usage: { model: modelId, inTokens, outTokens, thoughtTokens: 0, images: 1, costUsd: costOf(modelId, inTokens, outTokens), ms: Date.now() - t0 } };
+      usage: { label: 'image', model: modelId, inTokens, outTokens, thoughtTokens: 0, images: 1, costUsd: costOf(modelId, inTokens, outTokens), ms: Date.now() - t0 } };
   };
   try { return await run(m.id); } catch (e: any) { if (m.fallback !== m.id && !opts.noFallback) { console.warn(`[gemini] image: ${m.id} failed (${String(e?.message).slice(0, 120)}); retrying with ${m.fallback}`); return run(m.fallback); } throw e; }
 }
@@ -219,7 +242,7 @@ export async function synthesize(opts: { text: string; voice?: string; style?: s
     const inTokens = usage?.promptTokenCount ?? 0, outTokens = usage?.candidatesTokenCount ?? 0;
     recordSpend({ purpose: 'tts', model: modelId, inTokens, outTokens, usd: costOf(modelId, inTokens, outTokens) });
     return { wav: pcmToWav(pcm, 24000, 1), durationMs: Math.round((pcm.length / 2 / 24000) * 1000),
-      usage: { model: modelId, inTokens, outTokens, thoughtTokens: 0, costUsd: costOf(modelId, inTokens, outTokens), ms: Date.now() - t0, ttfbMs: ttfb } };
+      usage: { label: 'tts', model: modelId, inTokens, outTokens, thoughtTokens: 0, costUsd: costOf(modelId, inTokens, outTokens), ms: Date.now() - t0, ttfbMs: ttfb } };
   };
   try { return await run(m.id); } catch (e: any) { if (m.fallback !== m.id) { console.warn(`[gemini] tts: ${m.id} failed (${String(e?.message).slice(0, 120)}); retrying with ${m.fallback}`); return run(m.fallback); } throw e; }
 }

@@ -182,7 +182,7 @@ export async function clipHasSpeech(file: string, spend: Spend): Promise<{ speec
   const { stdout } = await promisify(execFile)('ffmpeg', ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-f', 'wav', 'pipe:1'], { encoding: 'buffer', maxBuffer: 1 << 26 });
   if (!stdout?.length) return { speech: false, heard: '' };
   const r = await generateJson<{ speech: boolean; heard?: string }>({
-    model: 'extract', label: 'clip-speech', maxTokens: 300, thinking: 'low',
+    model: 'listen', label: 'clip-speech', maxTokens: 300,
     schema: { type: 'object', properties: { speech: { type: 'boolean' }, heard: { type: 'string' } }, required: ['speech'] },
     system: 'You listen to the soundtrack of a short animated clip. Say whether any human or animal voice speaks words or sings (a gasp, a laugh or a bark is not speech). Answer JSON {"speech": true|false, "heard": "the words, if any"}.',
     parts: [{ inlineData: { data: stdout.toString('base64'), mimeType: 'audio/wav' } } as any, { text: 'Is there speech or singing in this soundtrack?' }],
