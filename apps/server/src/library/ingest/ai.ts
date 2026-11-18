@@ -13,10 +13,14 @@ import { log } from './status.js';
 
 const execFileP = promisify(execFile);
 
-export const WHO = 'ingest';
-export const BUDGET_CAP_USD = Number(process.env.INGEST_CAP_USD || 170);
+export let WHO = 'ingest';
+export let BUDGET_CAP_USD = Number(process.env.INGEST_CAP_USD || 170);
 /** The plan asks every spender to stop and report at 80% of the cap. The run writes a loud line when it passes it. */
-export const BUDGET_WARN_USD = BUDGET_CAP_USD * 0.8;
+export let BUDGET_WARN_USD = BUDGET_CAP_USD * 0.8;
+/** Another run (open books: SPEND_WHO=open, USD 20) spends from its own line of the ledger with its own cap. */
+export function useBudget(who: string, capUsd: number) {
+  WHO = who; BUDGET_CAP_USD = capUsd; BUDGET_WARN_USD = capUsd * 0.8; budgetCheckedAt = 0; warned = false;
+}
 
 export class BudgetError extends Error { constructor(msg: string) { super(msg); this.name = 'BudgetError'; } }
 export class StopError extends Error { constructor(msg: string) { super(msg); this.name = 'StopError'; } }

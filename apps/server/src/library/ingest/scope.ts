@@ -8,6 +8,9 @@ import { scopeFile, urlOf, rel } from './paths.js';
 export type ScopeBook = {
   id: string; classLevel: number; subject: LibSubject; subjectLabel: string; title: string; language: LibLanguage;
   chapters: number; zipUrl: string; pageUrl: string;
+  /** Books from other sources (ingest-open): who published it, the level of a book without a class, the address
+   *  of its PDF (each chapter links to it), and chapter titles a manifest gives. NCERT books have none of these. */
+  publisher?: string; level?: string; pdfUrl?: string; chapterTitles?: Record<number, string>;
 };
 
 /** Only `books` is read. The file also has an `unavailable` list (books the site lists but no longer serves):

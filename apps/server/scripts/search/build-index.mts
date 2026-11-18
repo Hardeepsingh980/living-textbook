@@ -17,6 +17,7 @@ import type { LibCatalog, LibChapter } from '@living-book/scene';
 import { config } from '../../src/config.js';
 import { embedImage, embedText, withRetry, EMBED_DIMS } from '../../src/embed.js';
 import { generateJson } from '../../src/gemini.js';
+import { COLLECTIONS, collectionCatalogFile } from '../../src/library/catalog.js';
 import { libFiles } from '../../src/library/files.js';
 import { assertBudget, spentUsd } from '../../src/spend.js';
 import { buildDocs, type BuildOptions, type CatalogueBook, type LibrarySnapshot } from '../../src/search/builddocs.js';
@@ -48,12 +49,17 @@ async function pool<T>(items: T[], n: number, fn: (x: T, i: number) => Promise<v
 
 // ---------------------------------------------------------------- 1. read the library
 async function readLibrary(): Promise<LibrarySnapshot> {
-  const catalog = await libFiles.readJson<LibCatalog>('catalog.json');
-  if (!catalog) throw new Error(`no catalog.json in ${libFiles.home}`);
+  // the school books (catalog.json) and every other hosted collection (catalogs/<collection>.json); a library of open
+  // books alone (a trial folder) has no catalog.json
+  const school = await libFiles.readJson<LibCatalog>('catalog.json');
+  const others = await Promise.all(COLLECTIONS.filter((c) => c.kind === 'open').map((c) => libFiles.readJson<LibCatalog>(collectionCatalogFile(c.id))));
+  if (!school && !others.some(Boolean)) throw new Error(`no catalog.json and no catalogs/*.json in ${libFiles.home}`);
+  const seen = new Set<string>();
+  const books = [school, ...others].flatMap((c) => c?.books ?? []).filter((b) => !seen.has(b.id) && !!seen.add(b.id));
   const chapters: LibChapter[] = [];
   const text = new Map<string, string>();
   // only books the reader can open: a book still being processed is listed by its chapter titles alone
-  for (const b of catalog.books.filter((x) => x.ready && x.source === 'ncert')) {
+  for (const b of books.filter((x) => x.ready && x.source !== 'catalogue')) {
     const files = (await libFiles.list(`books/${b.id}`)).filter((f) => /\/ch\d{2}\.json$/.test(f));
     for (const f of files) { const c = await libFiles.readJson<LibChapter>(f); if (c?.pages?.length) chapters.push(c); }
   }
@@ -65,7 +71,7 @@ async function readLibrary(): Promise<LibrarySnapshot> {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const catFile = path.resolve(here, '../../src/library/catalogue/books.json');
   const catalogue: CatalogueBook[] = fs.existsSync(catFile) ? JSON.parse(fs.readFileSync(catFile, 'utf8')) : [];
-  return { books: catalog.books, chapters, text, catalogue };
+  return { books, chapters, text, catalogue };
 }
 
 // ---------------------------------------------------------------- 2. other names for concepts (Hindi, Hinglish)
@@ -74,6 +80,7 @@ const ALIAS_FILE = path.join(CACHE_DIR, 'aliases-v2.json');
 async function aliasesFor(names: Map<string, string>): Promise<Map<string, string[]>> {
   const have: AliasFile = fs.existsSync(ALIAS_FILE) ? JSON.parse(fs.readFileSync(ALIAS_FILE, 'utf8')) : {};
   const todo = [...names].filter(([k]) => !(k in have));
+  fs.mkdirSync(CACHE_DIR, { recursive: true }); // a new library has no cache folder yet
   log(`aliases: ${names.size - todo.length} cached, ${todo.length} to ask for`);
   if (todo.length && !DRY && !flag('no-aliases')) {
     const batches: [string, string][][] = [];

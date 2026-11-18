@@ -13,6 +13,7 @@ const NOISE = [
   /^\s*\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4},?\s+\d{1,2}:\d{2}(:\d{2})?\s*(AM|PM)?\s*$/i, // a date stamp
   /^\s*(\(c\)|©)\s*NCERT\s*$/i,
   /^\s*not to be republished\s*$/i,
+  /^\s*Access for free at openstax\.org\.?\s*$/i,               // OpenStax prints this on every page
 ];
 
 const CONTROL = /[\x00-\x08\x0B\x0C\x0E-\x1F]/g;
