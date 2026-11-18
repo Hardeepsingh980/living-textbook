@@ -24,6 +24,7 @@ import { mountDeveloperPlatform } from './devapi.js';
 import { mountLibrary } from './library/routes.js';
 import { mountSearch } from './search/routes.js';
 import { mountSeo, pageHtml } from './seo.js';
+import { mountProfile } from './profile.js'; // onboarding: the reader's class and role
 import { clientIp, istDay, ipKey, FREE_LESSONS, MEMBER_LESSONS, exempt, lessonKey } from './quota.js';
 import { resolveKey, originAllowed, publicOrigin, rateLimit, touchKey, apiOwner, utcDay, frameAncestors, DEV_DAILY, EMBED_PER_VISITOR } from './devkeys.js';
 import type { Context } from 'hono';
@@ -358,6 +359,8 @@ app.get('/api/files/:id/:name', async (c) => {
 // The book library and the search (see library/routes.ts and search/routes.ts)
 mountLibrary(app);
 mountSearch(app);
+// The reader's profile from onboarding (see profile.ts)
+mountProfile(app, { store, user: userFromRequest });
 // robots.txt, the sitemap and share cards (see seo.ts)
 mountSeo(app);
 

@@ -10,6 +10,11 @@ import type { StoryDoc } from './story/types.js';
 import type { PageEntry } from './story/pages.js';
 
 export type UserDoc = { uid: string; name?: string; email?: string; picture?: string; createdAt: string; lastSeenAt: string };
+/** Who a reader is and which class they are in (see profile.ts). Kept on the reader's user document, field `profile`. */
+export type ProfileDoc = {
+  role?: 'student' | 'teacher' | 'parent'; classLevel?: number; classes?: number[]; subjects?: string[];
+  onboardedAt?: string; updatedAt: string;
+};
 export type LessonDoc = {
   experienceId: string; title: string; subject: string; kind: string; language: string; pageImageUrl: string;
   openedAt: string; lastAt: string; opens: number; steps: number; totalSteps: number; completed: boolean; seconds: number; questions: number;
@@ -64,6 +69,10 @@ export interface Store {
   getLesson(uid: string, experienceId: string): Promise<LessonDoc | null>;
   putLesson(uid: string, experienceId: string, doc: Partial<LessonDoc>): Promise<void>;
   listLessons(uid: string, limit?: number): Promise<LessonDoc[]>;
+  // a signed-in reader's profile (onboarding); `ifEmpty` writes only when the account has none, atomically, and the
+  // answer is the profile stored afterwards
+  getProfile(uid: string): Promise<ProfileDoc | null>;
+  putProfile(uid: string, profile: ProfileDoc, opts?: { ifEmpty?: boolean }): Promise<ProfileDoc>;
   deleteRecord(id: string): Promise<void>;
   // background jobs
   putJob(doc: JobDoc): Promise<void>;
@@ -158,6 +167,19 @@ export class LocalStore implements Store {
   private userDir(uid: string) { return path.join(this.root, 'users', safeId(uid)); }
   async getUser(uid: string) { try { return JSON.parse(await fs.readFile(path.join(this.userDir(uid), 'user.json'), 'utf8')); } catch { return null; } }
   async putUser(uid: string, doc: Partial<UserDoc>) { await fs.mkdir(this.userDir(uid), { recursive: true }); const cur = (await this.getUser(uid)) ?? {}; await fs.writeFile(path.join(this.userDir(uid), 'user.json'), JSON.stringify({ ...cur, ...doc, uid })); }
+  async getProfile(uid: string) { const u = (await this.getUser(uid)) as (UserDoc & { profile?: ProfileDoc }) | null; return u?.profile ?? null; }
+  private profileTurn: Promise<unknown> = Promise.resolve();
+  putProfile(uid: string, profile: ProfileDoc, opts: { ifEmpty?: boolean } = {}): Promise<ProfileDoc> {
+    // one write at a time, so "only if empty" holds when two devices sign in at once
+    const run = this.profileTurn.then(async () => {
+      const cur = await this.getProfile(uid);
+      if (opts.ifEmpty && cur) return cur;
+      await this.putUser(uid, { profile } as Partial<UserDoc>);
+      return profile;
+    });
+    this.profileTurn = run.catch(() => {});
+    return run;
+  }
   async getLesson(uid: string, experienceId: string) { try { return JSON.parse(await fs.readFile(path.join(this.userDir(uid), 'lessons', `${safeId(experienceId)}.json`), 'utf8')); } catch { return null; } }
   async putLesson(uid: string, experienceId: string, doc: Partial<LessonDoc>) { await fs.mkdir(path.join(this.userDir(uid), 'lessons'), { recursive: true }); const cur = (await this.getLesson(uid, experienceId)) ?? {}; await fs.writeFile(path.join(this.userDir(uid), 'lessons', `${safeId(experienceId)}.json`), JSON.stringify({ ...cur, ...doc, experienceId })); }
   async listLessons(uid: string, limit = 100) {
@@ -345,6 +367,19 @@ export class CloudStore implements Store {
   }
   async getUser(uid: string) { await this.ready; const s = await this.db.collection('users').doc(safeId(uid)).get(); return s.exists ? (s.data() as UserDoc) : null; }
   async putUser(uid: string, doc: Partial<UserDoc>) { await this.ready; await this.db.collection('users').doc(safeId(uid)).set({ ...doc, uid }, { merge: true }); }
+  async getProfile(uid: string) { await this.ready; const s = await this.db.collection('users').doc(safeId(uid)).get(); return (s.exists ? (s.get('profile') as ProfileDoc | undefined) : undefined) ?? null; }
+  async putProfile(uid: string, profile: ProfileDoc, opts: { ifEmpty?: boolean } = {}) {
+    await this.ready;
+    const ref = this.db.collection('users').doc(safeId(uid));
+    return this.db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      const cur = s.exists ? (s.get('profile') as ProfileDoc | undefined) : undefined;
+      if (opts.ifEmpty && cur) return cur;
+      // mergeFields replaces the whole profile (a field the reader cleared does not linger) and leaves the rest of the user
+      tx.set(ref, { profile, uid }, { mergeFields: ['profile', 'uid'] });
+      return profile;
+    });
+  }
   async getLesson(uid: string, experienceId: string) { await this.ready; const s = await this.db.collection('users').doc(safeId(uid)).collection('lessons').doc(safeId(experienceId)).get(); return s.exists ? (s.data() as LessonDoc) : null; }
   async putLesson(uid: string, experienceId: string, doc: Partial<LessonDoc>) { await this.ready; await this.db.collection('users').doc(safeId(uid)).collection('lessons').doc(safeId(experienceId)).set({ ...doc, experienceId }, { merge: true }); }
   async listLessons(uid: string, limit = 100) {
