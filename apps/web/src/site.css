@@ -40,6 +40,12 @@
   .site-foot { padding-left: var(--space-4); padding-right: var(--space-4); }
 }
 
+/* a screen that fills the window (the book reader): nothing scrolls but the screen's own parts */
+.site.is-bare .site-main { overflow: hidden; display: flex; flex-direction: column; }
+@media (max-width: 860px) {
+  .site.is-bare .site-nav, .site.is-bare .site-search { display: none; }
+}
+
 /* inside the signed-in app's header the box gives way to a round button when there is no room for it */
 .search-link { display: none; text-decoration: none; flex: none; }
 .app-top .search-bar { width: clamp(200px, 22vw, 320px); }

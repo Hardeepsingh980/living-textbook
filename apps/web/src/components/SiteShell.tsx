@@ -10,11 +10,13 @@ import '../site.css';
 
 export type SitePlace = 'books' | 'diagrams' | 'search' | 'settings' | 'legal';
 
-export function SiteShell({ place, children, searchText }: { place?: SitePlace; children: ReactNode; searchText?: string }) {
+/** `bare`: a screen that fills the window itself (the book reader). It has no footer, does not scroll, and on a phone
+ *  the header keeps only its first row so the page gets the room. */
+export function SiteShell({ place, children, searchText, bare = false }: { place?: SitePlace; children: ReactNode; searchText?: string; bare?: boolean }) {
   const reader = useReader();
   const link = (to: string, p: SitePlace, label: string) => <Link to={to} className={place === p ? 'on' : ''} aria-current={place === p ? 'page' : undefined}>{label}</Link>;
   return (
-    <div className="site paper">
+    <div className={`site paper ${bare ? 'is-bare' : ''}`}>
       <a className="skip-link" href="#site-main">Skip to the page</a>
       <header className="site-top">
         <Link to={reader ? '/app' : '/'} className="wordmark"><span className="mark" />Living Textbook</Link>
@@ -31,7 +33,7 @@ export function SiteShell({ place, children, searchText }: { place?: SitePlace; 
       </header>
       <main id="site-main" className="site-main" tabIndex={-1}>
         {children}
-        <SiteFooter />
+        {bare ? null : <SiteFooter />}
       </main>
     </div>
   );
