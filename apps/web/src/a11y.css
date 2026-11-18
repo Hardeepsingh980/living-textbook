@@ -120,3 +120,4 @@ main:focus-visible, [tabindex="-1"]:focus-visible { outline: none; }
 .ask-input { flex: 1; min-width: 0; min-height: 46px; padding: 8px 14px; background: var(--white); color: var(--pencil); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: var(--shadow-sm); font: inherit; font-size: 18px; }
 .ask-input::placeholder { color: var(--pencil-soft); }
 .ask-input:focus-visible { outline: 3px dashed var(--pen); outline-offset: 3px; border-color: var(--pen); }
+:root[data-contrast="high"] .quiz-option.dim { opacity: 1; }

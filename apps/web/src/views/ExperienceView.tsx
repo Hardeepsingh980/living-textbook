@@ -676,7 +676,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
 
       {!REVIEW && <div ref={topBarRef} className={`top-bar ${PRESENT ? 'present' : ''}`}>
         {!PRESENT && (!embed || fromScanner) && <button className="round" onClick={onBack} aria-label={fromScanner ? 'Scan another page' : 'Back'} title={fromScanner ? 'Scan another page' : undefined}><Icon name="back" /></button>}
-        {phrase || title ? <div className={`title-pill ${phrase ? 'working' : ''}`} role={phrase ? 'status' : undefined}>{phrase ? <GeminiSpark state="thinking" size={18} /> : null}{phrase ? <span>{phrase}</span> : <h1 id="lesson-title" lang={langOf(title)}>{title}</h1>}</div> : <div className="spacer" />}
+        {phrase || title ? <div className={`title-pill ${phrase ? 'working' : ''}`}>{phrase ? <GeminiSpark state="thinking" size={18} /> : null}{phrase ? <span>{phrase}</span> : <h1 id="lesson-title" lang={langOf(title)}>{title}</h1>}</div> : <div className="spacer" />}
         {!PRESENT && <button className="round small" onClick={() => setMuted(!muted)} aria-label="Sound" aria-pressed={!muted} title={muted ? 'Sound is off' : 'Sound is on'}><Icon name={muted ? 'soundOff' : 'sound'} size={20} /></button>}
         {!PRESENT && !REVIEW && <A11yButton />}
         {!PRESENT && !reader && revealed && signInAvailable && <button className="pill save-pill wide-only" onClick={() => { void signIn().catch(() => {}); }} title="Sign in with Google to keep this page and your progress"><Icon name="check" size={16} />Save</button>}
