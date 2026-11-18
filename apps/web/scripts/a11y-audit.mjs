@@ -1,6 +1,7 @@
 // The accessibility audit: axe-core run in a real browser over the main routes, at a phone and a desktop size.
 //
 //   node apps/web/scripts/a11y-audit.mjs [--base http://localhost:8105] [--out report.json] [--shots dir] [--only home,lesson]
+//     [--profile '{"contrast":"high","textScale":1.5}']   (a reader's accessibility settings, as lib/a11y.ts stores them)
 //
 // It needs a running server (see docs/V2_PLAN.md, section 8). Playwright is installed in apps/server, so it is loaded
 // from there. Nothing is written to the server: learning events and metrics are answered here, and the tutor's voice
@@ -20,6 +21,7 @@ const OUT = arg('out', '');
 const SHOTS = arg('shots', '');
 const ONLY = (arg('only', '') || '').split(',').filter(Boolean);
 const LESSON = arg('lesson', '9aee2e9b-606b-4086-bb15-1f872b687149');
+const PROFILE = arg('profile', '');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 const SIZES = [{ name: 'phone', width: 390, height: 844 }, { name: 'desktop', width: 1280, height: 800 }];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,6 +58,7 @@ const STATES = [
 async function newContext(browser, size, reader) {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height } });
   if (reader) await ctx.addInitScript(() => { try { localStorage.setItem('lb.devUser', 'a11y-audit'); } catch { /* the page still loads signed out */ } });
+  if (PROFILE) await ctx.addInitScript((p) => { try { localStorage.setItem('lt.a11y', p); } catch { /* defaults */ } }, PROFILE);
   await ctx.route(/\/api\/progress$|\/api\/experiences\/[^/]+\/metrics$/, (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }) : r.continue()));
   await ctx.routeWebSocket(/\/api\/live/, (ws) => ws.close());
   return ctx;
