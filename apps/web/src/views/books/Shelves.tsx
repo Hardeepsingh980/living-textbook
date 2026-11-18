@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent 
 import { Icon } from '../../components/Icon';
 import { Link } from '../../lib/nav';
 import { bookUrl, getCatalog, onShelfOf, peekCatalog, rememberClass, rememberedClass, SHELF_GROUPS, type Catalog, type ShelfBook } from '../../lib/books';
+import { OnboardingNote } from '../../components/onboarding/Onboarding'; import { profileClass } from '../../lib/profile'; // onboarding
 import { Failed, Loading, NARROW, SpineFace, isListed, isOpenable, lookOf, spineShape, spineWidth, useMedia } from './parts';
 
 const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -17,7 +18,7 @@ function classFromUrl(): number | null {
 export function Shelves({ onTake, taking }: { onTake: (book: ShelfBook, el: HTMLElement) => void; taking?: string }) {
   const [catalog, setCatalog] = useState<Catalog | undefined>(peekCatalog);
   const [error, setError] = useState('');
-  const [cls, setCls] = useState<number | null>(() => classFromUrl() ?? rememberedClass());
+  const [cls, setCls] = useState<number | null>(() => classFromUrl() ?? rememberedClass() ?? profileClass());
   const load = () => { setError(''); getCatalog().then(setCatalog, (e) => setError(String(e?.message || e))); };
   useEffect(load, []);
   // the class is in the URL, so a shelf can be shared and Back returns to it
@@ -42,6 +43,7 @@ export function Shelves({ onTake, taking }: { onTake: (book: ShelfBook, el: HTML
         <p className="bk-lede">{cls
           ? 'Take a book off the shelf. It opens, and any page of it can come alive as a lesson.'
           : 'Pick your class and its books come onto the shelves. We remember it on this device.'}</p>
+        <OnboardingNote />
       </header>
 
       <ClassPicker cls={cls} counts={counts} onPick={setCls} />

@@ -2,6 +2,7 @@
 // page they get today. A link can also pick it: /?for=teachers.
 import { useCallback, useState } from 'react';
 import type { Audience } from './data';
+import { storedRole } from '../../lib/profile';
 
 const KEY = 'lt.audience';
 
@@ -16,7 +17,8 @@ function remember(a: Audience) {
 
 function initial(): Audience {
   const url = fromUrl(); if (url) { remember(url); return url; }
-  try { return localStorage.getItem(KEY) === 'teacher' ? 'teacher' : 'student'; } catch { return 'student'; }
+  // never used the switch: the onboarding profile's role speaks (a parent reads the student page)
+  try { const v = localStorage.getItem(KEY) ?? (storedRole() === 'teacher' ? 'teacher' : null); return v === 'teacher' ? 'teacher' : 'student'; } catch { return 'student'; }
 }
 
 export function useAudience(): [Audience, (a: Audience) => void] {
