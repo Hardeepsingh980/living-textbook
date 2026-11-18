@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { LibBook, LibChapter, LibFigure } from '@living-book/scene';
-import { Library, Memory, bestFigures, bookFile, catalogueBook, catalogueBooks, chapterFile, chapterNo, fileUrl, isBookId, pageFile, readFigureId, readPageId } from './catalog.js';
+import { COLLECTIONS, Library, Memory, bestFigures, bookFile, catalogueBook, collectionCatalogFile, collectionOf, hostedBook, relOfFileUrl, catalogueBooks, chapterFile, chapterNo, fileUrl, isBookId, pageFile, readFigureId, readPageId } from './catalog.js';
 import type { LibFiles } from './files.js';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -289,5 +289,60 @@ describe('the memory', () => {
     expect(loads).toBe(3);
     await mem.get('a', load('a'));
     expect(loads).toBe(4);
+  });
+});
+
+describe('collections', () => {
+  const open = (over: any = {}) => ({
+    id: 'openstax-biology-2e', source: 'open', collection: 'open-textbooks', title: 'Biology 2e', publisher: 'OpenStax', classLevel: 0, level: 'College', subject: 'biology', subjectLabel: 'Biology', language: 'en',
+    chapters: [{ n: 1, title: 'The Study of Life', pageCount: 3 }], pageCount: 3, ready: true, coverUrl: '/api/lib/files/books/openstax-biology-2e/cover.jpg',
+    credit: '© Rice University, OpenStax, CC BY 4.0', licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', sourceUrl: 'https://openstax.org/details/books/biology-2e', ...over,
+  });
+  const catalogue = [{ id: 'rd-sharma-10', series: 'RD Sharma', title: 'Mathematics for Class 10', classLevel: 10, subject: 'maths', verified: true, chapters: [{ n: 1, title: 'Real Numbers' }] }];
+
+  it('maps every book to its collection: its own when we know it, else the one its source implies', () => {
+    expect(collectionOf({ source: 'ncert' })).toBe('ncert');
+    expect(collectionOf({ source: 'catalogue' })).toBe('famous');
+    expect(collectionOf({ source: 'open' })).toBe('open-textbooks');
+    expect(collectionOf({ source: 'open', collection: 'open-textbooks' })).toBe('open-textbooks');
+    expect(collectionOf({ source: 'ncert', collection: 'no-such-wing' })).toBe('ncert');
+    expect(COLLECTIONS.map((c) => c.id)).toEqual(['ncert', 'open-textbooks', 'famous']);
+  });
+
+  it('sends the collections that have books and puts every book in one, with its own credit and licence', async () => {
+    const { lib } = memFiles({
+      'catalog.json': JSON.stringify({ updatedAt: '2026-11-18T10:00:00.000Z', books: [ncert({ credit: undefined, coverUrl: undefined })] }),
+      [collectionCatalogFile('open-textbooks')]: JSON.stringify({ updatedAt: '2026-11-19T10:00:00.000Z', books: [open({ coverUrl: undefined }), open({ id: 'no-class', classLevel: 0, level: '' })] }),
+    });
+    const cat = await new Library(lib, { catalogue }).catalog();
+    expect(cat.collections!.map((c) => c.id)).toEqual(['ncert', 'open-textbooks', 'famous']);
+    expect(cat.books.map((b) => [b.id, b.collection])).toEqual([['jesc1', 'ncert'], ['openstax-biology-2e', 'open-textbooks'], ['rd-sharma-10', 'famous']]);
+    expect(cat.books[0]).toMatchObject({ credit: '© NCERT', publisher: 'NCERT' }); // an older file gets the wing's credit
+    expect(cat.books[1]).toMatchObject({ source: 'open', classLevel: 0, level: 'College', credit: '© Rice University, OpenStax, CC BY 4.0', licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/' });
+    expect(cat.updatedAt).toBe('2026-11-19T10:00:00.000Z');
+  });
+
+  it('drops a book with no class and no level, and links that are not web addresses', () => {
+    expect(hostedBook(open({ classLevel: 0, level: undefined }), '')).toBeNull();
+    expect(hostedBook(open({ classLevel: 13 }), '')).toBeNull();
+    const b = hostedBook(open({ sourceUrl: 'javascript:alert(1)', licenceUrl: 'ftp://x' }), '')!;
+    expect(b.sourceUrl).toBeUndefined();
+    expect(b.licenceUrl).toBeUndefined();
+  });
+
+  it('sends only the collections in use, so a library of school books alone shows one wing', async () => {
+    const { lib } = memFiles({ 'catalog.json': JSON.stringify({ books: [ncert({ coverUrl: undefined })] }) });
+    expect((await new Library(lib).catalog()).collections!.map((c) => c.id)).toEqual(['ncert']);
+  });
+
+  it('keeps the cover fields an ingestion wrote, and never gives a listed book a cover', async () => {
+    const b = hostedBook(open({ coverThumbUrl: '/api/lib/files/books/openstax-biology-2e/cover.t.webp', coverColors: { main: '#1E5AC8', dark: '#0c2350', light: '#e3ecfa' } }), '')!;
+    expect(b.coverThumbUrl).toBe('/api/lib/files/books/openstax-biology-2e/cover.t.webp');
+    expect(b.coverColors).toEqual({ main: '#1e5ac8', dark: '#0c2350', light: '#e3ecfa' });
+    expect(hostedBook(open({ coverColors: { main: 'red', dark: '#000000', light: '#ffffff' } }), '')!.coverColors).toBeUndefined();
+    expect(relOfFileUrl('/api/lib/files/books/x/cover.jpg')).toBe('books/x/cover.jpg');
+    expect(relOfFileUrl('https://elsewhere.example/cover.jpg')).toBeNull();
+    const cat = await new Library(memFiles({}).lib, { catalogue }).catalog();
+    expect(cat.books[0]!.coverThumbUrl).toBeUndefined();
   });
 });

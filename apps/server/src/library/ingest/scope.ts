@@ -2,6 +2,7 @@
 // hold: a clean title for the shelf, which edition a book is, and the order of the full run.
 import fs from 'node:fs';
 import type { LibBook, LibChapterRef, LibLanguage, LibSubject } from '@living-book/scene';
+import type { CoverExtras } from '../covers.js';
 import { scopeFile, urlOf, rel } from './paths.js';
 
 export type ScopeBook = {
@@ -129,13 +130,14 @@ export function placeholderBook(b: ScopeBook): LibBook {
   return baseBook(b, chapters, 0, false, false);
 }
 
-export function baseBook(b: ScopeBook, chapters: LibChapterRef[], pageCount: number, ready: boolean, hasCover: boolean): LibBook {
+export function baseBook(b: ScopeBook, chapters: LibChapterRef[], pageCount: number, ready: boolean, hasCover: boolean, cover?: CoverExtras | null): LibBook {
   const spine = spineOf(b);
   return {
-    id: b.id, source: 'ncert', title: titleOf(b), ...(spine ? { spineTitle: spine } : {}), publisher: 'NCERT',
+    id: b.id, source: 'ncert', collection: 'ncert', title: titleOf(b), ...(spine ? { spineTitle: spine } : {}), publisher: 'NCERT',
     classLevel: b.classLevel, subject: b.subject, subjectLabel: b.subjectLabel, language: b.language,
     edition: editionOf(b), chapters, pageCount, ready,
     ...(hasCover ? { coverUrl: urlOf(rel.cover(b.id)) } : {}),
+    ...(hasCover && cover?.thumbRel ? { coverThumbUrl: urlOf(cover.thumbRel), coverColors: cover.colors } : {}),
     sourceUrl: b.pageUrl, credit: '© NCERT',
   };
 }
