@@ -23,6 +23,7 @@ import { matchPage } from './story/pages.js';
 import { mountDeveloperPlatform } from './devapi.js';
 import { mountLibrary } from './library/routes.js';
 import { mountSearch } from './search/routes.js';
+import { mountSeo, pageHtml } from './seo.js';
 import { clientIp, istDay, ipKey, FREE_LESSONS, MEMBER_LESSONS, exempt, lessonKey } from './quota.js';
 import { resolveKey, originAllowed, publicOrigin, rateLimit, touchKey, apiOwner, utcDay, frameAncestors, DEV_DAILY, EMBED_PER_VISITOR } from './devkeys.js';
 import type { Context } from 'hono';
@@ -357,6 +358,8 @@ app.get('/api/files/:id/:name', async (c) => {
 // The book library and the search (see library/routes.ts and search/routes.ts)
 mountLibrary(app);
 mountSearch(app);
+// robots.txt, the sitemap and share cards (see seo.ts)
+mountSeo(app);
 
 // The developer platform: key management for the dashboard (/api/dev) and the public REST API (/v1)
 mountDeveloperPlatform(app);
@@ -394,7 +397,19 @@ if (fs.existsSync(webDist)) {
     }
     return c.html(indexHtml(), 200, { 'Content-Security-Policy': `frame-ancestors ${ancestors}`, 'Cache-Control': 'no-cache' });
   });
-  app.get('*', (c) => c.html(indexHtml()));
+  // every page goes out with the title, description and share card of its own address (see seo.ts)
+  // The few query values that change what a page is about (the class of a shelf, the words of a search) go with it;
+  // anything else in the query string (tracking tags, filters) does not make a new page.
+  const seoPath = (c: Context) => {
+    const p = c.req.path;
+    const key = p === '/books' ? 'class' : p === '/search' ? 'q' : '';
+    const v = key ? (c.req.query(key) ?? '').slice(0, 80) : '';
+    return v ? `${p}?${key}=${encodeURIComponent(v)}` : p;
+  };
+  app.get('*', async (c) => {
+    const page = await pageHtml(seoPath(c), indexHtml(), publicOrigin(c));
+    return c.html(page.html, page.status === 404 ? 404 : 200, page.headers ?? {});
+  });
   console.log(`[web] serving ${webDist}`);
 }
 

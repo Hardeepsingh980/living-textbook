@@ -19,7 +19,7 @@ AI and AR stay the core. The library is a way into lessons, not a PDF viewer.
 ## 2. Decisions the owner made (2026-11-18)
 
 - Goal: a real launch, no fixed date. Depth and polish come before speed.
-- NCERT scope: English-medium Science, Maths, EVS, Physics, Chemistry, Biology, Social Science, plus the English and Hindi readers, classes 1-12: 122 books, 1,246 chapters. The list is `data/library/_raw/ncert-scope.json`.
+- NCERT scope: English-medium Science, Maths, EVS, Physics, Chemistry, Biology, Social Science, plus the English and Hindi readers, classes 1-12: 118 books, 1,185 chapters. The list is `data/library/_raw/ncert-scope.json`. (The NCERT catalogue lists 122; four older class 3 books return 404 on its server and are left out.)
 - NCERT pages are hosted in our private bucket and shown in the reader with "© NCERT" and a link to the source. A permission request to NCERT is being drafted. NCERT pages and anything derived from them never go into git (`data/` is ignored; the repository is public).
 - Commercial books (RD Sharma, RS Aggarwal, HC Verma, Lakhmir Singh): catalogue only. Our own drawn cover, the chapter list, lessons we generate, and "Scan my copy". Never download or show their pages or covers.
 - AI spend ceiling for this round: USD 400 (see section 7).
@@ -58,6 +58,7 @@ Server (`apps/server/src`):
 - `library/files.ts`: `libFiles` (read, readJson, write, exists, list) over one layout on disk or in the bucket; `libUrl(rel)`.
 - `library/routes.ts`: `mountLibrary(app)`. `GET /api/lib/files/*` works; the `/api/books...` routes are placeholders.
 - `search/routes.ts`: `mountSearch(app)`. Placeholders for `/api/search`, `/api/search/suggest`, `/api/figures`.
+- `seo.ts`: `mountSeo(app)` and `pageHtml(path, html, origin)`, called for every page the server sends. Placeholder: pages go out unchanged.
 - `quota.ts`: the daily allowance rules (`takeLessonQuota(c, user)`, `exempt`, `lessonKey`), shared by the scanner route and the library.
 - `index.ts`: mounts both; with `STORE=local` and `API_FALLBACK=<live site>` the server reads lessons, stories, files and the homepage samples from the live site when it does not have them (read-only).
 - `scripts/ai-smoke.mts`: checks every AI service from your machine in a minute.
@@ -123,6 +124,7 @@ Edit only your own files. If you need a change in someone else's file, say so in
 | Accessibility | `apps/web/src/lib/a11y.ts`, `components/A11yButton.tsx`, `components/a11y/**`, `components/home/EveryLearner.tsx`, `views/SettingsView.tsx`, `a11y.css`, `index.css`, `app.css`, `learn.css`, `story.css`, `dev.css`, `index.html`, `render/SceneRenderer.ts`, `views/ExperienceView.tsx`, `views/StoryView.tsx`, `audio/*`, `apps/server/src/live.ts`, new files in `packages/scene/src/` for colour maths, and ARIA or focus fixes in the existing sheets and dialogs under `components/` (not `AppShell`, `Icon`, `SearchBar`, `SiteShell`, `home/*`) |
 | Homepage | `views/HomeView.tsx`, `home.css`, `components/home/**` except `EveryLearner.tsx`, `components/ScenePreview.tsx`, `apps/web/public/home/**` |
 | Catalogue and legal | `apps/server/src/library/catalogue/**`, `docs/legal/**`, `views/LegalView.tsx`, `legal.css`, `content/legal.ts` |
+| SEO and share cards | `apps/server/src/seo.ts`, `apps/server/src/seo/**`, `apps/server/assets/og/**` |
 
 Frozen for everyone but the lead: `apps/web/src/App.tsx`, `components/AppShell.tsx`, `components/Icon.tsx` (use its `d` prop), `apps/server/src/index.ts`, `packages/scene/src/library.ts` (ask for additions), root config files. Avoid new dependencies; if one is truly needed, add it to your own package and name it in your report.
 
@@ -134,7 +136,7 @@ Ceiling USD 400 for the round. Every AI call made through `gemini.ts`, `decide.t
 
 | `SPEND_WHO` | Cap (USD) | For |
 |---|---|---|
-| `ingest` | 170 | reading 122 books |
+| `ingest` | 170 | reading 118 books |
 | `search` | 30 | index embeddings, ranking tests |
 | `models` | 40 | probes and eval rounds |
 | `library`, `a11y`, `home`, `legal` | 5 each | test lessons |
