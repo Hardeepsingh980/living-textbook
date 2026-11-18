@@ -69,7 +69,7 @@ for (const sb of scope) {
   if (book.publisher !== 'NCERT' || book.credit !== '© NCERT' || !book.sourceUrl) err(where, 'NCERT publisher, credit or sourceUrl missing');
   if (book.edition !== editionOf(sb)) err(where, `edition ${book.edition}, expected ${editionOf(sb)}`);
   await fileOk(`${where} cover`, book.coverUrl);
-  const c = counts[sb.id] = { ready: book.ready, chapters: 0, pages: 0, figures: 0, kinds: {}, pageKinds: {}, sim3: 0 };
+  const c = counts[sb.id] = { ready: book.ready, chapters: 0, pages: 0, figures: 0, kinds: {} as Record<string, number>, pageKinds: {} as Record<string, number>, sim3: 0 };
   let pageSum = 0;
   for (const ref of book.chapters) {
     const cw = `${where}/ch${String(ref.n).padStart(2, '0')}`;
