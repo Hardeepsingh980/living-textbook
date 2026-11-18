@@ -7,6 +7,8 @@ import { useInView } from './motion';
 import { SHELVES, SHELF_COUNT, type Audience } from './data';
 
 const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+// on a phone the spines are narrow: a few subjects get a shorter name there
+const SHORT: Record<string, string> = { Science: 'Sci.', 'Social Science': 'Soc. Sci.', Geography: 'Geo.', 'World Around Us': 'World', Chemistry: 'Chem.', Physics: 'Phys.', Biology: 'Bio.', English: 'Eng.', Politics: 'Civics', History: 'Hist.' };
 // a spine's look comes from its subject: a paper colour and a pattern, so two books never differ by colour alone
 const LOOK: Record<string, string> = { Science: 'a', Physics: 'a', Chemistry: 'b', Biology: 'c', Maths: 'd', English: 'e', Hindi: 'f', EVS: 'c', 'World Around Us': 'c', 'Social Science': 'b', Geography: 'b', Politics: 'f', History: 'e' };
 
@@ -43,13 +45,13 @@ export function Shelf({ audience }: { audience: Audience }) {
           <ul key={cls} className="hm-books" aria-label={`Some class ${cls} books`}>
             {books.map((b, i) => (
               <li key={b.subject + b.title} className={`hm-book look-${LOOK[b.subject] ?? 'a'}`} style={{ '--i': i, '--tall': 0.82 + ((b.title.length * 7 + i * 3) % 18) / 100, '--tilt': i === books.length - 1 ? '-7deg' : '0deg' } as CSSProperties}>
-                <span className="hm-book-subject">{b.subject}</span>
+                <span className="hm-book-subject"><span className="long">{b.subject}</span><span className="short">{SHORT[b.subject] ?? b.subject}</span></span>
                 <span className="hm-book-title">{b.title}</span>
               </li>
             ))}
+            {more > 0 && <li className="hm-pile"><span className="postit">+{more} more</span><i /><i /><i /></li>}
           </ul>
           <span className="hm-shelf-board" aria-hidden="true" />
-          {more > 0 && <span className="postit hm-shelf-more" aria-hidden="true">+{more} more</span>}
         </div>
 
         <div className="hm-shelf-foot">
