@@ -30,6 +30,10 @@ import { lessonOrigin } from '../lib/books';
 import { getA11y, useA11y, announce } from '../lib/a11y';
 import { A11yButton } from '../components/A11yButton';
 import { CaptionWords, langOf, type SpeechClock } from '../components/a11y/CaptionWords';
+// trust and safety: report a mistake, the microphone explained before the browser asks
+import { ReportSheet } from '../components/trust/ReportSheet';
+import { MicNotice } from '../components/trust/MicNotice';
+import { micChoice, type MicChoice } from '../lib/trust';
 
 /** `embed`: inside a partner's app (the embed SDK); `fromScanner`: the lesson was just made in the scanner embed. */
 type Props = { onBack: () => void; embed?: boolean; fromScanner?: boolean };
@@ -138,6 +142,9 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const [tutor, setTutor] = useState<TutorState>('off');
   const [tutorNote, setTutorNote] = useState('');
   const [micOn, setMicOn] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [micAsk, setMicAsk] = useState(false);   // the microphone explanation is open (once per device)
+  const [rest, setRest] = useState('');          // the server ended or refused the voice on purpose: what to tell the reader
   const [stats, setStats] = useState('');
   const stepTimer = useRef<number | null>(null);
   const lostSince = useRef<number | null>(null);
@@ -387,14 +394,26 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         setPhase('live');
         conductStep(conductor.current.phase === 'steps' ? conductor.current.step : from);
         report('lesson-begun');
-        if (!CONTAIN && !getA11y().typeToAsk) t.listen().then(() => setMicOn(true)).catch((e: any) => { const denied = /NotAllowed|denied|dismissed/i.test(String(e?.message || e?.name)); setTutorNote(denied ? 'microphone not allowed' : ''); if (denied) say('To talk to the tutor, allow the microphone. The lesson continues without it.', 'line'); report('mic-failed', String(e?.message || e?.name)); });
+        // the microphone: on by itself only once the reader chose their voice on this device; the first time, it is
+        // explained before the browser asks for permission (the lesson goes on meanwhile)
+        if (!CONTAIN) { const choice = micChoice(); if (choice === 'voice') startListening(); else if (choice === null) setMicAsk(true); }
       } catch (e) {
         console.warn('[tutor] live lesson unavailable, using recorded narration', e);
+        if (t.rest) setRest(t.rest.message);
         report('live-failed', String((e as any)?.message || e));
         tutorLive.current = false; setTutor('unavailable'); setTutorNote('voice unavailable');
         startNarration(sc, Math.max(0, active()?.runtime.stepIndex ?? 0));
       }
     })();
+  }
+  function startListening() {
+    const t = tutorRef.current; if (!t) return;
+    t.listen().then(() => setMicOn(true)).catch((e: any) => { const denied = /NotAllowed|denied|dismissed/i.test(String(e?.message || e?.name)); setTutorNote(denied ? 'microphone not allowed' : ''); if (denied) say('To talk to the tutor, allow the microphone. The lesson continues without it.', 'line'); report('mic-failed', String(e?.message || e?.name)); });
+  }
+  function onMicChosen(c: MicChoice) {
+    setMicAsk(false);
+    if (c === 'voice') { if (tutorLive.current) startListening(); else void toggleMic(); }
+    else window.setTimeout(() => document.getElementById('ask-input')?.focus(), 60);
   }
   function showStepLines(sc: Scene, index: number) {
     // in a live lesson the characters' printed lines appear as bubbles while the tutor tells the story
@@ -511,6 +530,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     const t = new LiveTutor(experienceId, () => ({ ...(active()?.runtime.values() ?? {}) }), {
       onState: (st, detail) => {
         setTutor(st); setTutorNote(detail ?? ''); setMicOn(t.listening);
+        if (st === 'unavailable' && t.rest) setRest(t.rest.message); else if (st === 'ready' || st === 'listening' || st === 'speaking') setRest('');
         if (st === 'unavailable' || st === 'reconnecting' || st === 'listening' || st === 'speaking') report(`tutor-${st}`, detail ?? '');
         if (st === 'unavailable' && tutorLive.current) {
           // the voice is gone: a lesson still running carries on with the recorded narration; a finished one stays finished
@@ -524,6 +544,8 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
       onTranscript: (role, text) => { say(text, role === 'user' ? 'you' : 'tutor'); if (role === 'user') { noteQuestion(text); if (conductor.current.phase === 'steps') conductor.current.interrupted = true; } },
       onTurnDone: (spoke) => onTutorTurnDone(spoke),
       onTool: (name, args) => runToolRef.current(name, args),
+      // a typed question the child-safe check held back: its kind answer, and the question is not kept
+      onGuarded: (message) => { typedPending.current = null; say(message, 'line'); },
     });
     tutorRef.current = t;
     return t;
@@ -531,6 +553,8 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   async function toggleMic() {
     const t = ensureTutor(); if (!t) return;
     if (t.listening) { t.mute(); setMicOn(false); return; }
+    if (micChoice() === null) { setMicAsk(true); return; } // explained once, before the browser asks
+    setRest('');
     if (!tutorLive.current) { speechRef.current.clear(); if (stepTimer.current) clearTimeout(stepTimer.current); }
     try { await t.listen(); setMicOn(true); setPhase('live'); if (!tutorLive.current) say('I am listening. Ask me anything about this page.'); }
     catch (e: any) { const denied = /NotAllowed|denied|dismissed/i.test(String(e?.message || e?.name)); setTutorNote(denied ? 'microphone not allowed' : 'voice not available'); setMicOn(false); say(denied ? 'This site cannot use the microphone. To ask questions, allow the microphone in your browser.' : 'Voice is not available now.', 'line'); }
@@ -661,15 +685,19 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     return () => { window.removeEventListener('resize', computeFit); ro?.disconnect(); };
   }, [computeFit]);
 
+  const typedPending = useRef<string | null>(null);
   /** A question typed instead of spoken (hard of hearing, or a quiet room): it interrupts the step like a spoken one. */
   function askTyped(q: string) {
     const text = q.trim(); if (!text) return;
     const t = ensureTutor();
-    say(text, 'you'); noteQuestion(text);
-    if (!t || tutor === 'unavailable') { window.setTimeout(() => say('The tutor cannot answer right now. Try again in a moment.', 'line'), 600); return; }
+    say(text, 'you');
+    // the question is kept with the learning record only if the child-safe check on the server let it through
+    typedPending.current = text;
+    window.setTimeout(() => { if (typedPending.current === text) { typedPending.current = null; noteQuestion(text); } }, 4000);
+    if (!t || (tutor === 'unavailable' && !t.rest)) { window.setTimeout(() => say('The tutor cannot answer right now. Try again in a moment.', 'line'), 600); return; }
     if (tutorLive.current && conductor.current.phase === 'steps') conductor.current.interrupted = true;
-    speechRef.current.clear();
-    void t.connect().then(() => { t.setOutputMuted(muted); t.sendText(`THE READER TYPED A QUESTION: "${text.slice(0, 400)}" Answer it briefly from the page, then stop.`); }).catch(() => say('The tutor cannot answer right now. Try again in a moment.', 'line'));
+    speechRef.current.clear(); setRest('');
+    void t.connect().then(() => { t.setOutputMuted(muted); t.sendAsk(text.slice(0, 400)); }).catch(() => say(t.rest?.message || 'The tutor cannot answer right now. Try again in a moment.', 'line'));
   }
   // the word being spoken: the live tutor's turn, or the recorded clip that is playing (a character's line in a live
   // lesson has no voice of its own, so it gets no lit word)
@@ -696,8 +724,8 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const showKnob = knob ? scene?.vars.find((v) => v.id === knob) : undefined;
   const touchKnob = (id: string) => { setKnob(id); setWhatIf(true); if (knobTimer.current) clearTimeout(knobTimer.current); knobTimer.current = window.setTimeout(() => { setKnob(null); setWhatIf(false); }, 10000); };
   const toggleWhatIf = () => { if (whatIf) { setWhatIf(false); setKnob(null); if (knobTimer.current) clearTimeout(knobTimer.current); } else if (sliders[0]?.type === 'slider') touchKnob(sliders[0].var); };
-  const spark: SparkState = status === 'error' || tutor === 'unavailable' ? 'error' : tutor === 'listening' && !speaking ? 'listening' : tutor === 'speaking' || speaking ? 'speaking' : tutor === 'thinking' || tutor === 'acting' || tutor === 'connecting' || tutor === 'reconnecting' || working ? 'thinking' : 'idle';
-  const micLabel = tutor === 'unavailable' ? (tutorNote === 'microphone not allowed' ? 'Mic off' : 'Voice off') : tutor === 'reconnecting' ? 'Reconnecting' : tutor === 'connecting' ? 'One moment' : tutor === 'acting' ? 'Changing it' : tutor === 'thinking' ? 'Thinking' : micOn ? (tutor === 'speaking' ? 'Interrupt' : 'Listening') : 'Ask';
+  const spark: SparkState = status === 'error' || (tutor === 'unavailable' && !rest) ? 'error' : tutor === 'listening' && !speaking ? 'listening' : tutor === 'speaking' || speaking ? 'speaking' : tutor === 'thinking' || tutor === 'acting' || tutor === 'connecting' || tutor === 'reconnecting' || working ? 'thinking' : 'idle';
+  const micLabel = tutor === 'unavailable' && rest ? 'Ask' : tutor === 'unavailable' ? (tutorNote === 'microphone not allowed' ? 'Mic off' : 'Voice off') : tutor === 'reconnecting' ? 'Reconnecting' : tutor === 'connecting' ? 'One moment' : tutor === 'acting' ? 'Changing it' : tutor === 'thinking' ? 'Thinking' : micOn ? (tutor === 'speaking' ? 'Interrupt' : 'Listening') : 'Ask';
   const title = quick?.title || quick?.subject || '';
   const mainFigure = quick?.figures?.[0]?.box as [number, number, number, number] | undefined;
   const errorText = error?.startsWith('msg:') ? error.slice(4) : /^(camera|network|fetch|server)/i.test(error ?? '') ? 'The connection stopped while the lesson was being made.' : error === 'timeout' || error === 'no scene' || error === 'renderer' ? "I cannot make a good lesson from this page. Try again, or point the camera at the main picture or diagram." : "I cannot read this page clearly. Move closer, and keep the whole page in the frame.";
@@ -726,6 +754,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         {!PRESENT && <button className="round small" onClick={() => setMuted(!muted)} aria-label="Sound" aria-pressed={!muted} title={muted ? 'Sound is off' : 'Sound is on'}><Icon name={muted ? 'soundOff' : 'sound'} size={20} /></button>}
         {!PRESENT && !REVIEW && <A11yButton />}
         {!PRESENT && !reader && revealed && signInAvailable && <button className="pill save-pill wide-only" onClick={() => { void signIn().catch(() => {}); }} title="Sign in with Google to keep this page and your progress"><Icon name="check" size={16} />Save</button>}
+        {!PRESENT && experienceId && revealed && <button className="round small report-button" onClick={() => setReportOpen(true)} aria-label="Report a mistake" title="Report a mistake"><Icon name="flag" size={20} /></button>}
         {!PRESENT && <button className={`round small spark-button ${theatreOpen ? 'on' : ''}`} onClick={() => setTheatre(!theatreOpen)} aria-label="How it was made" title="How it was made"><GeminiSpark state={spark} size={22} /></button>}
         <ValidationStatus compact />
       </div>}
@@ -748,6 +777,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
           </div>
         )}
         {cameraNote && <p className="caption" role="alert">{cameraNote}</p>}
+        {rest && <p className="caption tutor-rest" role="status">{rest}</p>}
         {caption && <div key={captionBy + caption.slice(0, 12)} className={`caption ${captionBy === 'you' ? 'you' : ''}`} onClick={nextStep} aria-label={captionBy === 'you' ? 'You said' : 'Caption'} role="region"><div className="caption-clip"><span>{captionParts ? <><span className="who">{captionParts.who}</span><CaptionWords text={captionParts.text} clock={captionClock} /></> : captionBy === 'you' ? <><span className="who">You</span><span lang={langOf(caption)}>{caption}</span></> : <CaptionWords text={caption} clock={captionClock} />}</span></div></div>}
         {typeToAsk && scene && !PRESENT && (
           <form className="ask-form" onSubmit={(e) => { e.preventDefault(); askTyped(typed); setTyped(''); }}>
@@ -760,7 +790,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
           <div className="actions-row">
             <button className="round small" onClick={replay} aria-label="Replay" title="Replay"><Icon name="replay" size={20} /></button>
             <button className="round big" onClick={togglePause} aria-label={paused ? 'Play' : 'Pause'}><Icon name={paused ? 'play' : 'pause'} size={26} /></button>
-            <button className={`pill tutor ${tutor === 'off' || tutor === 'ready' ? '' : tutor}`} onClick={toggleMic} aria-pressed={micOn} disabled={status !== 'ready'} title={tutorNote || (micOn ? 'The tutor is listening' : 'Ask the tutor by voice')}>{micOn ? <Icon name="mic" size={18} /> : <GeminiSpark size={18} state={tutor === 'unavailable' ? 'error' : 'idle'} />}{micLabel}</button>
+            <button className={`pill tutor ${tutor === 'off' || tutor === 'ready' || rest ? '' : tutor}`} onClick={toggleMic} aria-pressed={micOn} disabled={status !== 'ready'} title={tutorNote || (micOn ? 'The tutor is listening' : 'Ask the tutor by voice')}>{micOn ? <Icon name="mic" size={18} /> : <GeminiSpark size={18} state={tutor === 'unavailable' ? 'error' : 'idle'} />}{micLabel}</button>
             {sliders.length > 0 && <button className={`pill ${whatIf ? 'on' : ''}`} onClick={toggleWhatIf} aria-pressed={whatIf}><Icon name="knob" size={18} />What if?</button>}
             {experienceId && <button className={`pill quiz-pill ${lessonDone ? 'ready' : ''}`} onClick={openQuiz}><Icon name="check" size={18} />Quiz</button>}
             {canBook && <button className={`pill book-pill ${onBook ? 'on' : ''}`} onClick={() => void toggleBook()} aria-pressed={onBook} title={onBook ? 'Show the lesson on the photo again' : 'Point the camera at this page of your printed book'}><Icon name="camera" size={18} />On my book</button>}
@@ -772,6 +802,8 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         {scene && scene.steps.length > 1 && !PRESENT && <div className="dots" aria-hidden="true">{scene.steps.map((s, i) => <span key={s.id} className={i === stepIndex ? 'on' : ''} />)}</div>}
         {scene && scene.steps.length > 1 && <p className="sr-only" aria-live="polite">Step {stepIndex + 1} of {scene.steps.length}{scene.steps[stepIndex]?.title ? `: ${scene.steps[stepIndex]!.title}` : ''}</p>}
       </div>}
+      {reportOpen && experienceId && <ReportSheet target="lesson" id={experienceId} title={title} step={scene?.steps.length ? stepIndex : undefined} totalSteps={scene?.steps.length || undefined} stepTitle={step?.title} onClose={() => setReportOpen(false)} />}
+      {micAsk && !reportOpen && !quizOpen && <MicNotice onChoose={onMicChosen} onClose={() => setMicAsk(false)} />}
       {quizOpen && experienceId && <QuizSheet experienceId={experienceId} meta={meta()} onClose={closeQuiz} onExplain={tutorLive.current ? explainInLesson : undefined} onScore={embed ? (score, total) => postToHost('quiz.completed', { lessonId: experienceId, score, total }) : undefined} />}
     </main>
   );

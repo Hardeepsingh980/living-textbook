@@ -20,7 +20,7 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
     path: '/privacy',
     title: 'Privacy policy',
     navLabel: 'Privacy',
-    updated: '18 November 2026',
+    updated: '19 November 2026',
     intro: 'This page tells you what Living Textbook collects, why, where it goes, how long we keep it and how you can delete it. It describes the app as it works today, including the parts that we still have to improve.',
     sections: [
       {
@@ -37,7 +37,8 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
         body: [[
           'The app keeps the photos of the pages that you scan, and the lessons that it makes from them.',
           'The app keeps a record of your learning: which lessons you open, your quiz answers, and the words of the questions that you ask the tutor.',
-          'When you talk to the voice tutor, your voice goes to Google\'s Gemini service so that it can answer. Our server does not save the recording.',
+          'The microphone stays off until you choose "Use my voice". When you talk to the voice tutor, your voice goes to Google\'s Gemini service so that it can answer. Our server does not save the recording.',
+          'You can see what we keep and delete all of it yourself, on the page "Your data" (/settings/data).',
           'If you sign in with Google, we keep your name, email address and profile picture.',
           'The app shows no advertisements, and we do not sell your data.',
           'Anyone who has the link to a lesson or a story film can open it.',
@@ -55,6 +56,8 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
           'Your learning activity. When you use a lesson, the app records events: you opened a lesson, you reached a step, how long you stayed, a question that you asked the tutor, a quiz answer, and a quiz score. A question event keeps the words of your question (up to 300 characters). A quiz answer event keeps the question, the answer that you chose and the right answer. Each event also keeps a short description of your browser and device. We record these events for every reader, signed in or not. We use them to show your progress page and to improve the lessons.',
           'Progress. If you are signed in, we also keep a summary for each lesson that you opened: steps reached, time spent, questions asked and your best quiz score. The progress page uses an AI model to write three suggestions from this summary.',
           'Stories, short videos and chapter films. You must sign in to make these. We keep the photos and PDF files that you upload, and the films that we make from them.',
+          'Reports of mistakes. When you use "Report a mistake", we keep what you chose, your note, the lesson or film, the step you were on, and the account number or device number that the app already uses for you. We do not keep your name, email address or internet address with a report.',
+          'Searches and typed questions. The words that you type into the search box, into the "ask the page" box on the homepage, or as a question to the tutor go to Google\'s Gemini service. It helps to understand them, and it checks that they suit a school app for children. If the check finds that a typed question is not safe for children or is clearly not about learning, the app does not answer it and shows a short message instead. The check is automatic and can be wrong.',
           'Technical measurements. While a lesson runs, the app sends measurements to us, for example how smoothly the camera followed the page and whether the tutor started. These measurements include a short description of your browser.',
         ],
       },
@@ -62,9 +65,11 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
         id: 'voice',
         heading: 'The voice tutor and the microphone',
         body: [
-          'The tutor listens through the microphone of your device. Your browser asks for permission the first time. After that, the microphone turns on when a lesson starts, so that you can interrupt the tutor and ask a question.',
-          'The sound goes from your device through our server to Google\'s Gemini Live service, while you speak. Gemini Live answers with speech and with a written copy of what you and the tutor said. Our server does not save the sound. The app saves only the words of your questions, as described above.',
-          'The same applies when you talk to a character after a story film.',
+          'The tutor can listen through the microphone of your device, so that you can interrupt it and ask a question. The first time on a device, before your browser asks for permission, the app explains this and lets you choose "Use my voice" or "I will type". The microphone turns on by itself at the start of a lesson only after you chose "Use my voice" on that device. If you chose "I will type", or turned on "Type your questions" in the accessibility settings, the microphone stays off until you press Ask.',
+          'The sound goes from your device through our server to Google\'s Gemini Live service, while you speak. Gemini Live answers with speech and with a written copy of what you and the tutor said. Our server does not save the sound.',
+          'What we keep of a question. When you stop speaking, the app keeps the written copy of your question, up to 300 characters, as a learning event. The event also keeps the time, the lesson\'s number, title and subject, your account number or your device number, and a short description of your browser. If you are signed in, your progress also counts how many questions you asked in each lesson. A question that you type is kept in the same way, unless the safety check holds it back.',
+          'If you say nothing and type nothing for about three minutes, the tutor stops listening and turns the microphone off. A conversation with the tutor also ends after 30 minutes. Press Ask to start again.',
+          'When you talk to a character after a story film, the sound goes to Gemini Live in the same way. The app does not keep the words of that conversation.',
         ],
       },
       {
@@ -121,14 +126,20 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
         id: 'delete',
         heading: 'How to delete your data',
         body: [
-          'If you are signed in, you can delete some things yourself in your Library:',
+          'Open "Your data" (/settings/data). You can also find it in the account menu and at the top of this page. It shows what we keep and has one button to delete it.',
+          'If you are signed in, "Delete everything" deletes:',
           [
-            'Delete a lesson. This removes the lesson, the page photo and its pictures and sound.',
-            'Delete a short video or a chapter film. This removes it from your library and deletes the photo or PDF that you uploaded. The video file and the lessons made for it stay on our server. You can delete those lessons one by one. To delete the video file, write to us.',
-            'Delete a story. This removes the story from your library. The film itself stays available, because other readers can open it with its link or by scanning the same page.',
+            'your lessons, with their page photos, pictures, sound and short video files;',
+            'your short videos and chapter films, with the photos and PDF files that you sent;',
+            'the story films that you made, with every file made from your pages. Other readers who had a link to one of these films can no longer open it. A story film that we show on our homepage stays there, but your account is removed from it;',
+            'your progress, your profile (class and role) and your account details (name, email address, picture);',
+            'your learning events, including the words of your questions, and your daily counts;',
+            'your Google sign-in record with us, when our server is allowed to remove it. The page tells you if it could not.',
           ],
-          `The app has no button yet to delete your account, your progress, your learning events, a video file or a story film. To delete them, write to ${CONTACT} from the email address of your account. Tell us what to delete.`,
-          'If you did not sign in, you can clear the local storage of your browser. This removes the device number from your device. It does not delete the lessons on our server. To delete them, write to us with the links of the lessons.',
+          'It also deletes the lessons made on the same device before you signed in. Reports of mistakes that you sent stay, so that we can fix the lessons, but your account number is removed from them.',
+          'Some things wait or stay. Learning events from the last hour or two are in a queue at Google BigQuery that cannot be changed at once; our server deletes them as soon as it can, usually within a few hours. Events that Google Analytics for Firebase received, and our server logs, are not deleted by the button. If you use the developer platform, your API keys and the lessons made with them stay until you revoke the keys.',
+          'If you are not signed in, the same page deletes the lessons and learning events made under this device\'s number and clears what the app keeps in this browser. You can also delete single items in your Library: a lesson, a short video, a chapter film or a story.',
+          `If something goes wrong, write to ${CONTACT} from the email address of your account and tell us what to delete.`,
         ],
       },
       {
@@ -161,7 +172,7 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
     path: '/terms',
     title: 'Terms of use',
     navLabel: 'Terms',
-    updated: '18 November 2026',
+    updated: '19 November 2026',
     intro: 'These terms are the rules for using Living Textbook. By using the app, you agree to them. If you are under 18, a parent or guardian must read and agree to them for you.',
     sections: [
       {
@@ -221,7 +232,7 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
         id: 'account',
         heading: 'Your account',
         body: [
-          'You sign in with a Google account. You are responsible for what happens in your account. We can stop an account that breaks these terms. You can stop using the app at any time, and you can ask us to delete your account (see the privacy policy).',
+          'You sign in with a Google account. You are responsible for what happens in your account. We can stop an account that breaks these terms. You can stop using the app at any time, and you can delete your account and your data yourself on the page "Your data" (see the privacy policy).',
         ],
       },
       {
@@ -249,7 +260,7 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
     path: '/parents',
     title: 'For parents and teachers',
     navLabel: 'Parents',
-    updated: '18 November 2026',
+    updated: '19 November 2026',
     intro: 'This note tells you what Living Textbook does, what a child can and cannot do in it, how we check the AI, and what to do if something goes wrong.',
     sections: [
       {
@@ -284,7 +295,8 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
         id: 'know',
         heading: 'Things to know',
         body: [[
-          'The microphone turns on when a lesson starts, after the browser asks for permission the first time. The sound goes to Google\'s Gemini service in the United States so that the tutor can answer. We do not save the sound, but we keep the words of the child\'s questions.',
+          'The first time on a device, the app explains the microphone and asks "Use my voice" or "I will type". The microphone turns on by itself only after "Use my voice". The sound goes to Google\'s Gemini service in the United States so that the tutor can answer. We do not save the sound, but we keep the words of the child\'s questions to the tutor (up to 300 characters each). The tutor stops listening after about three minutes of quiet.',
+          'Typed questions and searches pass an automatic check that holds back what is not safe for children. The check can be wrong, and a spoken question cannot be checked before the tutor hears it.',
           'We keep the photos of the scanned pages. Anyone who has the link to a lesson can see the lesson and the photo. Make sure that a photo shows only the book page, not a face or a name.',
           'A story film is shared: another reader who scans the same story page sees the same film.',
           'The app records learning activity for every reader, and it can send events to Google Analytics for Firebase. The app does not ask for a child\'s age, and it does not yet ask a parent for consent. The privacy policy explains this.',
@@ -304,15 +316,17 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
         id: 'report',
         heading: 'How to report a mistake',
         body: [
-          `The app has no report button yet. Write to ${CONTACT}. Include the link of the lesson or film (it starts with /x/ or /story/), and tell us what was wrong. If a lesson and the textbook disagree, the textbook is right.`,
+          'Every lesson and every story film has a "Report a mistake" button: a small flag at the top of the screen. Choose what is wrong (a wrong fact or number, a drawing in the wrong place, the voice said something wrong, not suitable for children, or something else), add a short note if you like, and send it. The report keeps the step that was on the screen.',
+          'We keep the report with the lesson or film. The people who run Living Textbook read the reports and fix or remove what is wrong. A report that a lesson or a film which every reader can open is not suitable for children is flagged to us at once.',
+          `You can also write to ${CONTACT}. Include the link of the lesson or film (it starts with /x/ or /story/). If a lesson and the textbook disagree, the textbook is right.`,
         ],
       },
       {
         id: 'delete',
         heading: 'How to delete a child\'s data',
         body: [
-          'In the Library, you can delete a lesson, a short video, a chapter film or a story. Deleting a lesson removes its page photo too. Deleting a video or a story removes it from the library, but the video file or the film stays on our server.',
-          `To delete the whole account, the progress, the learning events, a video file or a story film, write to ${CONTACT} from the email address of the account. The privacy policy has the details.`,
+          'Open "Your data" (/settings/data), or "Your data" in the account menu. "Delete everything" deletes the child\'s lessons, films, videos, progress, profile, account details and learning events. Without an account, the same page deletes what was made on that device.',
+          'A few things wait or stay, for example the newest learning events for a few hours. The privacy policy lists them.',
         ],
       },
       {

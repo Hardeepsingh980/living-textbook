@@ -13,9 +13,14 @@ export type TutorEvents = {
   /** the model finished a turn and its last audio has played; `spoke` is false for a turn that only called a tool
    *  (the model then speaks in the turn that follows the tool's result) */
   onTurnDone?: (spoke: boolean) => void;
+  /** a typed question the child-safe check did not pass on to the tutor; `message` is what to show instead */
+  onGuarded?: (message: string) => void;
 };
 
 const RECONNECT_DELAYS = [800, 1600, 3200];
+/** Why the server ended or refused a session on purpose (see apps/server/src/live.ts): the reader can start again. */
+export type TutorRest = 'idle' | 'max-length' | 'busy' | 'address-busy' | 'address-hour';
+const RESTS: readonly string[] = ['idle', 'max-length', 'busy', 'address-busy', 'address-hour'];
 
 export class LiveTutor {
   private ws: WebSocket | null = null;
@@ -44,6 +49,8 @@ export class LiveTutor {
   private turnDone = true;
   private vhead = 0;
   private offA11y: (() => void) | null = null;
+  /** set when the server ended or refused the session on purpose (a limit), with the words to show the reader */
+  rest: { code: TutorRest; message: string } | null = null;
 
   constructor(private experienceId: string, private getState: () => Record<string, number>, private ev: TutorEvents = {}) {}
 
@@ -71,6 +78,7 @@ export class LiveTutor {
   }
   private async connectOnce() {
     this.stopped = false;
+    this.rest = null;
     mixer.unlock();
     this.setState(this.attempts ? 'reconnecting' : 'connecting');
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -129,6 +137,8 @@ export class LiveTutor {
   setOutputMuted(m: boolean) { this.outputMuted = m; if (m) this.cutPlayback(); }
   sendState() { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'state', state: this.getState() })); }
   sendText(text: string) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'text', text })); }
+  /** A question the reader typed: the server checks it first (child-safe limits) and words it for the tutor. */
+  sendAsk(text: string) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'ask', text })); }
 
   /** Stop the model's voice right now (the reader interrupted, or the lesson moved on). */
   private cutPlayback() {
@@ -190,8 +200,17 @@ export class LiveTutor {
         break;
       }
       case 'interrupted': this.cutPlayback(); this.modelText = ''; this.turnStart = 0; this.turnDone = true; this.vhead = 0; this.setState('interrupted'); setTimeout(() => { if (this.state === 'interrupted') this.setState(this.micOn ? 'listening' : 'ready'); }, 600); break;
-      case 'error': console.warn('[tutor]', m.message); if (!this.sessionReady) { const notFound = /not found/i.test(String(m.message)); this.lastError = String(m.message); if (!notFound) this.setState('unavailable', m.message); else this.ws?.close(); } break;
-      case 'closed': this.sessionReady = false; if (!this.stopped) this.setState('unavailable', m.reason); break;
+      case 'guarded': this.setState(this.micOn ? 'listening' : 'ready'); this.ev.onGuarded?.(String(m.message ?? '')); break;
+      case 'error': console.warn('[tutor]', m.message); if (RESTS.includes(String(m.code))) this.rest = { code: m.code, message: String(m.message ?? '') }; if (!this.sessionReady) { const notFound = /not found/i.test(String(m.message)); this.lastError = String(m.message); if (!notFound) this.setState('unavailable', m.message); else this.ws?.close(); } break;
+      case 'closed':
+        this.sessionReady = false;
+        if (RESTS.includes(String(m.reason))) {
+          // a limit ended it (quiet for a while, or very long): the microphone goes off, and Ask opens a new session
+          this.rest = { code: m.reason, message: String(m.message ?? '') };
+          this.releaseMic();
+        }
+        if (!this.stopped) this.setState('unavailable', this.rest ? this.rest.message : m.reason);
+        break;
     }
   }
 
@@ -200,6 +219,7 @@ export class LiveTutor {
     this.ws = null;
     if (this.stopped) { this.setState('off'); return; }
     if (this.lastError) return; // connect() is handling it
+    if (this.rest) return; // ended on purpose: no automatic reconnect, the reader starts again
     // the connection dropped: try to come back a few times, keeping the microphone as it was
     const delay = RECONNECT_DELAYS[this.attempts];
     if (delay === undefined) { this.setState('unavailable', 'connection lost'); return; }
@@ -215,15 +235,20 @@ export class LiveTutor {
     return { played: ctx.currentTime - this.turnStart, total: this.turnAudio, done: this.turnDone };
   }
 
+  /** Turn the microphone off completely (the browser's recording light goes out); listen() asks for it again. */
+  private releaseMic() {
+    this.micOn = false;
+    try { this.processor?.disconnect(); this.source?.disconnect(); } catch { /* ok */ }
+    this.mediaStream?.getTracks().forEach((t) => t.stop());
+    this.mediaStream = null; this.processor = null; this.source = null;
+  }
+
   /** End the session and release the microphone. */
   stop() {
     this.stopped = true;
     this.offA11y?.(); this.offA11y = null;
-    this.micOn = false;
     this.cutPlayback();
-    try { this.processor?.disconnect(); this.source?.disconnect(); } catch { /* ok */ }
-    this.mediaStream?.getTracks().forEach((t) => t.stop());
-    this.mediaStream = null; this.processor = null; this.source = null;
+    this.releaseMic();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) { try { this.ws.send(JSON.stringify({ type: 'end' })); } catch { /* ok */ } this.ws.close(); }
     this.ws = null;
     this.sessionReady = false;
