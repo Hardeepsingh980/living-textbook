@@ -150,6 +150,7 @@
 .hm-scribbles { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
 .hm-scribble { position: absolute; fill: var(--marker); opacity: 0.55; }
 .hm-scribble.star { width: 30px; top: 4%; right: 46%; }
+@media (max-width: 899px) { .hm-scribble.star:not(.small) { display: none; } }
 .hm-scribble.star.small { width: 18px; top: auto; bottom: 10%; right: 3%; fill: var(--pen); }
 
 /* ---------- the journey ---------- */
@@ -171,7 +172,8 @@
 .hm-step-words p { font-size: 20px; color: var(--pencil-soft); max-width: 38ch; }
 .hm-step-note { transform: rotate(-3deg); font-size: 17px; }
 .hm-step:nth-child(even) .hm-step-note { transform: rotate(2deg); }
-.hm-step-visual { position: relative; display: grid; justify-items: center; min-width: 0; }
+.hm-step-visual { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; min-width: 0; }
+.hm-step-visual > * { min-width: 0; max-width: 100%; }
 @media (max-width: 600px) {
   .hm-steps-wrap { padding-left: 44px; }
   .hm-rail { left: 16px; }
@@ -179,7 +181,9 @@
   .hm-step-words p { font-size: 19px; }
   .hm-steps { gap: var(--space-8); }
   .hm-step-visual { margin-left: -28px; }
+  .hm-check, .hm-ask { transform: none; }
 }
+.hm-steps-wrap, .hm-library, .hm-teachers { overflow-x: clip; overflow-y: visible; }
 
 /* step one: a small pile of photographs, the one on top plays */
 .hm-stack { display: grid; justify-items: center; gap: var(--space-4); width: 100%; }
