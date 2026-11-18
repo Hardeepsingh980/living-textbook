@@ -13,7 +13,7 @@ export const DIM = {
   depth: 0.15,     // front to back: a shallow case, the books stand face out
   back: 0.01,      // the back panel
   lean: 0.115,     // how far back a book leans (radians)
-  signH: 0.16, signGap: 0.075,
+  signH: 0.115, signGap: 0.06,
 } as const;
 
 export type CasePlan = {

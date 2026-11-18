@@ -167,7 +167,8 @@ export class World {
     const slack = this.compact ? 1 : 1.3;
     this.frames.clear();
     for (const s of this.hall.cases) {
-      const c = s.cas!, top = c.height + DIM.signGap + DIM.signH + 0.05, bottom = -0.05, tall = top - bottom;
+      // a narrow screen gives the books all its room: the sign over the bookcase may go out of view (the heading says it)
+      const c = s.cas!, top = c.height + (this.compact ? 0.035 : DIM.signGap + DIM.signH + 0.05), bottom = -0.05, tall = top - bottom;
       const distH = (h * tall) / (2 * tan * free.h * 0.97);
       const dist = Math.min(R - 0.45, Math.max(distW, Math.min(distH, distW * slack)));
       const seen = (free.h / h) * 2 * dist * tan;
@@ -175,7 +176,7 @@ export class World {
       const yMax = fits ? (top + bottom) / 2 : top - seen / 2, yMin = fits ? yMax : bottom + seen / 2;
       this.frames.set(s.index, { dist, yHome: yMax, yMin, yMax });
     }
-    this.hallView = { dist: Math.min(2 * R - 0.7, R * 1.66), eye: 1.55, look: Math.min(1.2, this.hall.wallH * 0.48) };
+    this.hallView = { dist: Math.min(2 * R - 0.7, R * 1.66), eye: 1.8, look: Math.min(1.0, this.hall.wallH * 0.4) };
     this.stage.shared.uFog.value.set(distW * 1.35, distW * 1.35 + R * 1.8, 0.5);
     cam.near = 0.04; cam.far = Math.max(60, R * 4);
     cam.setViewOffset(w, h, -(this.insets.left - this.insets.right) / 2, -(this.insets.top - this.insets.bottom) / 2, w, h);

@@ -1,7 +1,7 @@
 // Everything in the hall that is not a book: the walls and the floor, the bookcases with their shelves and bookends,
 // the hanging lamps, and the lettering (a sign over every bookcase, a banner for every wing, the subject on every
 // bookend). All of it is built in code from the hall plan and drawn in a handful of draw calls.
-import { CanvasTexture, CircleGeometry, ConeGeometry, Float32BufferAttribute, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, Quaternion, Vector3, Color } from 'three';
+import { CanvasTexture, CircleGeometry, Color, ConeGeometry, Float32BufferAttribute, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh } from 'three';
 import { BoxBatch } from '../../../three/boxes';
 import { LabelBatch, LabelSheet, labelFrame } from '../../../three/labels';
 import { PATTERN, paperMaterial } from '../../../three/paper';
@@ -154,7 +154,7 @@ export function buildScenery(stage: Stage, hall: HallPlan, opts: { extras: boole
       if (!s.cas) return;
       const c = s.cas, px = INK.sign * k;
       // the sign over the bookcase
-      const label = c.place.label, signW = Math.min(c.outer + 0.1, Math.max(0.4, 0.105 * label.length + 0.12)), signH = DIM.signH;
+      const label = c.place.label, signW = Math.min(c.outer + 0.1, Math.max(0.3, 0.04 * label.length + 0.11)), signH = DIM.signH;
       const cell = sheet.add(signW * px, signH * px, (ctx, x, y, cw, ch) => {
         const u = ch / 100;
         note(ctx, x, y, cw, ch, t.postit, t, rnd, u * 2.2);
@@ -242,7 +242,5 @@ function buildRug(stage: Stage, radius: number, pal: Palette): { mesh: Mesh; dis
   const mat = paperMaterial({ shared: stage.shared, map: texture, transparent: true, shaded: false, edges: false, depthWrite: false });
   const mesh = new Mesh(geo, mat);
   mesh.position.y = 0.003; mesh.renderOrder = 1; mesh.frustumCulled = false;
-  // seen from far across the floor the rug is what places the reader in the room
-  void new Quaternion(); void new Vector3();
   return { mesh, dispose: () => { geo.dispose(); mat.dispose(); texture.dispose(); } };
 }

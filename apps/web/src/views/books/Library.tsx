@@ -74,7 +74,8 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
   useLayoutEffect(() => {
     if (!is3d) return;
     const measure = () => {
-      const t = Math.round(top.current?.offsetHeight ?? 96), b = Math.round(dock.current?.offsetHeight ?? 84);
+      // the bars fade out at their inner edge: the picture may come a little way under that fade
+      const t = Math.max(0, Math.round((top.current?.offsetHeight ?? 96) - 16)), b = Math.max(0, Math.round((dock.current?.offsetHeight ?? 84) - 14));
       setInsets((cur) => (cur.top === t && cur.bottom === b ? cur : { top: t, right: 0, bottom: b, left: 0 }));
     };
     measure();
@@ -88,7 +89,7 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
   // the reader comes back from a book: it goes back to its shelf (as soon as the hall is there)
   const pendingReturn = useRef<{ bookId: string; at: number } | null>(null);
   useEffect(() => {
-    if (!returning || !active || !is3d) return;
+    if (!returning || !active || !is3d || Date.now() - returning.n > 3000) return; // an old return is not played again
     if (ready && stage.current) stage.current.bringBack(returning.bookId, placeKey); else pendingReturn.current = { bookId: returning.bookId, at: Date.now() };
   }, [returning?.n, active]); // eslint-disable-line react-hooks/exhaustive-deps
   const onReady = useCallback(() => {
@@ -119,12 +120,12 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
 
   const header = (
     <header ref={top} className="bk-top">
-      <div className="bk-top-text">
-        <span className="bk-postit">The library{wing && wings.length > 1 ? <> &middot; {wing.title}</> : null}</span>
-        <h1>{heading}</h1>
-        <p className="bk-status">{status}{place && wing?.credit && wing.kind !== 'listed' ? <span className="bk-status-credit"> {wing.credit}, shown with credit.</span> : null}</p>
+      <div className="bk-top-tags">
+        <span className="bk-postit">The library{wing && wings.length > 1 ? <span className="bk-postit-wing"> &middot; {wing.title}</span> : null}</span>
         <OnboardingNote />
       </div>
+      <h1>{heading}</h1>
+      <p className="bk-status">{status}{place && wing?.credit && wing.kind !== 'listed' ? <span className="bk-status-credit"> {wing.credit}, shown with credit.</span> : null}</p>
       <div className="bk-tools">
         <Link to="/search" className="round small bk-tool-search" aria-label="Search the library"><Icon name="search" size={20} /></Link>
         {is3d && place ? (
@@ -192,7 +193,7 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
   }
 
   return (
-    <div className={`bk-lib is-3d ${active ? '' : 'is-covered'} ${ready ? 'is-ready' : ''} ${around || !place ? 'is-around' : ''}`} inert={!active}>
+    <div className={`bk-lib is-3d ${active ? '' : 'is-covered'} ${ready ? 'is-ready' : ''} ${around || !place ? 'is-around' : ''}`} inert={!active} style={{ '--dock': `${insets.bottom}px` } as React.CSSProperties}>
       <div className="bk-stage">
         <Sketch words={error ? '' : catalog ? '' : ''} hidden={ready} />
         {error ? <div className="bk-stage-note"><Failed message="We could not reach the library. Check the connection and try again." retry={load} /></div> : null}

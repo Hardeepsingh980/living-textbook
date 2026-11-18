@@ -22,7 +22,7 @@ export function paperShared(theme: Theme): PaperShared {
     uLight: { value: new Vector3(-0.28, 0.72, 0.63).normalize() },
     uPencil: { value: new Vector3() }, uPaper: { value: new Vector3() },
     uFog: { value: new Vector3(6, 30, 0.5) },
-    uLine: { value: new Vector4(0.006, 2.4, 0.9, 0.0016) },
+    uLine: { value: new Vector4(0.007, 3, 1, 0.0016) },
     uTones: { value: new Vector3(0.93, 0.84, 0.74) },
   };
   themePaperShared(s, theme);
@@ -31,8 +31,8 @@ export function paperShared(theme: Theme): PaperShared {
 export function themePaperShared(s: PaperShared, theme: Theme) {
   s.uPencil.value.set(...rgb(theme.pencil));
   s.uPaper.value.set(...rgb(theme.paper));
-  s.uLine.value.z = theme.highContrast ? 1 : 0.9;
-  s.uLine.value.x = theme.highContrast ? 0.008 : 0.006;
+  s.uLine.value.z = 1;
+  s.uLine.value.x = theme.highContrast ? 0.01 : 0.007;
 }
 
 export type PaperOptions = {
@@ -159,10 +159,10 @@ void main() {
       float g = stripes(vFace.x + sin(vFace.y * 5.0) * 0.003, 0.31, 0.02);
       col = mix(col, uPencil, g * 0.16);
     } else if (vStyle < 3.5) {                             // a wall: the dots of the paper
-      vec2 q = fract(vFace.xy / 0.22) - 0.5;
-      float w = fwidth(vFace.x) / 0.22;
-      float d = 1.0 - smoothstep(0.045 - w, 0.045 + w, length(q));
-      col = mix(col, uPencil, d * 0.13 * clamp(1.4 - w * 9.0, 0.0, 1.0));
+      vec2 q = fract(vFace.xy / 0.085) - 0.5;
+      float w = fwidth(vFace.x) / 0.085;
+      float d = 1.0 - smoothstep(0.055 - w, 0.055 + w, length(q));
+      col = mix(col, uPencil, d * 0.15 * clamp(1.3 - w * 5.0, 0.0, 1.0));
     } else if (vStyle < 4.5) {                             // floor boards: long seams and staggered ends
       float row = floor(vWorld.z / 0.19);
       float seam = stripes(vWorld.z, 0.19, 0.035);

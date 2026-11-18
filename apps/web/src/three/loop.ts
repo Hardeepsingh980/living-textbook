@@ -40,9 +40,12 @@ export class RenderLoop {
   }
 
   private onVisibility = () => { if (document.hidden) { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; this.last = 0; } else if (!this.paused) { this.dirty = true; this.wake(); } };
-  private wake() { if (!this.raf && !this.paused && !document.hidden) this.raf = requestAnimationFrame(this.step); }
+  // while a frame is being worked out, a request for a frame is only noted: the frame decides at its end whether another follows
+  private stepping = false;
+  private wake() { if (!this.raf && !this.stepping && !this.paused && !document.hidden) this.raf = requestAnimationFrame(this.step); }
   private step = (now: number) => {
     this.raf = 0;
+    this.stepping = true;
     const running = this.last !== 0;
     // after a sleep the first frame counts as one normal frame, so nothing jumps
     const ms = running ? now - this.last : 1000 / 60;
@@ -57,7 +60,8 @@ export class RenderLoop {
       if (running) { this.times.push(ms); if (this.times.length > 900) this.times.splice(0, 300); }
       this.onFrame?.(ms, running);
     }
+    this.stepping = false;
     // a ticker may have paused the loop: the frame it asked for is drawn, the next one is not
-    if ((moving || this.dirty) && !this.paused) this.raf = requestAnimationFrame(this.step); else this.last = 0;
+    if ((moving || this.dirty) && !this.paused && !document.hidden) this.raf = requestAnimationFrame(this.step); else this.last = 0;
   };
 }

@@ -150,7 +150,7 @@ export class Shelves {
    *  to each side are worth painting now. */
   want(angle: number, reach: number) {
     const near = (p: Placement) => Math.abs(turn(angle, p.seg.angle));
-    const span = (reach + 0.5) * (Math.PI * 2 / Math.max(6, this.hall.segments.length)) * 1.3;
+    const span = (reach + 0.6) * ((Math.PI * 2) / Math.max(6, this.hall.segments.length));
     this.wanted = this.list.filter((p) => p.skin !== 'ready' && near(p) <= span).sort((a, b) => near(a) - near(b) || a.order - b.order);
     for (const p of this.wanted) if (p.skin === 'none') { p.skin = 'wanted'; this.fetch(p, near(p)); }
     if (this.wanted.length) this.stage.loop.invalidate();
