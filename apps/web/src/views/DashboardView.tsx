@@ -278,8 +278,8 @@ function readFigures(j: any): Fig[] {
   const list: any[] = Array.isArray(j) ? j : j?.figures ?? j?.items ?? j?.hits ?? [];
   return list.map((f) => ({
     id: String(f.id ?? ''),
-    title: String(f.label ?? f.title ?? 'A diagram'),
-    line: String(f.shows ?? f.caption ?? f.snippet ?? ''),
+    title: String(f.title ?? f.label ?? 'A diagram'),
+    line: String(f.shows ?? f.caption ?? f.snippet ?? [f.bookTitle, f.chapterTitle].filter(Boolean).join(' · ')),
     image: String(f.thumbUrl ?? f.imageUrl ?? ''),
     url: String(f.url ?? (f.id ? `/diagrams/${encodeURIComponent(f.id)}` : '')),
   })).filter((f) => f.id && f.image && f.url);

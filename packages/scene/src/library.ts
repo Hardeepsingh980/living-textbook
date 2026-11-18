@@ -165,13 +165,3 @@ export const DEFAULT_A11Y: A11yProfile = {
   readingRuler: false, wordHighlight: false, motion: 'default', captions: true, describeVisuals: false,
   tutorPace: 'default', simpleLanguage: false,
 };
-
-export type LearnerRole = 'student' | 'teacher' | 'parent';
-export type LearnerProfile = {
-  role: LearnerRole;
-  classLevel?: number;               // 1..12
-  subjects?: LibSubject[];
-  board?: string;
-  a11y: A11yProfile;
-  onboardedAt?: string;
-};
