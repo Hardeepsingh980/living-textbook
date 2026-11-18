@@ -58,6 +58,7 @@ Server (`apps/server/src`):
 - `library/files.ts`: `libFiles` (read, readJson, write, exists, list) over one layout on disk or in the bucket; `libUrl(rel)`.
 - `library/routes.ts`: `mountLibrary(app)`. `GET /api/lib/files/*` works; the `/api/books...` routes are placeholders.
 - `search/routes.ts`: `mountSearch(app)`. Placeholders for `/api/search`, `/api/search/suggest`, `/api/figures`.
+- `seo.ts`: `mountSeo(app)` and `pageHtml(path, html, origin)`, called for every page the server sends. Placeholder: pages go out unchanged.
 - `quota.ts`: the daily allowance rules (`takeLessonQuota(c, user)`, `exempt`, `lessonKey`), shared by the scanner route and the library.
 - `index.ts`: mounts both; with `STORE=local` and `API_FALLBACK=<live site>` the server reads lessons, stories, files and the homepage samples from the live site when it does not have them (read-only).
 - `scripts/ai-smoke.mts`: checks every AI service from your machine in a minute.
@@ -123,6 +124,7 @@ Edit only your own files. If you need a change in someone else's file, say so in
 | Accessibility | `apps/web/src/lib/a11y.ts`, `components/A11yButton.tsx`, `components/a11y/**`, `components/home/EveryLearner.tsx`, `views/SettingsView.tsx`, `a11y.css`, `index.css`, `app.css`, `learn.css`, `story.css`, `dev.css`, `index.html`, `render/SceneRenderer.ts`, `views/ExperienceView.tsx`, `views/StoryView.tsx`, `audio/*`, `apps/server/src/live.ts`, new files in `packages/scene/src/` for colour maths, and ARIA or focus fixes in the existing sheets and dialogs under `components/` (not `AppShell`, `Icon`, `SearchBar`, `SiteShell`, `home/*`) |
 | Homepage | `views/HomeView.tsx`, `home.css`, `components/home/**` except `EveryLearner.tsx`, `components/ScenePreview.tsx`, `apps/web/public/home/**` |
 | Catalogue and legal | `apps/server/src/library/catalogue/**`, `docs/legal/**`, `views/LegalView.tsx`, `legal.css`, `content/legal.ts` |
+| SEO and share cards | `apps/server/src/seo.ts`, `apps/server/src/seo/**`, `apps/server/assets/og/**` |
 
 Frozen for everyone but the lead: `apps/web/src/App.tsx`, `components/AppShell.tsx`, `components/Icon.tsx` (use its `d` prop), `apps/server/src/index.ts`, `packages/scene/src/library.ts` (ask for additions), root config files. Avoid new dependencies; if one is truly needed, add it to your own package and name it in your report.
 
