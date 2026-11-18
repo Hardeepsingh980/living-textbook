@@ -54,7 +54,7 @@ export function AppShell({ place, children, onPhoto }: { place: Place; children:
               {menu && (
                 <div className="menu enter" role="menu">
                   <div className="menu-who"><b>{reader.name || 'Reader'}</b><span>{reader.email}</span></div>
-                  <button role="menuitem" onClick={() => { setMenu(false); openOnboarding('menu'); }}>Your class and settings</button>{/* onboarding */}
+                  <button role="menuitem" onClick={() => { setMenu(false); document.querySelector<HTMLElement>('.me-btn')?.focus(); openOnboarding('menu'); }}>Your class and settings</button>{/* onboarding */}
                   <Link to="/app/developers" role="menuitem" onClick={() => setMenu(false)}>Developers</Link>
                   <Link to="/developers" role="menuitem" onClick={() => setMenu(false)}>Developer docs</Link>
                   <Link to="/" role="menuitem" onClick={() => setMenu(false)}>Homepage</Link>

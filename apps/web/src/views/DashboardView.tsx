@@ -151,7 +151,7 @@ function Hello({ profile, name }: { profile: Profile | null; name?: string }) {
       <div className="me-hello-words">
         <h1>{hello()}{first ? `, ${first}` : ''}<span className="marker-dot">.</span></h1>
         <p className="me-line">
-          {cls && role !== 'parent' ? <span className="me-class-tag">Class {cls}</span> : null}
+          {cls && (role === 'student' || !role) ? <span className="me-class-tag">Class {cls}</span> : null}
           <span className="muted">{line}</span>
           {subjects.length ? <span className="me-subjects muted">{subjects.join(' · ')}</span> : null}
         </p>
@@ -207,7 +207,7 @@ function useClassBooks(cls: number | undefined): ShelfBook[] | null | 'failed' {
   return books;
 }
 
-function ClassShelf({ cls, who, heading }: { cls?: number; who: 'student' | 'teacher' | 'parent'; heading?: ReactNode }) {
+function ClassShelf({ cls, who, heading, tools }: { cls?: number; who: 'student' | 'teacher' | 'parent'; heading?: ReactNode; tools?: ReactNode }) {
   const books = useClassBooks(cls);
   const title = heading ?? (who === 'student' ? 'Your class shelf' : who === 'parent' ? `Your child's class shelf` : 'Your class shelf');
   if (!cls) {
@@ -229,6 +229,7 @@ function ClassShelf({ cls, who, heading }: { cls?: number; who: 'student' | 'tea
         <h2 id={`dash-shelf-${cls}`}>{title}</h2>
         <Link to={shelfUrl(cls)} className="link">All class {cls} books</Link>
       </div>
+      {tools}
       {books === null ? <div className="row-wait"><GeminiSpark state="thinking" size={24} /></div>
         : books === 'failed' ? <div className="empty-note">The shelves did not load. <Link to={shelfUrl(cls)} className="link">Open them</Link></div>
         : !books.length ? <div className="empty-note">We do not have books for class {cls} yet.</div>
@@ -262,23 +263,23 @@ function MiniSpine({ book, i }: { book: ShelfBook; i: number }) {
 function TeacherShelves({ classes }: { classes: number[] }) {
   const [cls, setCls] = useState(classes[0]!);
   return (
-    <div className="me-teacher-shelves">
-      <ClassShelf cls={cls} who="teacher" heading="Books by class" />
-      <div className="me-class-switch" role="group" aria-label="Show the shelf of class">
+    <ClassShelf cls={cls} who="teacher" heading="Books by class" tools={(
+      <div className="me-class-switch" role="group" aria-label="Show the shelf of a class you teach">
         {classes.map((c) => <button key={c} type="button" className={`pill ${c === cls ? 'on' : ''}`} aria-pressed={c === cls} onClick={() => setCls(c)}>Class {c}</button>)}
       </div>
-    </div>
+    )} />
   );
 }
 
 // ---- diagrams for the reader's class: shown only when the gallery answers (it is being built alongside)
 
-type Fig = { id: string; title: string; image: string; url: string };
+type Fig = { id: string; title: string; line: string; image: string; url: string };
 function readFigures(j: any): Fig[] {
   const list: any[] = Array.isArray(j) ? j : j?.figures ?? j?.items ?? j?.hits ?? [];
   return list.map((f) => ({
     id: String(f.id ?? ''),
-    title: String(f.label && f.shows ? `${f.label}: ${f.shows}` : f.shows ?? f.caption ?? f.title ?? f.label ?? 'A diagram'),
+    title: String(f.label ?? f.title ?? 'A diagram'),
+    line: String(f.shows ?? f.caption ?? f.snippet ?? ''),
     image: String(f.thumbUrl ?? f.imageUrl ?? ''),
     url: String(f.url ?? (f.id ? `/diagrams/${encodeURIComponent(f.id)}` : '')),
   })).filter((f) => f.id && f.image && f.url);
@@ -301,6 +302,7 @@ function ClassDiagrams({ cls }: { cls?: number }) {
           <Link key={f.id} to={f.url} className="lesson-tile me-fig">
             <img src={f.image} alt="" loading="lazy" />
             <b>{f.title}</b>
+            {f.line ? <span className="me-fig-line">{f.line}</span> : null}
           </Link>
         ))}
       </div>

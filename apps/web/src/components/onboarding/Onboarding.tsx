@@ -98,7 +98,7 @@ function Onboarding({ from }: { from: OnboardingFrom }) {
           <p id="ob-why" className="ob-why">
             {step === 0 ? 'So the app starts from what you need. You can skip any question.'
               : step === 1 ? (a.role === 'teacher' ? 'Pick every class you teach. Your home opens on the first one.' : 'Your home and the shelves open on this class.')
-              : 'Turn on what helps. None is fine. It works on this device, and you can change it any time.'}
+              : <>Turn on what helps. None is fine. It works on this device. You can change it any time in <Link to="/settings/accessibility" className="link" onClick={(e) => { e.preventDefault(); finish('/settings/accessibility'); }}>all the settings</Link>.</>}
           </p>
           {step === 0 && <RoleStep role={a.role} onRole={(role) => setA((x) => ({ ...x, role }))} />}
           {step === 1 && <ClassStep a={a} setA={setA} />}
@@ -112,7 +112,6 @@ function Onboarding({ from }: { from: OnboardingFrom }) {
             <button type="button" className="primary ob-next" onClick={next}>{step < STEPS.length - 1 ? <>Next<Icon name="next" size={20} /></> : <>Done<Icon name="check" size={20} /></>}</button>
           </span>
         </div>
-        {step === 2 && <p className="ob-more"><Link to="/settings/accessibility" className="link" onClick={(e) => { e.preventDefault(); finish('/settings/accessibility'); }}>All the settings</Link></p>}
       </div>
     </div>,
     document.body,
@@ -209,7 +208,7 @@ export function OnboardingNote() {
     <button type="button" className="ob-note" onClick={() => useProfileStore.setState({ open: 'shelves' })}>
       <span className="ob-note-pin" aria-hidden="true" />
       <b>Tell us your class</b>
-      <span>and the shelves open on it next time</span>
+      <span>Three quick questions, so the app starts from your class</span>
       <Icon name="next" size={18} />
     </button>
   );
