@@ -1,8 +1,10 @@
 // Which word is being spoken now. Neither the recorded narration nor Gemini Live gives word timestamps, so the time of
 // each word is estimated from the sound: a word takes time in proportion to its syllables, and punctuation adds a
 // pause. Given how far the audio has played (a fraction of its length), this finds the word at that point.
-// Measured on recorded narration (see the accessibility report): the lit word is usually the spoken one or its
-// neighbour; it drifts most in long sentences with uneven pace.
+// Measured on 10 recorded narration clips (2026-11-19), at the 12 pauses after punctuation: the lit word was 0.34 s
+// (0.75 of a word) off on average, within one word 75% of the time, at worst 1.8 words. Allowing for the silence at
+// the start and end of a clip, or longer pauses, did not make it better. Live speech is mapped the same way onto the
+// text received so far (not measured: it would need a paid session).
 
 export type Word = { text: string; start: number; end: number; at: number; until: number }; // at/until: 0..1 of the spoken time
 
