@@ -53,3 +53,42 @@ export async function query<T = any>(sql: string, params: Record<string, unknown
   const [rows] = await bq!.query({ query: sql, params, location: LOCATION });
   return rows as T[];
 }
+
+// ---- deleting a reader's events (account.ts). Additions only.
+/** Events still waiting in this server's queue for these readers are dropped, so a deletion is not undone by them. */
+export function dropQueued(uid: string | null, owners: string[]): number {
+  const before = queue.length;
+  const keep = queue.filter((r) => !((uid && r.uid === uid) || owners.includes(r.owner)));
+  queue.splice(0, queue.length, ...keep);
+  return before - keep.length;
+}
+export type EventDeletion = { status: 'deleted'; rows: number } | { status: 'buffered' } | { status: 'off' } | { status: 'failed'; message: string };
+const whoSql = (uid: string | null, owners: string[]) => [uid ? 'uid = @uid' : '', owners.length ? 'owner IN UNNEST(@owners)' : ''].filter(Boolean).join(' OR ');
+/** Delete the rows of `uid` (and of the anonymous `owners`) written up to `before`. BigQuery cannot change rows that
+ *  are still in its streaming buffer (usually up to about 90 minutes after they were written): that answer is
+ *  'buffered', and the caller tries again later. */
+export async function deleteEvents(uid: string | null, owners: string[], before: string): Promise<EventDeletion> {
+  if (!(await ready)) return { status: 'off' };
+  if (!uid && !owners.length) return { status: 'deleted', rows: 0 };
+  try {
+    const [job] = await bq!.createQueryJob({
+      query: `DELETE FROM \`${config.project}.${DATASET}.${TABLE}\` WHERE (${whoSql(uid, owners)}) AND ts <= @before`,
+      params: { uid: uid ?? '', owners, before: new Date(before) }, types: { uid: 'STRING', owners: ['STRING'], before: 'TIMESTAMP' }, location: LOCATION,
+    });
+    await job.getQueryResults();
+    const [meta] = await job.getMetadata();
+    return { status: 'deleted', rows: Number(meta?.statistics?.query?.numDmlAffectedRows ?? 0) };
+  } catch (e: any) {
+    const message = String(e?.errors?.[0]?.message || e?.message || e);
+    if (/streaming buffer/i.test(message)) return { status: 'buffered' };
+    return { status: 'failed', message: message.slice(0, 200) };
+  }
+}
+/** How many events these readers have (for the "Your data" page); null when the count is not available. */
+export async function countEvents(uid: string | null, owners: string[]): Promise<number | null> {
+  if (!(await ready) || (!uid && !owners.length)) return null;
+  try {
+    const rows = await query<{ n: number }>(`SELECT COUNT(*) AS n FROM \`${config.project}.${DATASET}.${TABLE}\` WHERE ${whoSql(uid, owners)}`, { ...(uid ? { uid } : {}), ...(owners.length ? { owners } : {}) });
+    return Number(rows[0]?.n ?? 0);
+  } catch { return null; }
+}
