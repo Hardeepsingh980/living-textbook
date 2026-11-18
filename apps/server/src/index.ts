@@ -381,7 +381,7 @@ app.use('/api/search', async (c, next) => {
   if (!v || v.ok) return;
   const body = await c.res.clone().json().catch(() => null) as Record<string, unknown> | null;
   const empty = Object.fromEntries(Object.entries(body ?? {}).map(([k, x]) => [k, Array.isArray(x) ? [] : k === 'groups' ? {} : x]));
-  c.res = new Response(JSON.stringify({ ...empty, query: q, canMake: false, notice: v.message, error: v.message, code: 'not-for-search' }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  c.res = new Response(JSON.stringify({ ...empty, query: q, didYouMean: undefined, canMake: false, notice: v.message, error: v.message, code: 'not-for-search' }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 });
 mountReports(app, { store, user: userFromRequest, samples: () => ({ lessons: SHOWCASE_LESSONS, stories: showcaseStories() }), libraryOwners: new Set([LIBRARY_OWNER, 'library']) });
 mountAccount(app, {

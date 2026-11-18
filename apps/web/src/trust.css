@@ -43,7 +43,7 @@
 .data-wait { color: var(--pencil-soft); }
 .data-card { display: grid; gap: var(--space-3); padding: var(--space-5); background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); }
 .data-card h2 { font-size: 28px; }
-.data-card.danger { border-style: dashed; border-color: var(--marker-deep); }
+.data-card.data-delete { border-style: dashed; border-color: var(--marker-deep); }
 .data-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .data-list li { display: flex; gap: var(--space-3); align-items: flex-start; font-size: 19px; line-height: 1.4; }
 .data-list svg { flex: none; margin-top: 2px; }

@@ -72,7 +72,7 @@ export function DataView() {
       )}
 
       {data && (
-        <section className="data-card danger" aria-labelledby="delete-title">
+        <section className="data-card data-delete" aria-labelledby="delete-title">
           <h2 id="delete-title">{reader ? 'Delete everything' : 'Delete what this device made'}</h2>
           {reader ? (
             <>
