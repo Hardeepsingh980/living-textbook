@@ -9,6 +9,8 @@ import { signIn, useReader, useSignInAvailable } from '../lib/firebase';
 import type { LessonMeta } from '../lib/types';
 import { Icon } from './Icon';
 import { GeminiSpark } from './GeminiSpark';
+import { useDialog } from './a11y/useDialog';
+import { langOf } from './a11y/CaptionWords';
 import '../learn.css';
 
 type Props = { experienceId: string; meta: Partial<LessonMeta>; onClose: () => void; onExplain?: (prompt: string) => void; onScore?: (score: number, total: number) => void };
@@ -34,7 +36,7 @@ export function QuizSheet({ experienceId, meta, onClose, onExplain, onScore }: P
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
   useEffect(() => { let off = false; getQuiz(experienceId).then((q) => { if (!off) setQuiz(q); }).catch((e) => { if (!off) setError(String(e?.message || e)); }); return () => { off = true; }; }, [experienceId]);
-  useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [onClose]);
+  const box = useDialog<HTMLDivElement>(onClose);
   const qs = useMemo(() => (quiz ? shuffled(quiz, attempt) : []), [quiz, attempt]);
   const q = qs[i];
   const total = qs.length;
@@ -57,31 +59,31 @@ export function QuizSheet({ experienceId, meta, onClose, onExplain, onScore }: P
   const message = verdict === 1 ? 'Every one right!' : verdict >= 0.75 ? 'Nearly all of it.' : verdict >= 0.5 ? 'Good start. Look at the page one more time.' : 'Look at the page again, then try once more.';
 
   return (
-    <div className="quiz-back" onClick={onClose} role="dialog" aria-modal="true" aria-label="Quiz">
-      <div className="quiz-card enter" onClick={(e) => e.stopPropagation()}>
+    <div className="quiz-back" onClick={onClose}>
+      <div ref={box} className="quiz-card enter" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={total ? `Quiz, question ${Math.min(i + 1, total)} of ${total}` : 'Quiz'}>
         <span className="tape" aria-hidden="true" />
         <div className="quiz-head">
           <span className="postit">Quiz</span>
           {total > 0 && !done && <div className="quiz-dots" aria-hidden="true">{qs.map((_, k) => <span key={k} className={k < i ? 'done' : k === i ? 'on' : ''} />)}</div>}
-          <button className="round small" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button>
+          <button className="round small" onClick={onClose} aria-label="Close the quiz"><Icon name="close" size={20} /></button>
         </div>
-        {!quiz && !error && <div className="quiz-wait"><GeminiSpark state="thinking" size={30} /><span>Writing a quiz from this page</span></div>}
-        {error && <div className="quiz-wait"><span>{error}</span><button className="secondary small" onClick={onClose}>Back to the page</button></div>}
+        {!quiz && !error && <div className="quiz-wait" role="status"><GeminiSpark state="thinking" size={30} /><span>Writing a quiz from this page</span></div>}
+        {error && <div className="quiz-wait" role="alert"><span>{error}</span><button className="secondary small" onClick={onClose}>Back to the page</button></div>}
         {q && !done && (
           <div className="quiz-body" key={`${attempt}-${i}`}>
-            <h3 className="quiz-q">{q.q}</h3>
-            <div className="quiz-options">
+            <h2 className="quiz-q" id="quiz-q" lang={langOf(q.q)}>{q.q}</h2>
+            <div className="quiz-options" role="group" aria-labelledby="quiz-q">
               {q.options.map((o, k) => {
                 const state = picked === null ? '' : k === q.answer ? 'right' : k === picked ? 'wrong' : 'dim';
                 return (
-                  <button key={k} className={`quiz-option ${state}`} disabled={picked !== null} onClick={() => choose(k)}>
-                    <span className="letter">{'ABCD'[k]}</span><span className="text">{o}</span>
-                    {state === 'right' && <Icon name="check" size={22} />}{state === 'wrong' && <Icon name="cross" size={22} />}
+                  <button key={k} className={`quiz-option ${state}`} aria-disabled={picked !== null} onClick={() => { if (picked === null) choose(k); }}>
+                    <span className="letter" aria-hidden="true">{'ABCD'[k]}</span><span className="text" lang={langOf(o)}>{o}</span>
+                    {state === 'right' && <><Icon name="check" size={22} /><span className="sr-only"> (the right answer)</span></>}{state === 'wrong' && <><Icon name="cross" size={22} /><span className="sr-only"> (your answer, not right)</span></>}
                   </button>
                 );
               })}
             </div>
-            {picked !== null && <div className={`quiz-why ${picked === q.answer ? 'right' : 'wrong'}`}><b>{picked === q.answer ? 'Right!' : 'Not quite.'}</b> {q.why}</div>}
+            {picked !== null && <div className={`quiz-why ${picked === q.answer ? 'right' : 'wrong'}`} role="status"><b>{picked === q.answer ? 'Right!' : 'Not quite.'}</b> {q.why}</div>}
             {picked !== null && (
               <div className="quiz-actions">
                 {picked !== q.answer && onExplain && <button className="secondary small" onClick={() => { onExplain(`A quiz question about this page: "${q.q}". The student chose "${q.options[picked]}", but the right answer is "${q.options[q.answer]}". In two short sentences, explain why, using the page.`); onClose(); }}><Icon name="mic" size={18} /> Explain it</button>}
@@ -92,8 +94,8 @@ export function QuizSheet({ experienceId, meta, onClose, onExplain, onScore }: P
         )}
         {done && (
           <div className="quiz-done enter">
-            <div className="quiz-score"><span className="big">{score}</span><span className="of">of {total}</span></div>
-            <p className="quiz-message">{message}</p>
+            <div className="quiz-score" role="status"><span className="big">{score}</span><span className="of">of {total}</span><span className="sr-only">. {message}</span></div>
+            <p className="quiz-message" aria-hidden="true">{message}</p>
             {!reader && canSignIn && <button className="link" onClick={() => { void signIn().catch(() => {}); }}>Sign in with Google to keep your scores</button>}
             <div className="quiz-actions">
               <button className="secondary" onClick={again}><Icon name="replay" size={18} /> Try again</button>

@@ -26,6 +26,9 @@ import type { LessonMeta } from '../lib/types';
 import { storyFromLesson } from '../lib/stories';
 import { getJob } from '../lib/api';
 import { navigate } from '../lib/nav';
+import { getA11y, useA11y, announce } from '../lib/a11y';
+import { A11yButton } from '../components/A11yButton';
+import { CaptionWords, langOf, type SpeechClock } from '../components/a11y/CaptionWords';
 
 /** `embed`: inside a partner's app (the embed SDK); `fromScanner`: the lesson was just made in the scanner embed. */
 type Props = { onBack: () => void; embed?: boolean; fromScanner?: boolean };
@@ -37,7 +40,8 @@ const REVIEW = new URLSearchParams(location.search).has('review'); // chrome-fre
 const PRESENT = new URLSearchParams(location.search).has('present'); // whole page, title and captions, no controls: for recordings
 /** Desktops and landscape tablets: the page sits whole on the left and the lesson panel is docked at the right (the
  *  same query is in index.css, `.experience.wide`). */
-const WIDE_QUERY = '(min-width: 900px) and (min-aspect-ratio: 5/4)';
+// short and wide windows too (a phone held sideways, a laptop zoomed to 200%): there the page would be tiny above the panel
+const WIDE_QUERY = '(min-width: 900px) and (min-aspect-ratio: 5/4), (min-width: 600px) and (max-height: 520px) and (min-aspect-ratio: 5/4)';
 /** The docked panel's width on a wide screen, and the room kept under the page for the caption and controls elsewhere. */
 const panelWidth = (cw: number) => Math.round(Math.min(420, Math.max(320, cw * 0.3)));
 const reserveBelow = (cw: number) => (cw <= 440 ? 262 : 214);
@@ -46,6 +50,9 @@ const LIVE_LESSON = !REVIEW;       // the tutor narrates over Gemini Live; judgi
 // recordings: when each clip starts (page time), so narration can be mixed into the captured video afterwards
 const clipLog: { id: string; url: string; text: string; at: number; durationMs: number }[] = ((window as any).__clipLog ??= []);
 const logClip = (c: AudioClip) => { if (PRESENT || REVIEW) clipLog.push({ id: c.id, url: c.url, text: c.text, at: performance.now(), durationMs: c.durationMs }); };
+
+/** The reader asked for calm (or the device did): nothing loops. */
+const calmNow = () => getA11y().motion === 'reduced' || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 /** The narration clip of a scene version's first step exists (or the step has nothing to say). */
 function narrationReady(scene: Scene, version: number, audio: AudioClip[]) {
@@ -98,6 +105,8 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const [whatIf, setWhatIf] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const reader = useReader();
+  const typeToAsk = useA11y((s) => s.profile.typeToAsk);
+  const [typed, setTyped] = useState('');
   // a story page can also become a film (the story engine, a few minutes); the reader lands on the story as it is made
   const quickKind = quick?.kind;
   const [filming, setFilming] = useState(false);
@@ -217,7 +226,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         if (e.type === 'say') playLine(e.lineId);
         if (e.type === 'sfx') mixer.sfx(e.name);
         if (e.type === 'step') { setStepIndex(e.index); if (!tutorLive.current) narrateStep(scene, e.index); else showStepLines(scene, e.index); }
-        if (e.type === 'play' && !e.playing && !pausedRef.current) {
+        if (e.type === 'play' && !e.playing && !pausedRef.current && !calmNow()) { // calm: a simulation that reached its end stays there
           // simulation reached the end of its time range: breathe, then run again
           const tv = scene.vars.find((v) => v.role === 'time');
           if (tv && (r.runtime.getVar(tv.id) ?? 0) >= tv.max) window.setTimeout(() => { if (!pausedRef.current && renderers.current[slot] === r) { r.runtime.resetTime(); r.runtime.setPlaying(true); } }, 1200);
@@ -373,7 +382,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         setPhase('live');
         conductStep(conductor.current.phase === 'steps' ? conductor.current.step : from);
         report('lesson-begun');
-        if (!CONTAIN) t.listen().then(() => setMicOn(true)).catch((e: any) => { const denied = /NotAllowed|denied|dismissed/i.test(String(e?.message || e?.name)); setTutorNote(denied ? 'microphone not allowed' : ''); if (denied) say('To talk to the tutor, allow the microphone. The lesson continues without it.', 'line'); report('mic-failed', String(e?.message || e?.name)); });
+        if (!CONTAIN && !getA11y().typeToAsk) t.listen().then(() => setMicOn(true)).catch((e: any) => { const denied = /NotAllowed|denied|dismissed/i.test(String(e?.message || e?.name)); setTutorNote(denied ? 'microphone not allowed' : ''); if (denied) say('To talk to the tutor, allow the microphone. The lesson continues without it.', 'line'); report('mic-failed', String(e?.message || e?.name)); });
       } catch (e) {
         console.warn('[tutor] live lesson unavailable, using recorded narration', e);
         report('live-failed', String((e as any)?.message || e));
@@ -613,6 +622,28 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     return () => { window.removeEventListener('resize', computeFit); ro?.disconnect(); };
   }, [computeFit]);
 
+  /** A question typed instead of spoken (hard of hearing, or a quiet room): it interrupts the step like a spoken one. */
+  function askTyped(q: string) {
+    const text = q.trim(); if (!text) return;
+    const t = ensureTutor();
+    say(text, 'you'); noteQuestion(text);
+    if (!t || tutor === 'unavailable') { window.setTimeout(() => say('The tutor cannot answer right now. Try again in a moment.', 'line'), 600); return; }
+    if (tutorLive.current && conductor.current.phase === 'steps') conductor.current.interrupted = true;
+    speechRef.current.clear();
+    void t.connect().then(() => { t.setOutputMuted(muted); t.sendText(`THE READER TYPED A QUESTION: "${text.slice(0, 400)}" Answer it briefly from the page, then stop.`); }).catch(() => say('The tutor cannot answer right now. Try again in a moment.', 'line'));
+  }
+  // the word being spoken: the live tutor's turn, or the recorded clip that is playing (a character's line in a live
+  // lesson has no voice of its own, so it gets no lit word)
+  const tutorClock = useCallback<SpeechClock>(() => tutorRef.current?.clock() ?? null, []);
+  const clipClock = useCallback<SpeechClock>(() => mixer.speechClock(), []);
+  const captionClock: SpeechClock | null = captionBy === 'you' ? null : tutorLive.current ? (captionBy === 'tutor' ? tutorClock : null) : clipClock;
+  // a screen reader hears each caption once it is complete, when the sound is off (the voice says it otherwise)
+  useEffect(() => {
+    if (!caption || !muted) return;
+    const id = window.setTimeout(() => announce(captionBy === 'you' ? `You: ${caption}` : caption), 1200);
+    return () => clearTimeout(id);
+  }, [caption, captionBy, muted]);
+
   const r = active();
   const sliders = scene?.interactions.filter((i) => i.type === 'slider') ?? [];
   const fitTransform = `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})`;
@@ -626,26 +657,29 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const title = quick?.title || quick?.subject || '';
   const mainFigure = quick?.figures?.[0]?.box as [number, number, number, number] | undefined;
   const errorText = error?.startsWith('msg:') ? error.slice(4) : /^(camera|network|fetch|server)/i.test(error ?? '') ? 'The connection stopped while the lesson was being made.' : error === 'timeout' || error === 'no scene' || error === 'renderer' ? "I cannot make a good lesson from this page. Try again, or point the camera at the main picture or diagram." : "I cannot read this page clearly. Move closer, and keep the whole page in the frame.";
+  const step = scene?.steps[stepIndex];
+  const pageDescription = `${title || 'The page'}${scene && scene.steps.length ? `, step ${stepIndex + 1} of ${scene.steps.length}${step?.title ? `: ${step.title}` : ''}` : ''}. ${step?.narration ?? quick?.gist ?? ''}`.trim();
   const captionParts = captionBy === 'line' && /^([^:]{1,24}): (.+)$/s.test(caption) ? { who: caption.split(': ')[0]!, text: caption.slice(caption.indexOf(': ') + 2) } : null;
 
   return (
-    <div className={`experience ${onPhoto ? 'on-photo' : 'on-camera'} ${arLive && revealedVersion > 0 ? 'found' : ''} ${revealed ? 'revealed' : 'working'} ${PRESENT ? 'present' : ''} ${wide.on ? 'wide' : ''}`} style={{ ['--panel-w' as any]: `${wide.panel}px`, ['--group-x0' as any]: `${wide.x0}px`, ['--group-x1' as any]: `${wide.x1}px` }}>
+    <main aria-labelledby={title ? 'lesson-title' : undefined} aria-label={title ? undefined : 'Lesson'} className={`experience ${onPhoto ? 'on-photo' : 'on-camera'} ${arLive && revealedVersion > 0 ? 'found' : ''} ${revealed ? 'revealed' : 'working'} ${PRESENT ? 'present' : ''} ${wide.on ? 'wide' : ''}`} style={{ ['--panel-w' as any]: `${wide.panel}px`, ['--group-x0' as any]: `${wide.x0}px`, ['--group-x1' as any]: `${wide.x1}px` }}>
       <div ref={stageRef} className="stage" onClick={() => mixer.unlock()}>
         {pageImageUrl && page && <img className="page-photo" src={pageImageUrl} alt="" style={{ transform: fitTransform, width: page.w, height: page.h, opacity: onPhoto ? 1 : 0 }} />}
-        <div ref={layerRef} className={`page-layer ${layerPlaced ? '' : 'hidden'}`} style={{ width: page?.w, height: page?.h, ...(onPhoto ? { transform: fitTransform } : {}) }}>
+        <div ref={layerRef} role="img" aria-label={pageDescription} className={`page-layer ${layerPlaced ? '' : 'hidden'}`} style={{ width: page?.w, height: page?.h, ...(onPhoto ? { transform: fitTransform } : {}) }}>
           <canvas ref={(el) => { canvasRefs.current[0] = el; }} className={`page-canvas ${activeSlot === 0 ? 'active' : ''}`} />
           <canvas ref={(el) => { canvasRefs.current[1] = el; }} className={`page-canvas ${activeSlot === 1 ? 'active' : ''}`} />
           {working && page && layerPlaced && !REVIEW && <GenerationOverlay phase={phase} page={page} figure={mainFigure} />}
         </div>
         {working && !layerPlaced && !REVIEW && <GenerationOverlay phase={phase} page={page ?? { w: 1000, h: 1400 }} title={title} floating />}
-        {status === 'error' && <div className="error-card enter"><b>I cannot bring this page to life.</b><div className="muted">{errorText}</div><button className="primary" onClick={onBack}>Try again</button></div>}
-        {arAvailable && !arLive && revealed && status !== 'error' && arState !== 'idle' && everFound.current && <div className="ar-hint note-pill">Point the camera at the page</div>}
+        {status === 'error' && <div className="error-card enter" role="alert"><b>I cannot bring this page to life.</b><div className="muted">{errorText}</div><button className="primary" onClick={onBack}>Try again</button></div>}
+        {arAvailable && !arLive && revealed && status !== 'error' && arState !== 'idle' && everFound.current && <div className="ar-hint note-pill" role="status">Point the camera at the page</div>}
       </div>
 
       {!REVIEW && <div ref={topBarRef} className={`top-bar ${PRESENT ? 'present' : ''}`}>
         {!PRESENT && (!embed || fromScanner) && <button className="round" onClick={onBack} aria-label={fromScanner ? 'Scan another page' : 'Back'} title={fromScanner ? 'Scan another page' : undefined}><Icon name="back" /></button>}
-        {phrase || title ? <div className={`title-pill ${phrase ? 'working' : ''}`}>{phrase ? <GeminiSpark state="thinking" size={18} /> : null}<span>{phrase || title}</span></div> : <div className="spacer" />}
-        {!PRESENT && <button className="round small" onClick={() => setMuted(!muted)} aria-label={muted ? 'Unmute' : 'Mute'}><Icon name={muted ? 'soundOff' : 'sound'} size={20} /></button>}
+        {phrase || title ? <div className={`title-pill ${phrase ? 'working' : ''}`}>{phrase ? <GeminiSpark state="thinking" size={18} /> : null}{phrase ? <span>{phrase}</span> : <h1 id="lesson-title" lang={langOf(title)}>{title}</h1>}</div> : <div className="spacer" />}
+        {!PRESENT && <button className="round small" onClick={() => setMuted(!muted)} aria-label="Sound" aria-pressed={!muted} title={muted ? 'Sound is off' : 'Sound is on'}><Icon name={muted ? 'soundOff' : 'sound'} size={20} /></button>}
+        {!PRESENT && !REVIEW && <A11yButton />}
         {!PRESENT && !reader && revealed && signInAvailable && <button className="pill save-pill wide-only" onClick={() => { void signIn().catch(() => {}); }} title="Sign in with Google to keep this page and your progress"><Icon name="check" size={16} />Save</button>}
         {!PRESENT && <button className={`round small spark-button ${theatreOpen ? 'on' : ''}`} onClick={() => setTheatre(!theatreOpen)} aria-label="How it was made" title="How it was made"><GeminiSpark state={spark} size={22} /></button>}
         <ValidationStatus compact />
@@ -668,12 +702,19 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
             ); })}
           </div>
         )}
-        {caption && <div key={captionBy + caption.slice(0, 12)} className={`caption ${captionBy === 'you' ? 'you' : ''}`} onClick={nextStep}><div className="caption-clip"><span>{captionParts ? <><span className="who">{captionParts.who}</span>{captionParts.text}</> : captionBy === 'you' ? <><span className="who">You</span>{caption}</> : caption}</span></div></div>}
+        {caption && <div key={captionBy + caption.slice(0, 12)} className={`caption ${captionBy === 'you' ? 'you' : ''}`} onClick={nextStep} aria-label={captionBy === 'you' ? 'You said' : 'Caption'} role="region"><div className="caption-clip"><span>{captionParts ? <><span className="who">{captionParts.who}</span><CaptionWords text={captionParts.text} clock={captionClock} /></> : captionBy === 'you' ? <><span className="who">You</span><span lang={langOf(caption)}>{caption}</span></> : <CaptionWords text={caption} clock={captionClock} />}</span></div></div>}
+        {typeToAsk && scene && !PRESENT && (
+          <form className="ask-form" onSubmit={(e) => { e.preventDefault(); askTyped(typed); setTyped(''); }}>
+            <label className="sr-only" htmlFor="ask-input">Type a question for the tutor</label>
+            <input id="ask-input" className="ask-input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type a question" autoComplete="off" maxLength={400} />
+            <button type="submit" className="pill" disabled={!typed.trim()}><Icon name="send" size={18} />Send</button>
+          </form>
+        )}
         {scene && !PRESENT && (
           <div className="actions-row">
             <button className="round small" onClick={replay} aria-label="Replay" title="Replay"><Icon name="replay" size={20} /></button>
             <button className="round big" onClick={togglePause} aria-label={paused ? 'Play' : 'Pause'}><Icon name={paused ? 'play' : 'pause'} size={26} /></button>
-            <button className={`pill tutor ${tutor === 'off' || tutor === 'ready' ? '' : tutor}`} onClick={toggleMic} aria-label={micOn ? 'Stop listening' : 'Ask a question'} disabled={status !== 'ready'} title={tutorNote || undefined}>{micOn ? <Icon name="mic" size={18} /> : <GeminiSpark size={18} state={tutor === 'unavailable' ? 'error' : 'idle'} />}{micLabel}</button>
+            <button className={`pill tutor ${tutor === 'off' || tutor === 'ready' ? '' : tutor}`} onClick={toggleMic} aria-pressed={micOn} disabled={status !== 'ready'} title={tutorNote || (micOn ? 'The tutor is listening' : 'Ask the tutor by voice')}>{micOn ? <Icon name="mic" size={18} /> : <GeminiSpark size={18} state={tutor === 'unavailable' ? 'error' : 'idle'} />}{micLabel}</button>
             {sliders.length > 0 && <button className={`pill ${whatIf ? 'on' : ''}`} onClick={toggleWhatIf} aria-pressed={whatIf}><Icon name="knob" size={18} />What if?</button>}
             {experienceId && <button className={`pill quiz-pill ${lessonDone ? 'ready' : ''}`} onClick={openQuiz}><Icon name="check" size={18} />Quiz</button>}
             {experienceId && !CONTAIN && reader && (quickKind === 'story' || quickKind === 'picture-book') && <button className="pill film-pill" disabled={filming} onClick={() => void makeFilm()} title="Turn this story page into a film you can play with"><Icon name="film" size={18} />{filming ? 'Starting' : 'Make it a film'}</button>}
@@ -681,9 +722,10 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
             {scene.steps.length > 1 && !tutorLive.current && <button className="round small" onClick={nextStep} aria-label="Next" title="Next"><Icon name="next" size={20} /></button>}
           </div>
         )}
-        {scene && scene.steps.length > 1 && !PRESENT && <div className="dots">{scene.steps.map((s, i) => <span key={s.id} className={i === stepIndex ? 'on' : ''} />)}</div>}
+        {scene && scene.steps.length > 1 && !PRESENT && <div className="dots" aria-hidden="true">{scene.steps.map((s, i) => <span key={s.id} className={i === stepIndex ? 'on' : ''} />)}</div>}
+        {scene && scene.steps.length > 1 && <p className="sr-only" aria-live="polite">Step {stepIndex + 1} of {scene.steps.length}{scene.steps[stepIndex]?.title ? `: ${scene.steps[stepIndex]!.title}` : ''}</p>}
       </div>}
       {quizOpen && experienceId && <QuizSheet experienceId={experienceId} meta={meta()} onClose={closeQuiz} onExplain={tutorLive.current ? explainInLesson : undefined} onScore={embed ? (score, total) => postToHost('quiz.completed', { lessonId: experienceId, score, total }) : undefined} />}
-    </div>
+    </main>
   );
 }

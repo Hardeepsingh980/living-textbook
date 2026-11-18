@@ -3,6 +3,7 @@
 // the server, run on the live scene through the executor the view provides, and the confirmed result goes back.
 // The microphone can be switched off while the session stays alive, so a later question costs no new session.
 import { mixer } from './mixer';
+import { getA11y, onA11yChange } from '../lib/a11y';
 
 export type TutorState = 'off' | 'connecting' | 'ready' | 'listening' | 'thinking' | 'acting' | 'speaking' | 'interrupted' | 'reconnecting' | 'unavailable';
 export type TutorEvents = {
@@ -36,6 +37,13 @@ export class LiveTutor {
   private spokeThisTurn = false;
   /** when the model's voice last arrived (performance.now), muted or not */
   lastAudioAt = 0;
+  // the current turn's speech on the audio clock, for the word lit in the captions: when it starts, how much has
+  // arrived, whether all of it has arrived. Counted even while the voice is muted (a reader may read without sound).
+  private turnStart = 0;
+  private turnAudio = 0;
+  private turnDone = true;
+  private vhead = 0;
+  private offA11y: (() => void) | null = null;
 
   constructor(private experienceId: string, private getState: () => Record<string, number>, private ev: TutorEvents = {}) {}
 
@@ -69,7 +77,10 @@ export class LiveTutor {
     const ws = new WebSocket(`${proto}://${location.host}/api/live`);
     this.ws = ws;
     await new Promise<void>((res, rej) => { ws.onopen = () => res(); ws.onerror = () => rej(new Error('voice connection failed')); });
-    ws.send(JSON.stringify({ type: 'start', experienceId: this.experienceId, state: this.getState() }));
+    // the reader's accessibility settings go with the session: the tutor adapts to them (and to changes later)
+    ws.send(JSON.stringify({ type: 'start', experienceId: this.experienceId, state: this.getState(), a11y: getA11y() }));
+    this.offA11y?.();
+    this.offA11y = onA11yChange((p) => { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'a11y', a11y: p })); });
     ws.onmessage = (e) => { try { this.onMessage(JSON.parse(e.data)); } catch (err) { console.warn('[tutor] message', err); } };
     ws.onclose = () => this.onSocketClosed();
     this.lastError = '';
@@ -132,10 +143,14 @@ export class LiveTutor {
       case 'ready': this.sessionReady = true; this.setState(this.micOn ? 'listening' : 'ready'); break;
       case 'reconnecting': this.sessionReady = false; this.cutPlayback(); this.setState('reconnecting'); break;
       case 'audio': {
-        this.spokeThisTurn = true; this.lastAudioAt = performance.now();
-        if (this.outputMuted) break;
         const bytes = Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0));
         const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
+        const t0 = ctx.currentTime, dur = pcm.length / 24000;
+        if (this.vhead < t0 + 0.05) this.vhead = t0 + 0.05;
+        if (!this.spokeThisTurn || this.turnDone) { this.turnStart = Math.max(this.vhead, this.outputMuted ? 0 : this.playhead, t0 + 0.05); this.turnAudio = 0; this.turnDone = false; this.vhead = this.turnStart; }
+        this.vhead += dur; this.turnAudio += dur;
+        this.spokeThisTurn = true; this.lastAudioAt = performance.now();
+        if (this.outputMuted) break;
         const buf = ctx.createBuffer(1, pcm.length, 24000);
         const ch = buf.getChannelData(0);
         for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i]! / 32768;
@@ -166,7 +181,7 @@ export class LiveTutor {
       }
       case 'turnComplete': {
         const spoke = this.spokeThisTurn || !!this.modelText.trim();
-        this.spokeThisTurn = false;
+        this.spokeThisTurn = false; this.turnDone = true;
         if (this.modelText) this.ev.onTranscript?.('model', this.modelText, true);
         this.modelText = '';
         // the audio tail is still scheduled: switch back once it has played
@@ -174,7 +189,7 @@ export class LiveTutor {
         setTimeout(() => { if (this.state === 'speaking' || this.state === 'thinking') this.setState(this.micOn ? 'listening' : 'ready'); this.ev.onTurnDone?.(spoke); }, waitMs);
         break;
       }
-      case 'interrupted': this.cutPlayback(); this.modelText = ''; this.setState('interrupted'); setTimeout(() => { if (this.state === 'interrupted') this.setState(this.micOn ? 'listening' : 'ready'); }, 600); break;
+      case 'interrupted': this.cutPlayback(); this.modelText = ''; this.turnStart = 0; this.turnDone = true; this.vhead = 0; this.setState('interrupted'); setTimeout(() => { if (this.state === 'interrupted') this.setState(this.micOn ? 'listening' : 'ready'); }, 600); break;
       case 'error': console.warn('[tutor]', m.message); if (!this.sessionReady) { const notFound = /not found/i.test(String(m.message)); this.lastError = String(m.message); if (!notFound) this.setState('unavailable', m.message); else this.ws?.close(); } break;
       case 'closed': this.sessionReady = false; if (!this.stopped) this.setState('unavailable', m.reason); break;
     }
@@ -193,9 +208,17 @@ export class LiveTutor {
     setTimeout(() => { if (!this.stopped) this.connect().catch(() => this.setState('unavailable', 'connection lost')); }, delay);
   }
 
+  /** How far the tutor's current turn has been spoken (for the word lit in the captions); null when nothing is. */
+  clock(): { played: number; total: number; done: boolean } | null {
+    const ctx = mixer.ctx;
+    if (!ctx || !this.turnStart || !this.turnAudio) return null;
+    return { played: ctx.currentTime - this.turnStart, total: this.turnAudio, done: this.turnDone };
+  }
+
   /** End the session and release the microphone. */
   stop() {
     this.stopped = true;
+    this.offA11y?.(); this.offA11y = null;
     this.micOn = false;
     this.cutPlayback();
     try { this.processor?.disconnect(); this.source?.disconnect(); } catch { /* ok */ }

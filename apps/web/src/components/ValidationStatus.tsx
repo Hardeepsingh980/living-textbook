@@ -2,6 +2,16 @@
 import { useState } from 'react';
 import { useStore } from '../lib/store';
 import { Icon } from './Icon';
+import { useDialog } from './a11y/useDialog';
+
+function ChecksSheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  const box = useDialog<HTMLDivElement>(onClose);
+  return (
+    <div className="sheet" onClick={onClose}>
+      <div ref={box} className="sheet-body" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="checks-title">{children}</div>
+    </div>
+  );
+}
 
 const LABEL: Record<string, { text: string; cls: string }> = {
   'verified-page': { text: 'Checked against the page', cls: 'ok' },
@@ -16,17 +26,16 @@ export function ValidationStatus({ compact = false }: { compact?: boolean }) {
   const status = useStore((s) => s.status);
   const quick = useStore((s) => s.quickPartial);
   const [open, setOpen] = useState(false);
-  if (!v) return status === 'generating' ? <span className="seal pending" title="Checking against the page"><span className="seal-dot" /></span> : null;
+  if (!v) return status === 'generating' ? <span className="seal pending" title="Checking against the page" role="img" aria-label="Checking against the page"><span className="seal-dot" /></span> : null;
   const l = LABEL[v.status] ?? LABEL.unverified!;
   const lowConfidence = typeof quick?.confidence === 'number' && quick.confidence < 0.6;
   const glyph = <Icon name={l.cls === 'ok' ? 'check' : l.cls === 'bad' ? 'cross' : 'question'} size={18} />;
   return (
     <>
-      <button className={`seal ${l.cls}`} onClick={() => setOpen(true)} aria-label={l.text} title={l.text}>{glyph}{compact ? '' : ` ${l.text}`}</button>
+      <button className={`seal ${l.cls}`} onClick={() => setOpen(true)} aria-label={compact ? `${l.text}: see the checks` : undefined} aria-haspopup="dialog" title={l.text}>{glyph}{compact ? '' : ` ${l.text}`}</button>
       {open && (
-        <div className="sheet" onClick={() => setOpen(false)}>
-          <div className="sheet-body" onClick={(e) => e.stopPropagation()}>
-            <h3>{l.text}</h3>
+        <ChecksSheet onClose={() => setOpen(false)}>
+            <h2 id="checks-title" className="sheet-title">{l.text}</h2>
             <p>{v.summary}{v.repaired ? ' I fixed a part that did not match the page before you saw it.' : ''}</p>
             {lowConfidence && <p className="muted">I am not sure that I read this page correctly.</p>}
             <ul className="checks">
@@ -40,8 +49,7 @@ export function ValidationStatus({ compact = false }: { compact?: boolean }) {
               {v.checks.length === 0 && <li className="muted">This page has no numbers to check.</li>}
             </ul>
             <button className="primary" onClick={() => setOpen(false)}>Close</button>
-          </div>
-        </div>
+        </ChecksSheet>
       )}
     </>
   );
