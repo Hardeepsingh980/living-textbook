@@ -16,7 +16,7 @@ import type { LibChapter, LibFigure, LibFigureKind, LibPage, FracBox } from '@li
 import { pageIdOf } from '@living-book/scene';
 import { libFiles } from '../files.js';
 import { Limiter, mapLimit } from './ai.js';
-import { boxProblem, cropFigure, fitBox, inkMap, iou, locateFigures, refineBox, type Located } from './boxes.js';
+import { boxProblem, cropFigure, fitBox, inkMap, iou, locateFigures, refineBox, trimFragments, type Located } from './boxes.js';
 import { readPageText } from './ocr.js';
 import { bookWorkDir, chKey, rel, urlOf, WORK } from './paths.js';
 import { renderChapter } from './render.js';
@@ -150,9 +150,9 @@ export async function processChapter(book: ScopeBook, n: number, pdf: string): P
         usd += r.usage.costUsd; entry.first = r.located; save();
       }
       type Cand = { box: FracBox; tags: FigureTags; crop: Awaited<ReturnType<typeof cropFigure>> } | null;
-      const tryBox = async (k: number, b: FracBox | null, attempt: string): Promise<Cand> => {
+      const tryBox = async (k: number, b: FracBox | null, attempt: string, fitted = false): Promise<Cand> => {
         if (!b) return null;
-        const fit = fitBox(ink, b);
+        const fit = fitted ? { ...fitBox(ink, b, { maxGrow: 0, pad: 0 }), box: b } : fitBox(ink, b);
         if (boxProblem(fit)) return null;
         const crop = await cropFigure(jpeg, page.w, page.h, fit.box);
         const tkey = `${p}:${k}:${attempt}`;
@@ -194,6 +194,15 @@ export async function processChapter(book: ScopeBook, n: number, pdf: string): P
             usd += r.usage.costUsd; entry.refine[String(k)] = r.box; save();
           }
           const again = await tryBox(k, entry.refine[String(k)] ?? null, 'c');
+          if (again && score(again) > score(c)) chosen[k - 1] = again;
+        }
+        // stray text left: cut off thin strips of ink at the edges (a piece of a heading, a caption line)
+        for (let k = 1; k <= figs.length; k++) {
+          const c = chosen[k - 1];
+          if (!c || c.tags.stray <= STRAY_MAX) continue;
+          const t = trimFragments(ink, c.box);
+          if (iou(t, c.box) > 0.98) continue;
+          const again = await tryBox(k, t, 'd', true);
           if (again && score(again) > score(c)) chosen[k - 1] = again;
         }
       }

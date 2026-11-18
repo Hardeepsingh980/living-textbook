@@ -46,7 +46,9 @@ const describe = (f: RawFigure, k: number) =>
 export async function locateFigures(pageJpeg: Buffer, figures: RawFigure[], opts: { model?: ModelKey; mediaResolution?: 'low' | 'medium' | 'high'; label?: string } = {}): Promise<{ located: Located[]; usage: Usage }> {
   const img = await sharp(pageJpeg).resize({ width: 1024, withoutEnlargement: true }).jpeg({ quality: 78, mozjpeg: true }).toBuffer();
   const r = await aiCall(() => generateJson<{ figures: { k: number; found: boolean; box_2d: number[] }[] }>({
-    model: opts.model ?? 'extract', label: 'ingest-boxes', system: SYSTEM, schema, thinking: 'minimal', temperature: 0, maxTokens: 300 + 120 * figures.length,
+    model: opts.model ?? 'extract', label: 'ingest-boxes', system: SYSTEM, schema, thinking: 'minimal', temperature: 0,
+    // a model without a minimal level (Hydrogen) thinks first, and its thoughts count against the limit
+    maxTokens: 3000 + 150 * figures.length,
     ...(opts.mediaResolution ? { mediaResolution: opts.mediaResolution } : {}),
     parts: [imagePart(img), { text: `Figures on this page:\n${figures.map((f, i) => describe(f, i + 1)).join('\n')}` }],
   }).then((res) => { if (!Array.isArray(res.json?.figures)) throw new Error('bad answer: no figures list'); return res; }), { label: opts.label ?? 'boxes' });
@@ -78,7 +80,7 @@ export async function refineBox(pageJpeg: Buffer, f: RawFigure, box: FracBox, pr
   const drawn = await sharp(pageJpeg).composite([{ input: Buffer.from(svg), top: 0, left: 0 }]).png().toBuffer();
   const img = await sharp(drawn).resize({ width: 1024 }).jpeg({ quality: 80 }).toBuffer();
   const r = await aiCall(() => generateJson<{ box_2d: number[] }>({
-    model: opts.model ?? 'understand', label: 'ingest-boxes-refine', system: REFINE_SYSTEM, thinking: 'low', temperature: 0, maxTokens: 1500, mediaResolution: 'high',
+    model: opts.model ?? 'understand', label: 'ingest-boxes-refine', system: REFINE_SYSTEM, thinking: 'low', temperature: 0, maxTokens: 4000, mediaResolution: 'high',
     schema: { type: 'object', properties: { box_2d: { type: 'array', items: { type: 'integer' } } }, required: ['box_2d'] },
     parts: [imagePart(img), { text: `The figure: ${describe(f, 1).slice(3)}\nProblem with the red box: ${problems.join('; ')}.` }],
   }).then((res) => { if (!Array.isArray(res.json?.box_2d)) throw new Error('bad answer: no box'); return res; }), { label: opts.label ?? 'refine' });
@@ -163,6 +165,34 @@ export function fitBox(m: InkMap, box: FracBox, opts: { maxGrow?: number; pad?: 
   x0 = Math.max(0, x0 - padX); y0 = Math.max(0, y0 - padY); x1 = Math.min(m.w, x1 + padX); y1 = Math.min(m.h, y1 + padY);
   const area = Math.max(1, (x1 - x0) * (y1 - y0));
   return { box: { x: x0 / m.w, y: y0 / m.h, w: (x1 - x0) / m.w, h: (y1 - y0) / m.h }, inkShare: inkIn(m, x0, y0, x1, y1) / area, grew, shrank };
+}
+
+/** Cuts thin strips of ink off the edges of a box when a clear gap separates them from the rest: the piece of a
+ *  heading above a figure, the caption line or the last line of a paragraph that a box caught. Used only on crops
+ *  that the checks say hold stray text; the checks then judge the trimmed crop again. */
+export function trimFragments(m: InkMap, box: FracBox, maxShare = 0.14): FracBox {
+  let x0 = Math.round(box.x * m.w), y0 = Math.round(box.y * m.h), x1 = Math.round((box.x + box.w) * m.w), y1 = Math.round((box.y + box.h) * m.h);
+  const busyRow = (y: number) => inkIn(m, x0, y, x1, y + 1) > Math.max(1, (x1 - x0) * 0.004);
+  const busyCol = (x: number) => inkIn(m, x, y0, x + 1, y1) > Math.max(1, (y1 - y0) * 0.004);
+  // from one edge inward: skip paper, cross the strip of ink, and cut at the gap after it if the strip is thin
+  const cut = (from: number, step: 1 | -1, limit: number, busy: (v: number) => boolean): number => {
+    let v = from;
+    const end = from + step * limit;
+    while (v !== end && !busy(v)) v += step;            // paper at the edge
+    let sawInk = false;
+    while (v !== end && busy(v)) { v += step; sawInk = true; } // the strip
+    if (!sawInk || v === end) return from;
+    let gap = 0;
+    while (v !== end && !busy(v)) { v += step; gap++; }
+    return gap >= 3 && v !== end ? v - step * Math.floor(gap / 2) : from;
+  };
+  const h = y1 - y0, w = x1 - x0;
+  const ny0 = cut(y0, 1, Math.round(h * maxShare), busyRow);
+  const ny1 = cut(y1 - 1, -1, Math.round(h * maxShare), busyRow) + 1;
+  const nx0 = cut(x0, 1, Math.round(w * maxShare), busyCol);
+  const nx1 = cut(x1 - 1, -1, Math.round(w * maxShare), busyCol) + 1;
+  y0 = ny0; y1 = Math.max(ny0 + 4, ny1); x0 = nx0; x1 = Math.max(nx0 + 4, nx1);
+  return { x: x0 / m.w, y: y0 / m.h, w: (x1 - x0) / m.w, h: (y1 - y0) / m.h };
 }
 
 /** Plain checks that need no model: is this box a believable figure? Returns why not, or null when it is fine. */

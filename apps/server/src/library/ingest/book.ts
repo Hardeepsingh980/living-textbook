@@ -67,7 +67,11 @@ export async function processBook(book: ScopeBook, opts: BookOptions = {}): Prom
   totals();
   save();
   if (all && !opts.keepUnpacked) await removeUnpacked(book.id);
-  await fs.promises.rm(path.join(WORK, 'tmp'), { recursive: true, force: true }).catch(() => {});
+  // only this book's scratch folders: other books render into theirs at the same time
+  const tmpRoot = path.join(WORK, 'tmp');
+  for (const name of await fs.promises.readdir(tmpRoot).catch(() => [] as string[])) {
+    if (name.startsWith(`${book.id}-`)) await fs.promises.rm(path.join(tmpRoot, name), { recursive: true, force: true }).catch(() => {});
+  }
   return st;
 }
 
