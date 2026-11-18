@@ -49,4 +49,4 @@
 /* inside the signed-in app's header the box gives way to a round button when there is no room for it */
 .app-top .search-link { display: none; text-decoration: none; flex: none; }
 .app-top .search-bar { width: clamp(200px, 22vw, 320px); }
-@media (max-width: 1240px) { .app-top .search-bar { display: none; } .app-top .search-link { display: grid; } }
+@media (max-width: 1480px) { .app-top .search-bar { display: none; } .app-top .search-link { display: grid; } }
