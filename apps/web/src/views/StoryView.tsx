@@ -11,6 +11,9 @@ import { getStory, shown, scannedStory, storyAudio, SILENT_WAV, type Story, type
 import { CameraSession } from '../ar/camera';
 import { cornersToMatrix3d, type Corners } from '../ar/PageTracker';
 import { LiveTutor, type TutorState } from '../audio/live';
+import { A11yButton } from '../components/A11yButton';
+import { useDialog } from '../components/a11y/useDialog';
+import { langOf } from '../components/a11y/CaptionWords';
 import { navigate } from '../lib/nav';
 import { Icon } from '../components/Icon';
 import { GeminiSpark } from '../components/GeminiSpark';
@@ -302,6 +305,7 @@ function StoryPlayer({ story, scan }: { story: Story; scan: StoryScan | null }) 
       <span className="story-title postit">{story.title}</span>
       <span className="grow" />
       {phase !== 'cover' && <button className="round small" aria-label={muted ? 'Sound on' : 'Sound off'} onClick={toggleMute}><Icon name={muted ? 'soundOff' : 'sound'} /></button>}
+      <A11yButton />
       <button className="round small made-button" aria-label="How this film was made" onClick={() => setMade(true)}><GeminiSpark size={20} /></button>
     </header>
   );
@@ -331,7 +335,7 @@ function StoryPlayer({ story, scan }: { story: Story; scan: StoryScan | null }) 
     <div className="story-under">
       <div className={`story-caption ${caption ? 'on' : ''}`} aria-live="polite">
         {caption && caption.speaker !== 'narrator' && <span className="speaker">{names[caption.speaker] ?? caption.speaker}</span>}
-        {caption && <span className="words">{shown(caption.text)}</span>}
+        {caption && <span className="words" lang={langOf(caption.text)}>{shown(caption.text)}</span>}
       </div>
       {phase === 'play' && (
         <div className="story-controls">
@@ -416,6 +420,7 @@ function StoryPlayer({ story, scan }: { story: Story; scan: StoryScan | null }) 
 
 /** Talking with a character: Gemini Live in the character's voice, knowing only this story. */
 function TalkSheet({ story, characterId, onClose }: { story: Story; characterId: string; onClose: () => void }) {
+  const box = useDialog<HTMLDivElement>(onClose);
   const c = story.characters.find((x) => x.id === characterId)!;
   const talk = story.talk.find((t) => t.characterId === characterId);
   const [state, setState] = useState<TutorState>('connecting');
@@ -436,7 +441,7 @@ function TalkSheet({ story, characterId, onClose }: { story: Story; characterId:
   const listening = state === 'listening';
   return (
     <div className="quiz-back" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="quiz-card talk-card" role="dialog" aria-label={`Talk to ${c.name}`}>
+      <div ref={box} className="quiz-card talk-card" role="dialog" aria-modal="true" aria-label={`Talk to ${c.name}`}>
         <div className="quiz-head"><span className="postit">Talk to {c.name}</span><button className="round small" aria-label="Close" onClick={onClose}><Icon name="close" /></button></div>
         <div className="talk-state"><GeminiSpark state={state === 'speaking' ? 'speaking' : listening ? 'listening' : state === 'unavailable' ? 'error' : 'thinking'} size={34} />
           <span>{state === 'speaking' ? `${c.name} is talking` : listening ? 'Listening. Ask anything.' : state === 'unavailable' ? 'The voice is not available now.' : micOff && state === 'ready' ? 'Tap a question below' : 'Connecting'}</span></div>
@@ -454,13 +459,14 @@ function TalkSheet({ story, characterId, onClose }: { story: Story; characterId:
 }
 
 function StoryQuiz({ story, onClose }: { story: Story; onClose: () => void }) {
+  const box = useDialog<HTMLDivElement>(onClose);
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const q = story.quiz[i];
   return (
     <div className="quiz-back" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="quiz-card" role="dialog" aria-label="Quiz">
+      <div ref={box} className="quiz-card" role="dialog" aria-modal="true" aria-label="Quiz">
         <div className="quiz-head"><span className="postit">Quiz</span><div className="quiz-dots">{story.quiz.map((_, k) => <span key={k} className={k < i ? 'done' : k === i ? 'on' : ''} />)}</div><button className="round small" aria-label="Close" onClick={onClose}><Icon name="close" /></button></div>
         {q ? (
           <div className="quiz-body">
@@ -484,9 +490,10 @@ function StoryQuiz({ story, onClose }: { story: Story; onClose: () => void }) {
 
 /** How the film was made: the models, and every version the reviewer watched with its score and what was fixed. */
 function MadeSheet({ story, onClose }: { story: Story; onClose: () => void }) {
+  const box = useDialog<HTMLDivElement>(onClose);
   return (
     <div className="quiz-back" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="quiz-card made-card" role="dialog" aria-label="How this film was made">
+      <div ref={box} className="quiz-card made-card" role="dialog" aria-modal="true" aria-label="How this film was made">
         <div className="quiz-head"><span className="postit">How it was made</span><button className="round small" aria-label="Close" onClick={onClose}><Icon name="close" /></button></div>
         <ol className="made-steps">
           <li><b>Read and planned</b> by Gemini 4 Argon from the page: the book's own sentences and dialogue, the cast, the shots and the choice.</li>

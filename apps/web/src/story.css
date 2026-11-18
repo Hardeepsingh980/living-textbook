@@ -1,9 +1,11 @@
 /* The story player: a dark stage like the lesson screen, the film in a paper frame, captions on a paper strip,
    choices as post-its. Phone first; on a wide screen the film grows and the strip stays under it. */
-.story { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; background: var(--stage); color: var(--paper); overflow: hidden; }
+.story { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); background: var(--stage); color: var(--paper); overflow: hidden; }
 .story .grow { flex: 1; }
-.story-top { display: flex; align-items: center; gap: var(--space-3); padding: calc(var(--space-3) + var(--safe-top)) var(--space-4) var(--space-2); z-index: 3; }
+.story-top { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: calc(var(--space-3) + var(--safe-top)) var(--space-4) var(--space-2); z-index: 3; }
 .story-title { font-family: var(--font-head); font-weight: 700; font-size: 18px; color: var(--pencil); background: var(--postit); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); padding: 4px 12px; transform: rotate(-1.5deg); max-width: 60vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.story-title { min-width: 0; flex: 0 1 auto; }
+@media (max-width: 440px) { .story-top { gap: var(--space-2); } }
 .story-message { margin: auto; display: grid; justify-items: center; gap: var(--space-4); text-align: center; padding: var(--space-5); max-width: 520px; grid-row: 1 / -1; }
 .story-message h2 { color: var(--paper); }
 
