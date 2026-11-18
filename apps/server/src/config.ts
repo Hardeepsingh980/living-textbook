@@ -48,6 +48,10 @@ export const config = {
     imageRef: model('IMAGE_REF', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image'),
     tts: model('TTS', 'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'),
     live: model('LIVE', 'gemini-3.8-live', 'gemini-3.8-live'),
+    // stories: every shot of a film. gemini-omni-1.1-flash is routed to 1.2 on 2026-12-03 (deprecations page, read
+    // 2026-11-19); both ids below are listed by Vertex for this project (publisher model lookup, 200). The Vertex
+    // preview id we filmed with is the fallback until 1.2 has made a film here (not yet: no test clips were paid for).
+    video: model('VIDEO', 'gemini-omni-1.2-flash', 'gemini-omni-1.1-flash-preview'),
     // stories: the plan and the review of each film need the strongest model; it watches whole films
     storyPlan: model('STORY_PLAN', 'gemini-4-argon', 'gemini-3.8-flash', 'medium'),
     storyReview: model('STORY_REVIEW', 'gemini-4-argon', 'gemini-3.1-pro-preview', 'medium'),

@@ -107,8 +107,9 @@ export async function compose(prompt: string, spend: Spend): Promise<Buffer> {
 // ---------------------------------------------------------------- clips
 
 export type Clip = { bytes: Buffer; ref?: string; model: string; ms: number };
-const OMNI = process.env.STORY_VIDEO_MODEL || 'gemini-omni-1.1-flash-preview';
-const VEO = 'veo-3.1-fast-generate-001';
+// the video model and the one tried when it fails (config.ts: VIDEO_MODEL / VIDEO_FALLBACK, or STORY_VIDEO_MODEL)
+const OMNI = process.env.STORY_VIDEO_MODEL || config.models.video.id;
+const OMNI_FALLBACK = config.models.video.fallback;
 
 function omniVideo(r: any): { data?: string; uri?: string } | undefined {
   return r?.output_video ?? r?.steps?.flatMap((s: any) => s.content ?? []).find((c: any) => c.type === 'video');
@@ -118,30 +119,29 @@ function omniCost(r: any): number {
   return (inp * 1.5 + out * 17.5) / 1e6;
 }
 
-/** A 10 s, 720p clip (16:9) from start images (the first is the frame to begin from) and a prompt. Omni first; after
- *  two failed attempts, Veo 3.1 Fast from the first image. */
+/** A 10 s, 720p clip (16:9) from start images (the first is the frame to begin from) and a prompt: the video model,
+ *  then once more with its fallback. (Veo, the old second choice, shut down on 2026-10-22.) */
 export async function filmClip(opts: { images: Buffer[]; prompt: string; spend: Spend; aspect?: '16:9' | '9:16' }): Promise<Clip> {
   return videoGate(async () => {
     const { ai } = await clients();
     let lastErr: unknown;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (const model of OMNI_FALLBACK && OMNI_FALLBACK !== OMNI ? [OMNI, OMNI_FALLBACK] : [OMNI, OMNI]) {
       const t0 = Date.now();
       try {
         const input = [...opts.images.map((b) => ({ type: 'image', data: b.toString('base64'), mime_type: sniff(b) })), { type: 'text', text: opts.prompt }];
         // the image_to_video task keeps the clip one shot that starts from the frame (without it the model likes to cut)
-        const r: any = await (ai as any).interactions.create({ model: OMNI, input, response_format: { type: 'video', aspect_ratio: opts.aspect ?? '16:9', resolution: '720p' }, generation_config: { video_config: { task: 'image_to_video' } } });
+        const r: any = await (ai as any).interactions.create({ model, input, response_format: { type: 'video', aspect_ratio: opts.aspect ?? '16:9', resolution: '720p' }, generation_config: { video_config: { task: 'image_to_video' } } });
         const v = omniVideo(r);
         if (!v?.data) throw new Error(`no video (${r?.status ?? 'unknown'})`);
-        opts.spend(OMNI, omniCost(r));
-        return { bytes: Buffer.from(v.data, 'base64'), ref: r.id, model: OMNI, ms: Date.now() - t0 };
+        opts.spend(model, omniCost(r));
+        return { bytes: Buffer.from(v.data, 'base64'), ref: r.id, model, ms: Date.now() - t0 };
       } catch (e: any) {
         lastErr = e;
-        console.warn(`[story] omni attempt ${attempt + 1} failed: ${String(e?.message ?? e).slice(0, 160)}`);
+        console.warn(`[story] ${model} failed: ${String(e?.message ?? e).slice(0, 160)}`);
         await new Promise((r) => setTimeout(r, 1500));
       }
     }
-    try { return await veoClip(opts.images[0], opts.prompt, opts.spend, opts.aspect); }
-    catch (e) { throw new Error(`no clip: ${String((lastErr as any)?.message ?? lastErr).slice(0, 120)} / veo: ${String((e as any)?.message ?? e).slice(0, 120)}`); }
+    throw new Error(`no clip: ${String((lastErr as any)?.message ?? lastErr).slice(0, 200)}`);
   });
 }
 
@@ -156,24 +156,6 @@ export async function editClip(ref: string, instruction: string, spend: Spend): 
     spend(OMNI, omniCost(r));
     return { bytes: Buffer.from(v.data, 'base64'), ref: r.id, model: OMNI, ms: Date.now() - t0 };
   });
-}
-
-async function veoClip(image: Buffer | undefined, prompt: string, spend: Spend, aspect: '16:9' | '9:16' = '16:9'): Promise<Clip> {
-  const t0 = Date.now();
-  const base = `https://us-central1-aiplatform.googleapis.com/v1/projects/${config.project}/locations/us-central1/publishers/google/models/${VEO}`;
-  const instance: any = { prompt };
-  if (image) instance.image = { bytesBase64Encoded: image.toString('base64'), mimeType: sniff(image) };
-  const start = await vertex(`${base}:predictLongRunning`, { instances: [instance], parameters: { aspectRatio: aspect, durationSeconds: 8, sampleCount: 1, resolution: '720p', generateAudio: true, personGeneration: 'allow_adult' } });
-  for (let i = 0; i < 40; i++) {
-    await new Promise((r) => setTimeout(r, 8000));
-    const op = await vertex(`${base}:fetchPredictOperation`, { operationName: start.name });
-    if (!op.done) continue;
-    const v = (op.response?.videos ?? [])[0];
-    if (!v?.bytesBase64Encoded) throw new Error(`veo gave no video${op.response?.raiMediaFilteredCount ? ' (filtered)' : ''}`);
-    spend(VEO, 0.8);
-    return { bytes: Buffer.from(v.bytesBase64Encoded, 'base64'), model: VEO, ms: Date.now() - t0 };
-  }
-  throw new Error('veo timed out');
 }
 
 /** Does a clip's own soundtrack contain speech or singing? The video model sometimes adds voices even when asked not
