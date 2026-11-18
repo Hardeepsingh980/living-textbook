@@ -2,7 +2,7 @@
 // it), figures, pages, chapters and books, and for each document the texts or pictures to embed. No model is called
 // here, so the same library always gives the same documents.
 import type { LibBook, LibChapter, LibChapterRef, LibFigureKind, LibSubject } from '@living-book/scene';
-import { ROW, type IxBook, type IxChapter, type IxConcept, type IxDoc, type IxFigure, type IxPage, type Occ } from './ixfile.js';
+import { ROW, gradeRank, subjectAndGrade, type IxBook, type IxChapter, type IxConcept, type IxDoc, type IxFigure, type IxPage, type Occ } from './ixfile.js';
 import { nameTokens, sentenceCase } from './text.js';
 
 /** A commercial book as apps/server/src/library/catalogue/books.json lists it: titles and topics only, never pages. */
@@ -12,7 +12,7 @@ export type CatalogueBook = {
 };
 
 export type LibrarySnapshot = {
-  books: LibBook[];             // NCERT books on the shelves, processed or not
+  books: LibBook[];             // hosted books on the shelves (every collection), processed or not
   chapters: LibChapter[];       // every chapter that has been processed
   text: Map<string, string>;    // page id -> the page's text
   catalogue: CatalogueBook[];   // commercial books (only the verified ones are used)
@@ -49,7 +49,7 @@ export function buildDocs(lib: LibrarySnapshot, opts: BuildOptions): Built {
   const chapterOf = new Map<string, LibChapter>();
   for (const c of lib.chapters) chapterOf.set(chapterId(c.bookId, c.n), c);
 
-  // ---- the books table: NCERT books from the catalog, then the verified commercial books
+  // ---- the books table: hosted books from the catalogs, then the verified commercial books
   const seen = new Set<string>();
   for (const b of lib.books) {
     if (seen.has(b.id)) continue;
@@ -57,6 +57,7 @@ export function buildDocs(lib: LibrarySnapshot, opts: BuildOptions): Built {
     books.push({
       id: b.id, source: b.source, title: b.title, series: b.series, classLevel: b.classLevel, subject: b.subject, subjectLabel: b.subjectLabel, language: b.language, publisher: b.publisher,
       ready: b.ready, credit: b.credit, sourceUrl: b.sourceUrl, coverUrl: b.coverUrl,
+      ...(b.level ? { level: b.level } : {}), ...(b.collection ? { collection: b.collection } : {}), ...(b.licence ? { licence: b.licence } : {}), ...(b.licenceUrl ? { licenceUrl: b.licenceUrl } : {}),
       chapters: b.chapters.map((c) => ({ n: c.n, title: chapterOf.get(chapterId(b.id, c.n))?.title ?? c.title, pageCount: chapterOf.get(chapterId(b.id, c.n))?.pages.length ?? c.pageCount })),
     });
   }
@@ -66,7 +67,8 @@ export function buildDocs(lib: LibrarySnapshot, opts: BuildOptions): Built {
     books.push({ id: b.id, source: 'catalogue', title: b.title, series: b.series, classLevel: b.classLevel, subject: b.subject, subjectLabel: b.subjectLabel, language: b.language, publisher: b.publisher, ready: false, chapters: b.chapters.map((c) => ({ n: c.n, title: c.title, pageCount: 0 })) });
   }
   const bookOf = new Map(books.map((b) => [b.id, b]));
-  const where = (b: IxBook, chapterTitle?: string) => `${b.subjectLabel}, class ${b.classLevel}${chapterTitle ? `, chapter "${chapterTitle}"` : ''}`;
+  const where = (b: IxBook, chapterTitle?: string) => `${subjectAndGrade(b)}${chapterTitle ? `, chapter "${chapterTitle}"` : ''}`;
+  const forWhom = (b: IxBook) => (b.classLevel ? `for class ${b.classLevel}` : b.level ? `(${b.level})` : '');
   const fullTitle = (b: IxBook) => (b.series ? `${b.series} ${b.title}` : b.title);
 
   // ---- concepts: gather every place a name is used
@@ -139,14 +141,14 @@ export function buildDocs(lib: LibrarySnapshot, opts: BuildOptions): Built {
       const summary = summaryOf.get(id);
       const doc: IxChapter = { t: 'chapter', id, title: clip(c.title, 110), snip: summary ? clip(summary, 240) : topics.length ? clip(topics.map(sentenceCase).join(', '), 200) : undefined, b: book.id, ch: c.n, tags, pages: c.pageCount };
       const at = docs.push(doc) - 1;
-      jobs.push({ doc: at, kind: ROW.gist, text: clip(`Chapter ${c.n}: ${c.title}. ${fullTitle(book)}, ${book.subjectLabel} for class ${book.classLevel} (${book.source === 'ncert' ? 'NCERT' : book.publisher}). ${summary ?? ''} ${topics.length ? `Topics: ${topics.join(', ')}.` : ''}`, 1200) });
+      jobs.push({ doc: at, kind: ROW.gist, text: clip(`Chapter ${c.n}: ${c.title}. ${fullTitle(book)}, ${book.subjectLabel} ${forWhom(book)} (${book.publisher}). ${summary ?? ''} ${topics.length ? `Topics: ${topics.join(', ')}.` : ''}`, 1200) });
     }
-    const at = docs.push({ t: 'book', id: book.id, title: book.series ? `${book.series}: ${book.title}` : book.title, snip: `${book.subjectLabel}, Class ${book.classLevel}`, b: book.id }) - 1;
-    jobs.push({ doc: at, kind: ROW.gist, text: clip(`${fullTitle(book)}: ${book.subjectLabel} textbook for class ${book.classLevel} (${book.source === 'ncert' ? 'NCERT' : book.publisher}). Chapters: ${book.chapters.slice(0, 40).map((c) => c.title).join('; ')}.`, 1500) });
+    const at = docs.push({ t: 'book', id: book.id, title: book.series ? `${book.series}: ${book.title}` : book.title, snip: subjectAndGrade(book, true), b: book.id }) - 1;
+    jobs.push({ doc: at, kind: ROW.gist, text: clip(`${fullTitle(book)}: ${book.subjectLabel} textbook ${forWhom(book)} (${book.publisher}). Chapters: ${book.chapters.slice(0, 40).map((c) => c.title).join('; ')}.`, 1500) });
   }
 
   // ---- one document per concept
-  const classOf = (bookId: string) => bookOf.get(bookId)?.classLevel ?? 99;
+  const classOf = (bookId: string) => { const b = bookOf.get(bookId); return b ? gradeRank(b) : 99; };
   for (const [key, c] of concepts) {
     const title = sentenceCase([...c.names].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0]![0]);
     // the place it is taught most (a processed chapter with the most pages on it, the lowest class first) leads

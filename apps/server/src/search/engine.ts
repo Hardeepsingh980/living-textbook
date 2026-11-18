@@ -10,7 +10,7 @@
 // known concept, chapter or book uses that document's own vector, and recent queries are remembered.
 import type { LibFigureKind, LibSubject, SearchDocType, SearchSuggestion } from '@living-book/scene';
 import type { DecideResult, Question } from '../decide.js';
-import { readIndex, readPointer, ROW, type IndexFiles, type IxConcept, type IxDoc, type IxFigure, type IxPointer, type IxType } from './ixfile.js';
+import { gradeOf, gradeRank, readIndex, readPointer, ROW, subjectAndGrade, type IndexFiles, type IxConcept, type IxDoc, type IxFigure, type IxPointer, type IxType } from './ixfile.js';
 import { SearchIndex, type DocFilter, type LexHit } from './memory.js';
 import { fuse, pick, rankByDecision, type Candidate } from './rank.js';
 import { bookTitle, toFigureCard, toHit, urls, type FigureCard, type RichHit } from './hits.js';
@@ -38,7 +38,7 @@ export type RichResponse = {
   /** how this answer was made, for the evaluation and for debugging */
   how: { vector: 'known' | 'cache' | 'model' | 'none'; ranked: boolean; via?: string; embedMs?: number; rankMs?: number; rewrite?: string; candidates: number; index: string };
 };
-export type FigurePage = { figure: FigureCard & { caption?: string; shows?: string; simIdea?: string; concepts: string[]; credit?: string; sourceUrl?: string }; related: FigureCard[] };
+export type FigurePage = { figure: FigureCard & { caption?: string; shows?: string; simIdea?: string; concepts: string[]; credit?: string; sourceUrl?: string; licence?: string; licenceUrl?: string; publisher?: string }; related: FigureCard[] };
 
 const GROUP_SIZE: Record<IxType, number> = { figure: 12, page: 8, concept: 6, chapter: 6, book: 4 };
 const KIND_LABEL: Record<string, string> = { diagram: 'Diagram', graph: 'Graph', chart: 'Chart', table: 'Table', map: 'Map', photo: 'Photo', illustration: 'Picture', circuit: 'Circuit', geometry: 'Geometry', apparatus: 'Apparatus', flowchart: 'Flowchart', timeline: 'Timeline', other: 'Figure' };
@@ -138,13 +138,13 @@ export class SearchEngine {
     const matched = h.via === 'alias' && h.text !== d.title ? h.text : undefined;
     if (d.t === 'concept') {
       const b = ix.books.get(d.occ[0]?.[0] ?? '');
-      const where = b ? `${b.subjectLabel}, class ${b.classLevel}` : undefined;
+      const where = b ? subjectAndGrade(b) : undefined;
       return { type: 'concept', id: d.id, text: d.title, url: urls.search(d.title), hint: matched ? `"${matched}"${where ? ` · ${where}` : ''}` : where };
     }
     const b = ix.books.get(d.b);
-    if (d.t === 'figure') return { type: 'figure', id: d.id, text: d.title, url: urls.figure(d.id), hint: `${KIND_LABEL[d.kind] ?? 'Figure'}${b ? ` · ${b.subjectLabel} ${b.classLevel}` : ''}`, thumbUrl: d.th ?? d.img, figureKind: d.kind };
-    if (d.t === 'chapter') return { type: 'chapter', id: d.id, text: d.title, url: urls.chapter(b, d.b, d.ch), hint: b ? `Chapter ${d.ch} · ${bookTitle(b)}, class ${b.classLevel}` : `Chapter ${d.ch}` };
-    if (d.t === 'book') return { type: 'book', id: d.id, text: d.title, url: urls.book(d.b), hint: b ? `${b.subjectLabel}, class ${b.classLevel}${b.source === 'catalogue' ? ` · ${b.publisher}` : ''}` : undefined };
+    if (d.t === 'figure') return { type: 'figure', id: d.id, text: d.title, url: urls.figure(d.id), hint: `${KIND_LABEL[d.kind] ?? 'Figure'}${b ? ` · ${[b.subjectLabel, b.classLevel || b.level].filter(Boolean).join(' ')}` : ''}`, thumbUrl: d.th ?? d.img, figureKind: d.kind };
+    if (d.t === 'chapter') return { type: 'chapter', id: d.id, text: d.title, url: urls.chapter(b, d.b, d.ch), hint: b ? `Chapter ${d.ch} · ${[bookTitle(b), gradeOf(b)].filter(Boolean).join(', ')}` : `Chapter ${d.ch}` };
+    if (d.t === 'book') return { type: 'book', id: d.id, text: d.title, url: urls.book(d.b), hint: b ? `${subjectAndGrade(b)}${b.source !== 'ncert' && b.publisher ? ` · ${b.publisher}` : ''}` : undefined };
     return { type: 'query', text: d.title, url: urls.search(d.title) };
   }
 
@@ -278,17 +278,18 @@ export class SearchEngine {
     const at = path.indexOf(concept.key);
     const name = (key: string) => ix.concept(key)?.title ?? sentenceCase(key);
     if (at > 0) add({ type: 'concept', text: name(path[at - 1]!), url: urls.search(name(path[at - 1]!)), hint: 'Learn first' });
-    const myClass = b?.classLevel ?? 0;
-    const lower = concept.occ.map((o) => ix.books.get(o[0])).filter((x) => x && x.classLevel < myClass).sort((x, y) => y!.classLevel - x!.classLevel)[0];
+    // a book without a class (college, general reading) stands after class 12
+    const myClass = b ? gradeRank(b) : 0;
+    const lower = concept.occ.map((o) => ix.books.get(o[0])).filter((x) => x && gradeRank(x) < myClass).sort((x, y) => gradeRank(y!) - gradeRank(x!))[0];
     const lowerOcc = lower ? concept.occ.find((o) => o[0] === lower.id) : undefined;
-    if (lower && lowerOcc) add({ type: 'chapter', text: lower.chapters.find((c) => c.n === lowerOcc[1])?.title ?? concept.title, url: urls.chapter(lower, lower.id, lowerOcc[1]), hint: `Learn first · class ${lower.classLevel}` });
+    if (lower && lowerOcc) add({ type: 'chapter', text: lower.chapters.find((c) => c.n === lowerOcc[1])?.title ?? concept.title, url: urls.chapter(lower, lower.id, lowerOcc[1]), hint: `Learn first · ${gradeOf(lower)}` });
     for (const k of at >= 0 ? path.slice(at + 1, at + 3) : []) add({ type: 'concept', text: name(k), url: urls.search(name(k)), hint: 'Learn next' });
-    const higher = concept.occ.map((o) => ix.books.get(o[0])).filter((x) => x && x.classLevel > myClass).sort((x, y) => x!.classLevel - y!.classLevel)[0];
+    const higher = concept.occ.map((o) => ix.books.get(o[0])).filter((x) => x && gradeRank(x) > myClass).sort((x, y) => gradeRank(x!) - gradeRank(y!))[0];
     const higherOcc = higher ? concept.occ.find((o) => o[0] === higher.id) : undefined;
-    if (higher && higherOcc) add({ type: 'chapter', text: higher.chapters.find((c) => c.n === higherOcc[1])?.title ?? concept.title, url: urls.chapter(higher, higher.id, higherOcc[1]), hint: `Go further · class ${higher.classLevel}` });
+    if (higher && higherOcc) add({ type: 'chapter', text: higher.chapters.find((c) => c.n === higherOcc[1])?.title ?? concept.title, url: urls.chapter(higher, higher.id, higherOcc[1]), hint: `Go further · ${gradeOf(higher)}` });
     if (b && out.length < 4) {
       const next = b.chapters.find((c) => c.n === ch + 1);
-      if (next) add({ type: 'chapter', text: next.title, url: urls.chapter(b, b.id, next.n), hint: `Next chapter · ${b.subjectLabel} ${b.classLevel}` });
+      if (next) add({ type: 'chapter', text: next.title, url: urls.chapter(b, b.id, next.n), hint: `Next chapter · ${[b.subjectLabel, b.classLevel || b.level].filter(Boolean).join(' ')}` });
     }
     return out.slice(0, 5);
   }
@@ -313,7 +314,8 @@ export class SearchEngine {
     const v = ix.vectorOf(doc, ROW.gist);
     const related = v ? ix.nearest(v, 9, { type: 'figure' }).filter((s) => s.doc !== doc).slice(0, 8).map((s) => toFigureCard(ix, ix.docs[s.doc] as IxFigure)) : [];
     return {
-      figure: { ...toFigureCard(ix, d), caption: d.caption, shows: d.shows, simIdea: d.idea, concepts: d.tags.map((t) => ix.concept(t)?.title ?? sentenceCase(t)).slice(0, 8), credit: b?.credit, sourceUrl: b?.sourceUrl },
+      figure: { ...toFigureCard(ix, d), caption: d.caption, shows: d.shows, simIdea: d.idea, concepts: d.tags.map((t) => ix.concept(t)?.title ?? sentenceCase(t)).slice(0, 8),
+        credit: b?.credit, sourceUrl: b?.sourceUrl, licence: b?.licence, licenceUrl: b?.licenceUrl, publisher: b?.publisher },
       related,
     };
   }

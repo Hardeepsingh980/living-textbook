@@ -2,10 +2,13 @@
 // screens keep on this device: the last few searches.
 import type { LibFigureKind, LibSource, LibSubject, SearchDocType, SearchHit, SearchSuggestion } from '@living-book/scene';
 
-export type Place = { bookId: string; bookTitle: string; classLevel: number; subject: LibSubject; chapter: number; chapterTitle: string; url: string };
-export type Hit = SearchHit & {
+/** `grade` is 'Class 10', or the level of a book without a class ('College'); older servers do not send it. */
+export type Place = { bookId: string; bookTitle: string; classLevel: number; grade?: string; subject: LibSubject; chapter: number; chapterTitle: string; url: string };
+/** A book's own credit, licence and source, shown under anything taken from its pages. */
+export type BookCredit = { credit?: string; sourceUrl?: string; licence?: string; licenceUrl?: string };
+export type Hit = SearchHit & BookCredit & {
   aliveUrl?: string; pageUrl?: string; imageUrl?: string; w?: number; h?: number; label?: string;
-  source?: LibSource; series?: string; ready?: boolean; credit?: string; places?: Place[]; pages?: number; figures?: number; matched?: string;
+  source?: LibSource; series?: string; ready?: boolean; grade?: string; places?: Place[]; pages?: number; figures?: number; matched?: string;
 };
 export type Suggestion = SearchSuggestion & { thumbUrl?: string; figureKind?: LibFigureKind; id?: string };
 export type Results = {
@@ -18,14 +21,17 @@ export type Results = {
   canMake: boolean;
   ms: number;
   error?: string;
+  /** the query was held back by the child-safety check: say this kindly instead of "no results" */
+  notice?: string;
+  code?: string;
 };
 export type FigureCard = {
   id: string; title: string; kind: LibFigureKind; simScore: number; label?: string; thumbUrl: string; imageUrl: string; w: number; h: number;
-  bookId: string; bookTitle?: string; classLevel?: number; subject?: LibSubject; chapter: number; chapterTitle?: string; pageId: string; lessonId?: string;
-  url: string; aliveUrl: string; pageUrl: string;
+  bookId: string; bookTitle?: string; classLevel?: number; grade?: string; subject?: LibSubject; chapter: number; chapterTitle?: string; pageId: string; lessonId?: string;
+  url: string; aliveUrl: string; pageUrl: string; credit?: string;
 };
 export type Gallery = { items: FigureCard[]; total: number; kinds: Partial<Record<LibFigureKind, number>>; classes: number[]; subjects: LibSubject[]; next: number | null };
-export type FigurePage = { figure: FigureCard & { caption?: string; shows?: string; simIdea?: string; concepts: string[]; credit?: string; sourceUrl?: string }; related: FigureCard[] };
+export type FigurePage = { figure: FigureCard & BookCredit & { caption?: string; shows?: string; simIdea?: string; concepts: string[]; publisher?: string }; related: FigureCard[] };
 export type Filters = { class?: number; subject?: LibSubject; type?: 'concept' | 'figure' | 'page' | 'chapter' | 'book'; kind?: LibFigureKind };
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {

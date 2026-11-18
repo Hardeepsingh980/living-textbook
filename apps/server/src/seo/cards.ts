@@ -26,7 +26,7 @@ export type CardSpec = {
   title: string;
   sub?: string;
   picture?: Buffer | null;  // pinned on the right
-  pictureNote?: string;     // under the picture: "© NCERT"
+  pictureNote?: string;     // under the picture: the book's own credit ("© NCERT", "© OpenStax, CC BY 4.0")
   drawnCover?: { title: string; top?: string; bottom?: string; colour: string };
   seed: string;
 };
@@ -229,10 +229,12 @@ const homePicture = (() => {
 const SUBJECT_COLOURS: Record<string, string> = { maths: C.pen, physics: C.pen, chemistry: '#3f7f5f', biology: '#3f7f5f', science: '#3f7f5f', evs: '#3f7f5f', english: C.marker, hindi: C.marker };
 /** The book's name without its class (the post-it says the class). */
 const cardBookTitle = (b: BookFacts) => `${b.series && !b.title.includes(b.series) ? `${b.series} ` : ''}${b.title}`.replace(/[\s,]*(for\s+)?class\s*\d+\s*$/i, '') || b.title;
-const classTag = (b: BookFacts) => `${b.classLevel ? `Class ${b.classLevel} ` : ''}${b.subjectLabel || ''}`.trim() || 'A book';
+const classTag = (b: BookFacts) => `${b.classLevel ? `Class ${b.classLevel} ` : b.level ? `${b.level} ` : ''}${b.subjectLabel || ''}`.trim() || 'A book';
 function coverOf(b: BookFacts) {
-  return { title: b.title, top: b.series || (b.source === 'ncert' ? 'NCERT' : b.publisher), bottom: b.classLevel ? `Class ${b.classLevel}` : undefined, colour: SUBJECT_COLOURS[b.subject] ?? '#8a5a2b' };
+  return { title: b.title, top: b.series || b.publisher, bottom: b.classLevel ? `Class ${b.classLevel}` : b.level || undefined, colour: SUBJECT_COLOURS[b.subject] ?? '#8a5a2b' };
 }
+/** The line under a picture from a book: the book's own credit, else its publisher. */
+const creditOf = (b: BookFacts) => b.credit || (b.publisher ? `© ${b.publisher}` : '');
 
 /** What a card address shows, or null when the address is not one of ours (the route then answers 404). */
 export async function cardSpecFor(rest: string, facts: Facts): Promise<{ spec: CardSpec; fallback: boolean } | null> {
@@ -248,7 +250,8 @@ export async function cardSpecFor(rest: string, facts: Facts): Promise<{ spec: C
   if (bookId) {
     const book = (await facts.catalog()).books.get(bookId);
     if (!book) return home();
-    const cover = book.source === 'ncert' ? await facts.cover(book.id) : null;
+    // a hosted book shows its own cover; a listed book never shows its publisher's
+    const cover = book.source !== 'catalogue' ? await facts.cover(book.id) : null;
     if (m[3]) {
       const k = book.chapters.length;
       return { spec: { tag: classTag(book), title: cardBookTitle(book), sub: book.source === 'catalogue' ? `${k} chapters. Scan a page of your own copy to bring it alive.` : `${k ? `${k} chapters. ` : ''}Open any page and it becomes a lesson.`, picture: cover, drawnCover: cover ? undefined : coverOf(book), seed: book.id }, fallback: false };
@@ -267,7 +270,7 @@ export async function cardSpecFor(rest: string, facts: Facts): Promise<{ spec: C
     const book = cat.books.get(pid.bookId);
     const page = ch?.pages.find((p) => p.n === pid.n);
     if (!book || !ch || !page) return home();
-    const credit = book.credit || '© NCERT';
+    const credit = creditOf(book);
     if (m[6]) {
       const pic = await facts.image(page.thumbUrl && !page.imageUrl ? page.thumbUrl : page.imageUrl);
       return { spec: { tag: `Page ${page.printed || page.n} · ${classTag(book)}`, title: page.title || `Chapter ${ch.n}: ${ch.title}`, sub: page.summary || bookName(book), picture: pic, pictureNote: credit, seed: page.id }, fallback: !pic };
