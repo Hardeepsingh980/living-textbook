@@ -1,9 +1,12 @@
 // Where the library's files live. One layout, two homes: a folder on disk (LIBRARY_DIR; development and ingestion)
 // and the prefix `library/` in the bucket (production). Paths are relative and the same in both:
 //
-//   catalog.json                          every book with its chapter titles (LibCatalog)
+//   catalog.json                          the school books with their chapter titles (LibCatalog; the NCERT run)
+//   catalogs/<collection>.json            the books of another collection ('open-textbooks'; same shape)
 //   books/<bookId>/book.json              one book (LibBook)
-//   books/<bookId>/cover.jpg              the book's own cover page (NCERT books)
+//   books/<bookId>/cover.jpg              the book's own cover page (hosted books)
+//   books/<bookId>/cover.t.webp           the cover, 320 px wide, a texture for the 3D shelves (see covers.ts)
+//   books/<bookId>/cover.colors.json      { main, dark, light }: colours taken from the cover
 //   books/<bookId>/ch<NN>.json            one chapter with its pages and figures (LibChapter)
 //   books/<bookId>/ch<NN>/p<NNN>.jpg      page image, 1400 px wide
 //   books/<bookId>/ch<NN>/p<NNN>.t.webp   page thumbnail, 320 px wide

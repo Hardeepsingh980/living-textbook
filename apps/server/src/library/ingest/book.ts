@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LibBook, LibChapter, LibChapterRef } from '@living-book/scene';
+import { writeCoverExtras, type CoverExtras } from '../covers.js';
 import { libFiles } from '../files.js';
 import { mapLimit } from './ai.js';
 import { processChapter } from './chapter.js';
@@ -60,7 +61,8 @@ export async function processBook(book: ScopeBook, opts: BookOptions = {}): Prom
   // a stop (budget, sign-in that never comes back) is thrown by mapLimit; other errors were recorded per chapter
   for (const r of res) if (!r.ok) log(`  ${book.id}: ${String(r.error?.message || r.error).slice(0, 200)}`);
 
-  await writeBookJson(book, numbers, hasCover);
+  const cover = hasCover ? await writeCoverExtras(libFiles, book.id, rel.cover(book.id)).catch((e) => { st.notes.push(`cover extras: ${String(e?.message).slice(0, 120)}`); return null; }) : null;
+  await writeBookJson(book, numbers, hasCover, cover);
   const all = numbers.every((n) => st.chapters.find((c) => c.n === n)?.state === 'done');
   st.state = all ? 'done' : st.chapters.some((c) => c.state === 'done') ? 'partial' : 'failed';
   if (all) st.finishedAt = new Date().toISOString();
@@ -76,7 +78,7 @@ export async function processBook(book: ScopeBook, opts: BookOptions = {}): Prom
 }
 
 /** book.json from the chapter files that exist. Ready only when every chapter of the archive has its file. */
-export async function writeBookJson(book: ScopeBook, numbers: number[], hasCover: boolean): Promise<LibBook> {
+export async function writeBookJson(book: ScopeBook, numbers: number[], hasCover: boolean, cover?: CoverExtras | null): Promise<LibBook> {
   const refs: LibChapterRef[] = [];
   let pages = 0, ready = numbers.length > 0;
   for (const n of numbers) {
@@ -85,7 +87,7 @@ export async function writeBookJson(book: ScopeBook, numbers: number[], hasCover
     refs.push({ n, title: ch.title, pageCount: ch.pageCount, ...(ch.summary ? { summary: ch.summary } : {}), ...(ch.topics?.length ? { topics: ch.topics } : {}) });
     pages += ch.pageCount;
   }
-  const b = baseBook(book, refs, pages, ready, hasCover);
+  const b = baseBook(book, refs, pages, ready, hasCover, cover);
   await libFiles.write(rel.book(book.id), JSON.stringify(b, null, 1));
   return b;
 }

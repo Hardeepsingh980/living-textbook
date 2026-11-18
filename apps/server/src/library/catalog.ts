@@ -5,8 +5,13 @@
 // reader does not wait for the second read: the copy we have is sent while the new one loads.
 //
 // Commercial books come from catalogue/books.json. They are only listed: no pages, no pictures, no cover.
+//
+// The library is not an NCERT viewer (plan 9.1): every book belongs to a collection (school books, famous books we only
+// list, open textbooks, and more later) and carries its own credit, licence and source. Hosted books come from
+// catalog.json (the NCERT run writes it) and from catalogs/<collection>.json (other ingestion runs write those).
 import { createHash } from 'node:crypto';
-import { parsePageId, pageIdOf, type LibBook, type LibCatalog, type LibChapter, type LibChapterRef, type LibFigure, type LibPage, type LibSubject } from '@living-book/scene';
+import { parsePageId, pageIdOf, type LibBook, type LibCatalog, type LibChapter, type LibChapterRef, type LibCollection, type LibFigure, type LibPage, type LibSubject } from '@living-book/scene';
+import { CoverStore } from './covers.js';
 import type { LibFiles } from './files.js';
 
 /** A book as the shelves need it. A few books are used in more than one class and stand on each of those shelves:
@@ -20,7 +25,7 @@ export type BookView = ShelfBook & { bestFigures: LibFigure[] };
 /** One page with its text, its neighbours (also across chapters) and what the reader shows around it. */
 export type PageView = LibPage & {
   prev?: PageRef; next?: PageRef;
-  book: Pick<LibBook, 'id' | 'title' | 'classLevel' | 'subject' | 'subjectLabel' | 'language' | 'credit' | 'sourceUrl'>;
+  book: Pick<LibBook, 'id' | 'title' | 'classLevel' | 'subject' | 'subjectLabel' | 'language' | 'credit' | 'sourceUrl' | 'collection' | 'licence' | 'licenceUrl' | 'level' | 'publisher'>;
   chapterTitle: string; chapterPages: number;
 };
 
@@ -50,6 +55,23 @@ export const bookFile = (bookId: string) => `books/${bookId}/book.json`;
 export const chapterFile = (bookId: string, chapter: number) => `books/${bookId}/ch${pad(chapter, 2)}.json`;
 /** The files of one page: '.jpg' the image, '.t.webp' the thumbnail, '.txt' the text. */
 export const pageFile = (bookId: string, chapter: number, n: number, ext: '.jpg' | '.t.webp' | '.txt') => `books/${bookId}/ch${pad(chapter, 2)}/p${pad(n, 3)}${ext}`;
+
+// ---- collections
+
+/** The wings of the library, in the order the shelves show them. */
+export const COLLECTIONS: LibCollection[] = [
+  { id: 'ncert', title: 'School books', blurb: 'NCERT textbooks for classes 1 to 12. Open any page and learn it.', kind: 'school', byClass: true, credit: '© NCERT', sourceUrl: 'https://ncert.nic.in/textbook.php' },
+  { id: 'open-textbooks', title: 'Open textbooks', blurb: 'Free textbooks that their authors let anyone share. Read every page here, with credit.', kind: 'open', byClass: false },
+  { id: 'famous', title: 'Famous books', blurb: 'Well-known books we list with their chapters. Learn the topics here, or scan your own copy.', kind: 'listed', byClass: true },
+];
+const COLLECTION_IDS = new Set(COLLECTIONS.map((c) => c.id));
+/** The collection a book belongs to: its own, or the one its kind of source implies. */
+export function collectionOf(b: { source?: unknown; collection?: unknown }): string {
+  if (typeof b.collection === 'string' && COLLECTION_IDS.has(b.collection)) return b.collection;
+  return b.source === 'catalogue' ? 'famous' : b.source === 'open' ? 'open-textbooks' : 'ncert';
+}
+/** The file another ingestion run writes for its collection, beside catalog.json (same shape: a LibCatalog). */
+export const collectionCatalogFile = (collection: string) => `catalogs/${collection}.json`;
 
 // ---- the catalogue of commercial books
 
@@ -88,6 +110,7 @@ export function catalogueBook(b: any): ShelfBook | null {
     language: b.language === 'hi' ? 'hi' : 'en', publisher: text(b.publisher, 80), chapters, pageCount: 0, ready: false,
     ...(text(b.spineTitle, 40) ? { spineTitle: text(b.spineTitle, 40) } : {}), ...(series ? { series } : {}), ...(authors.length ? { authors } : {}),
     ...(text(b.board, 20) ? { board: text(b.board, 20) } : {}), ...(levels.length > 1 ? { classLevels: levels } : {}),
+    collection: 'famous',
   };
 }
 
@@ -112,15 +135,39 @@ export function fileUrl(v: unknown, base = ''): string {
   return `${base}/api/lib/files/${v.replace(/^\/+/, '')}`;
 }
 
-function ncertBook(b: any, base: string): ShelfBook | null {
-  if (!b || typeof b !== 'object' || !isBookId(b.id) || !text(b.title) || !classOk(b.classLevel) || !SUBJECTS.includes(b.subject)) return null;
+const httpUrl = (v: unknown) => (typeof v === 'string' && v.length <= 500 && /^https?:\/\/\S+$/i.test(v) ? v : undefined);
+const isColors = (c: any): c is { main: string; dark: string; light: string } => !!c && [c.main, c.dark, c.light].every((v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v));
+
+/** A book the ingestion wrote (its book.json, or its line in a catalog file), made safe to send. A book has a class
+ *  from 1 to 12, or class 0 and a `level` ('College', 'General'). Its credit, licence and source are its own; an NCERT
+ *  book whose files predate these fields gets the school books' credit. */
+export function hostedBook(b: any, base: string): ShelfBook | null {
+  if (!b || typeof b !== 'object' || !isBookId(b.id) || !text(b.title) || !SUBJECTS.includes(b.subject)) return null;
+  const level = text(b.level, 40);
+  if (!classOk(b.classLevel) && !(b.classLevel === 0 && level)) return null;
   const chapters: LibChapterRef[] = (Array.isArray(b.chapters) ? b.chapters : []).filter((c: any) => c && Number.isInteger(c.n) && c.n >= 1).map((c: any) => ({ ...c, title: text(c.title) || `Chapter ${c.n}`, pageCount: Number(c.pageCount) || 0 }));
-  const { coverUrl, ...rest } = b;
+  const { coverUrl, coverThumbUrl, coverColors, credit, licence, licenceUrl, sourceUrl, collection: _c, level: _l, ...rest } = b;
+  const source = b.source === 'catalogue' ? 'catalogue' : b.source === 'open' ? 'open' : 'ncert';
+  const collection = collectionOf({ source, collection: b.collection });
+  const home = COLLECTIONS.find((c) => c.id === collection);
+  const own = { credit: text(credit, 200) || home?.credit, licence: text(licence, 60) || home?.licence, licenceUrl: httpUrl(licenceUrl), sourceUrl: httpUrl(sourceUrl) };
   return {
-    ...rest, source: b.source === 'catalogue' ? 'catalogue' : 'ncert', subjectLabel: text(b.subjectLabel, 60) || SUBJECT_NAMES[b.subject as LibSubject], language: b.language === 'hi' ? 'hi' : 'en',
-    publisher: text(b.publisher, 80) || 'NCERT', chapters, pageCount: Number(b.pageCount) || 0, ready: b.ready === true && chapters.some((c) => c.pageCount > 0),
+    ...rest, source, collection, subjectLabel: text(b.subjectLabel, 60) || SUBJECT_NAMES[b.subject as LibSubject], language: b.language === 'hi' ? 'hi' : 'en',
+    publisher: text(b.publisher, 80) || (source === 'ncert' ? 'NCERT' : ''), chapters, pageCount: Number(b.pageCount) || 0, ready: b.ready === true && chapters.some((c) => c.pageCount > 0),
+    ...(level ? { level } : {}),
+    ...Object.fromEntries(Object.entries(own).filter(([, v]) => v)),
     ...(coverUrl ? { coverUrl: fileUrl(coverUrl, base) } : {}),
+    ...(coverUrl && coverThumbUrl ? { coverThumbUrl: fileUrl(coverThumbUrl, base) } : {}),
+    ...(coverUrl && isColors(coverColors) ? { coverColors: { main: coverColors.main.toLowerCase(), dark: coverColors.dark.toLowerCase(), light: coverColors.light.toLowerCase() } } : {}),
   };
+}
+
+/** The library path behind a file address we serve ('/api/lib/files/books/x/cover.jpg' -> 'books/x/cover.jpg'). */
+export function relOfFileUrl(url: string | undefined): string | null {
+  if (!url) return null;
+  const at = url.indexOf('/api/lib/files/');
+  const rel = at >= 0 ? url.slice(at + '/api/lib/files/'.length) : null;
+  return rel && rel.startsWith('books/') && !rel.split('/').includes('..') ? rel : null;
 }
 
 const words = (v: unknown) => (Array.isArray(v) ? v.map((s) => text(s, 80)).filter(Boolean) : []);
@@ -221,11 +268,13 @@ export class Library {
   private bestMem: Memory<LibFigure[]>;
   private base: string;
   private listed: ShelfBook[];
+  readonly covers: CoverStore;
 
   constructor(private files: LibFiles, opts: LibraryOptions = {}) {
     const ttl = opts.ttlMs ?? 60_000;
     this.base = opts.base ?? '';
     this.listed = catalogueBooks(opts.catalogue);
+    this.covers = new CoverStore(files);
     this.catalogMem = new Memory(ttl, 2);
     this.bookMem = new Memory(ttl, 400);
     this.chapterMem = new Memory(ttl * 5, 300);
@@ -233,17 +282,40 @@ export class Library {
     this.bestMem = new Memory(ttl * 5, 200);
   }
 
-  /** Every book on the shelves: the NCERT books the ingestion knows, then the commercial books we list. */
+  /** Every book on the shelves: the hosted books the ingestion runs wrote (school books first, then the other
+   *  collections), then the famous books we list. `collections` lists the wings that have books, in shelf order. */
   catalog(): Promise<ShelfCatalog> {
     return this.catalogMem.get('catalog', async () => {
       const raw = await this.files.readJson<LibCatalog>('catalog.json').catch(() => null);
+      const more = await Promise.all(COLLECTIONS.filter((c) => c.kind === 'open').map((c) => this.files.readJson<LibCatalog>(collectionCatalogFile(c.id)).catch(() => null)));
       const byId = new Map<string, ShelfBook>();
-      for (const b of Array.isArray(raw?.books) ? raw!.books : []) { const book = ncertBook(b, this.base); if (book && !byId.has(book.id)) byId.set(book.id, book); }
+      for (const cat of [raw, ...more]) for (const b of Array.isArray(cat?.books) ? cat!.books : []) { const book = hostedBook(b, this.base); if (book && !byId.has(book.id)) byId.set(book.id, book); }
       for (const b of this.listed) if (!byId.has(b.id)) byId.set(b.id, b);
-      const books = [...byId.values()];
-      const version = createHash('sha1').update(JSON.stringify(books.map((b) => [b.id, b.ready, b.pageCount, b.chapters.length]))).digest('hex').slice(0, 12);
-      return { version: `${text(raw?.version, 40) || '0'}.${version}`, updatedAt: text(raw?.updatedAt, 40) || new Date(0).toISOString(), books };
+      const books = await this.withCovers([...byId.values()]);
+      const version = createHash('sha1').update(JSON.stringify(books.map((b) => [b.id, b.ready, b.pageCount, b.chapters.length, b.coverColors?.main ?? '']))).digest('hex').slice(0, 12);
+      const used = new Set(books.map((b) => b.collection));
+      const updated = [raw, ...more].map((c) => text(c?.updatedAt, 40)).filter(Boolean).sort().pop();
+      return { version: `${text(raw?.version, 40) || '0'}.${version}`, updatedAt: updated || new Date(0).toISOString(), books, collections: COLLECTIONS.filter((c) => used.has(c.id)) };
     });
+  }
+
+  /** Hosted books with a cover get its thumbnail and colours (made on the first request, then kept). */
+  private async withCovers<T extends ShelfBook>(books: T[]): Promise<T[]> {
+    const out = [...books];
+    let next = 0;
+    const work = async () => {
+      for (;;) {
+        const i = next++;
+        if (i >= out.length) return;
+        const b = out[i]!;
+        const coverRel = b.source !== 'catalogue' ? relOfFileUrl(b.coverUrl) : null;
+        if (!coverRel || (b.coverThumbUrl && b.coverColors)) continue;
+        const extras = await this.covers.get(b.id, coverRel);
+        if (extras) out[i] = { ...b, ...(extras.thumbRel ? { coverThumbUrl: fileUrl(extras.thumbRel, this.base) } : {}), coverColors: extras.colors };
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, work));
+    return out;
   }
 
   /** One book. A hosted book comes from its own file when it has one (it is the freshest), else from the catalogue. */
@@ -252,8 +324,8 @@ export class Library {
     return this.bookMem.get(bookId, async () => {
       const listed = (await this.catalog()).books.find((b) => b.id === bookId) ?? null;
       if (listed?.source === 'catalogue') return listed;
-      const own = ncertBook(await this.files.readJson<LibBook>(bookFile(bookId)).catch(() => null), this.base);
-      return own && own.id === bookId ? own : listed;
+      const own = hostedBook(await this.files.readJson<LibBook>(bookFile(bookId)).catch(() => null), this.base);
+      return own && own.id === bookId ? (await this.withCovers([own]))[0]! : listed;
     });
   }
 
@@ -293,7 +365,11 @@ export class Library {
     const [prev, next] = await Promise.all([i > 0 ? ref(chapter.pages[i - 1]) : edge(-1), i < chapter.pages.length - 1 ? ref(chapter.pages[i + 1]) : edge(1)]);
     return {
       ...chapter.pages[i]!, ...(prev ? { prev } : {}), ...(next ? { next } : {}),
-      book: { id: book.id, title: book.title, classLevel: book.classLevel, subject: book.subject, subjectLabel: book.subjectLabel, language: book.language, credit: book.credit, sourceUrl: book.sourceUrl },
+      book: {
+        id: book.id, title: book.title, classLevel: book.classLevel, subject: book.subject, subjectLabel: book.subjectLabel, language: book.language, publisher: book.publisher,
+        credit: book.credit, sourceUrl: book.sourceUrl, collection: book.collection,
+        ...(book.licence ? { licence: book.licence } : {}), ...(book.licenceUrl ? { licenceUrl: book.licenceUrl } : {}), ...(book.level ? { level: book.level } : {}),
+      },
       chapterTitle: chapter.title, chapterPages: chapter.pages.length,
     };
   }
