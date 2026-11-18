@@ -347,7 +347,7 @@ function Sheet({ page, side, showFigs, fig, onFig }: { page: LibPage; side: 'lef
   useLayoutEffect(() => { setSharp(!!img.current?.complete && img.current.naturalWidth > 0); }, [page.imageUrl]);
   return (
     <div className={`rd-sheet ${side} ${sharp ? 'is-sharp' : ''}`} style={{ backgroundImage: `url("${page.thumbUrl}")` }}>
-      <img ref={img} className="rd-page-img" src={page.imageUrl} alt="" decoding="async" draggable={false} onLoad={() => setSharp(true)} />
+      <img ref={img} className="rd-page-img lt-recolour" src={page.imageUrl} alt="" decoding="async" draggable={false} onLoad={() => setSharp(true)} />
       {showFigs ? page.figures.map((f) => (
         <button
           key={f.id} className={`rd-fig ${fig === f.id ? 'on' : ''}`}

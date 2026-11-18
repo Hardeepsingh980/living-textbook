@@ -18,7 +18,7 @@
 
 .legal-sheet { position: relative; max-width: 760px; margin: var(--space-6) auto var(--space-6); padding: var(--space-6) var(--space-6) var(--space-7); background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow-lg); }
 /* a strip of tape holding the sheet */
-.legal-sheet::before { content: ''; position: absolute; left: 50%; top: -12px; width: 96px; height: 24px; transform: translateX(-50%) rotate(-2deg); background: rgba(45, 45, 45, 0.16); border: 1px solid rgba(45, 45, 45, 0.25); }
+.legal-sheet::before { content: ''; position: absolute; left: 50%; top: -12px; width: 96px; height: 24px; transform: translateX(-50%) rotate(-2deg); background: color-mix(in srgb, var(--pencil) 16%, transparent); border: 1px solid var(--pencil-faint); }
 .legal-sheet h1 { font-size: 44px; transform: rotate(-1deg); transform-origin: left; }
 .legal-updated { margin-top: var(--space-2); color: var(--pencil-soft); font-size: 17px; }
 .legal-intro { margin-top: var(--space-4); font-size: 21px; line-height: 1.45; max-width: 62ch; }
@@ -35,7 +35,7 @@
 .legal-section li::marker { color: var(--marker); }
 
 .legal-foot { max-width: 760px; margin: 0 auto; padding: 0 var(--space-5) calc(var(--space-7) + var(--safe-bottom)); }
-.legal-foot nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); padding-top: var(--space-4); border-top: 2px dashed rgba(45, 45, 45, 0.25); }
+.legal-foot nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); padding-top: var(--space-4); border-top: 2px dashed var(--pencil-faint); }
 
 @media (max-width: 600px) {
   .legal-top { padding: calc(8px + var(--safe-top)) var(--space-4) 8px; gap: var(--space-1) var(--space-3); }
