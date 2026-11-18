@@ -92,7 +92,7 @@ export function SearchView({ params }: { params: URLSearchParams }) {
 
       {loading && <Working text="Looking through the books…" />}
       {!loading && state.error && <div className="sr-note-card" role="alert"><b>The search did not answer.</b><span>{state.error}</span><button type="button" className="secondary small" onClick={() => setState({ key: '' })}>Try again</button></div>}
-      {!loading && r && !best && <Empty q={q} filtered={filtered} onClear={() => setFilter({})} />}
+      {!loading && r && !best && (r.code === 'not-for-search' && r.notice ? <HeldBack notice={r.notice} /> : <Empty q={q} filtered={filtered} onClear={() => setFilter({})} />)}
 
       {!loading && r && best && (
         <div className="sr-layout">
@@ -147,7 +147,7 @@ function Best({ hit }: { hit: Hit }) {
         <p className="sr-best-from">{hit.type === 'book' ? (hit.series ? `${hit.series} · ` : '') + fromLine(hit) : fromLine(hit, true)}</p>
         {hit.type === 'concept' && hit.places && hit.places.length > 1 && (
           <ul className="sr-places" aria-label="Where it is taught">
-            {hit.places.map((p) => <li key={`${p.bookId}-${p.chapter}`}><Link to={p.url}>{SUBJECT_LABEL[p.subject]} {p.classLevel}: {p.chapterTitle}</Link></li>)}
+            {hit.places.map((p) => <li key={`${p.bookId}-${p.chapter}`}><Link to={p.url}>{[SUBJECT_LABEL[p.subject], p.grade ?? (p.classLevel || '')].filter(Boolean).join(' ')}: {p.chapterTitle}</Link></li>)}
           </ul>
         )}
         <div className="sr-actions">
@@ -156,7 +156,7 @@ function Best({ hit }: { hit: Hit }) {
           {hit.type === 'figure' && hit.pageUrl && <Link to={hit.pageUrl} className="link">Open in the book</Link>}
         </div>
         {catalogue && <p className="sr-fine">Listed only: we never show this publisher's pages. Scan your own copy to learn from it.</p>}
-        {hit.credit && (hit.type === 'figure' || hit.type === 'page') && <Credit credit={hit.credit} />}
+        {hit.credit && (hit.type === 'figure' || hit.type === 'page') && <Credit credit={hit.credit} sourceUrl={hit.sourceUrl} licence={hit.licence} licenceUrl={hit.licenceUrl} />}
       </div>
     </section>
   );
@@ -177,7 +177,7 @@ function Group({ type, hits }: { type: string; hits: Hit[] }) {
                 <span className="sr-tile-pic"><img src={h.thumbUrl} alt="" loading="lazy" decoding="async" width={h.w} height={h.h} /></span>
                 <span className="sr-tile-tags">{h.figureKind && <KindTag kind={h.figureKind} small />}{h.simScore !== undefined && <MovesWell simScore={h.simScore} />}</span>
                 <h3 className="sr-tile-title">{h.title}</h3>
-                <span className="sr-tile-from">{fromLine(h)}</span>
+                <span className="sr-tile-from">{[fromLine(h), h.credit].filter(Boolean).join(' · ')}</span>
               </Link>
             </li>
           ))}
@@ -239,6 +239,24 @@ function MakeSoon({ q }: { q: string }) {
       <p><b>Not quite it?</b> Soon you can ask for a lesson made for "{q}".</p>
       <span className="sr-soon-tag">Coming soon</span>
     </div>
+  );
+}
+
+/** The child-safety check held the query back. No "no results" here: the server's own kind words, and ways on. */
+function HeldBack({ notice }: { notice: string }) {
+  return (
+    <section className="sr-empty" aria-labelledby="sr-held-title">
+      <h2 id="sr-held-title">Let us search for something else</h2>
+      <p className="sr-empty-line" role="status">{notice}</p>
+      <p className="sr-empty-line">Try a topic from your books, or one of these:</p>
+      <ul className="sr-try">
+        {EXAMPLES.map((e) => <li key={e}><Link to={`/search?q=${encodeURIComponent(e)}`} className="pill">{e}</Link></li>)}
+      </ul>
+      <div className="sr-empty-actions">
+        <Link to="/books" className="primary"><Icon name="library" size={22} /> Open the library</Link>
+        <Link to="/diagrams" className="secondary">Browse diagrams</Link>
+      </div>
+    </section>
   );
 }
 

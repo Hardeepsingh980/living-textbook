@@ -5,12 +5,15 @@
 // have is read from API_FALLBACK (the live site, read-only), like the rest of the dev server does. The live API never
 // sends a lesson's owner, so such a lesson only counts as indexable when it is a homepage sample.
 import type { LibBook, LibCatalog, LibChapter, LibFigureKind, LibPage } from '@living-book/scene';
+import { COLLECTIONS, collectionCatalogFile, collectionOf } from '../library/catalog.js';
 import { libFiles } from '../library/files.js';
 import { store } from '../store.js';
 import catalogueBooks from '../library/catalogue/books.json';
 import { TtlCache, memo } from './cache.js';
 
 export type BookFacts = Pick<LibBook, 'id' | 'source' | 'title' | 'series' | 'authors' | 'publisher' | 'classLevel' | 'subject' | 'subjectLabel' | 'language' | 'pageCount' | 'ready' | 'sourceUrl' | 'credit' | 'spineTitle'> & {
+  /** a book without a class (classLevel 0) has a level ('College'); an open book has its licence */
+  level?: string; licence?: string; licenceUrl?: string; collection?: string;
   chapters: { n: number; title: string; pageCount: number; summary?: string; topics?: string[] }[];
 };
 export type FigureFacts = { id: string; pageId: string; label?: string; caption?: string; kind: LibFigureKind; shows: string; concepts: string[]; imageUrl: string; w: number; h: number };
@@ -40,7 +43,10 @@ function bookFacts(b: Partial<LibBook> & { id: string }): BookFacts {
   return {
     id: b.id, source: b.source ?? 'ncert', title: String(b.title ?? b.id), series: b.series, authors: b.authors, publisher: String(b.publisher ?? ''),
     classLevel: Number(b.classLevel) || 0, subject: b.subject ?? 'science', subjectLabel: String(b.subjectLabel ?? ''), language: b.language ?? 'en',
-    pageCount: Number(b.pageCount) || 0, ready: !!b.ready, sourceUrl: b.sourceUrl, credit: b.credit, spineTitle: b.spineTitle,
+    pageCount: Number(b.pageCount) || 0, ready: !!b.ready, sourceUrl: b.sourceUrl, spineTitle: b.spineTitle,
+    // the credit is the book's own; a school book whose file predates the field gets its collection's
+    credit: b.credit || COLLECTIONS.find((c) => c.id === collectionOf(b))?.credit,
+    level: b.level, licence: b.licence, licenceUrl: b.licenceUrl, collection: collectionOf(b),
     chapters: (b.chapters ?? []).filter((c) => c && Number.isFinite(Number(c.n))).map((c) => ({ n: Number(c.n), title: String(c.title ?? ''), pageCount: Number(c.pageCount) || 0, summary: c.summary, topics: c.topics })),
   };
 }
@@ -84,9 +90,11 @@ export const realFacts: Facts = {
     // the famous commercial books (listed only) first, so a hosted book with the same id wins
     // only books whose chapter list was confirmed are on the shelves (the library API applies the same rule)
     for (const b of (catalogueBooks as unknown as (LibBook & { verified?: boolean })[]) ?? []) if (b?.id && ID_RE.test(b.id) && b.verified !== false) books.set(b.id, bookFacts({ ...b, source: 'catalogue', ready: false }));
-    const cat = await libFiles.readJson<LibCatalog>('catalog.json').catch(() => null);
-    for (const b of cat?.books ?? []) if (b?.id && ID_RE.test(b.id)) books.set(b.id, bookFacts(b));
-    return { updatedAt: cat?.updatedAt ?? new Date(0).toISOString(), books };
+    // hosted books: the school books' catalog, then every other collection's (open textbooks and later ones)
+    const cats = await Promise.all(['catalog.json', ...COLLECTIONS.filter((c) => c.kind === 'open').map((c) => collectionCatalogFile(c.id))].map((f) => libFiles.readJson<LibCatalog>(f).catch(() => null)));
+    for (const cat of cats) for (const b of cat?.books ?? []) if (b?.id && ID_RE.test(b.id)) books.set(b.id, bookFacts(b));
+    const updatedAt = cats.map((c) => c?.updatedAt ?? '').filter(Boolean).sort().pop();
+    return { updatedAt: updatedAt ?? new Date(0).toISOString(), books };
   }, (v) => (v.books.size ? 5 * 60_000 : 30_000)),
 
   chapter: (bookId, n) => {

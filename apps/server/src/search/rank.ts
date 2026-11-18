@@ -2,7 +2,7 @@
 // match) and from what the query asked for (a picture, a class, a book); then the best candidates are scored for real
 // in ONE Decisions call, a "how well does this answer the search" question per candidate.
 import type { Question, DecideResult } from '../decide.js';
-import type { IxType } from './ixfile.js';
+import { subjectAndGrade, type IxType } from './ixfile.js';
 import { kindFits, type LexHit, type Scored, type SearchIndex } from './memory.js';
 import { bookTitle } from './hits.js';
 import type { ParsedQuery } from './text.js';
@@ -78,12 +78,12 @@ const short = (s: string | undefined, max: number) => { const t = (s ?? '').repl
 export function describe(ix: SearchIndex, doc: number): string {
   const d = ix.docs[doc]!;
   const b = ix.bookOf(doc);
-  const from = (ch?: number) => (b ? `${bookTitle(b)} (${b.subjectLabel}, class ${b.classLevel})${ch ? `, chapter "${short(b.chapters.find((c) => c.n === ch)?.title, 60)}"` : ''}` : '');
+  const from = (ch?: number) => (b ? `${bookTitle(b)} (${subjectAndGrade(b)})${ch ? `, chapter "${short(b.chapters.find((c) => c.n === ch)?.title, 60)}"` : ''}` : '');
   switch (d.t) {
     case 'figure': return `${KIND_SAID[d.kind] ?? 'Figure'}: "${short([d.label, d.caption].filter(Boolean).join(' ') || d.title, 130)}".${d.shows ? ` It shows: ${short(d.shows, 170)}` : ''} From ${from(d.ch)}.`;
     case 'page': return `Textbook page "${short(d.title, 80)}".${d.snip ? ` ${short(d.snip, 200)}` : ''} From ${from(d.ch)}.`;
     case 'chapter': return `Chapter ${d.ch} "${short(d.title, 90)}" of ${from()}.${d.snip ? ` ${short(d.snip, 160)}` : ''}`;
-    case 'book': return `Book "${short(d.title, 90)}": ${b ? `${b.subjectLabel} textbook for class ${b.classLevel}` : 'a textbook'}.`;
+    case 'book': return `Book "${short(d.title, 90)}": ${b ? `${b.subjectLabel} textbook ${b.classLevel ? `for class ${b.classLevel}` : b.level ? `(${b.level})` : ''}`.trim() : 'a textbook'}.`;
     case 'concept': return `Concept "${short(d.title, 70)}"${d.alt?.length ? ` (also called ${short(d.alt.slice(0, 3).join(', '), 60)})` : ''}, taught in ${from(d.occ[0]?.[1])}.`;
   }
 }
@@ -99,7 +99,7 @@ export const LEVELS = [
 export type Decide = (input: string, questions: Record<string, Question>, opts?: { label?: string; timeoutMs?: number; noFallback?: boolean }) => Promise<DecideResult<Record<string, Question>>>;
 
 export function rankingInput(pq: ParsedQuery, understood?: string, wantClass?: number): string {
-  const lines = ['A student searches a library of Indian school textbooks (classes 1 to 12). The search may be in English, Hindi or Hinglish.', `Search: "${pq.raw.trim().slice(0, 200)}"`];
+  const lines = ['A student searches a library of textbooks: Indian school books for classes 1 to 12 and open textbooks. The search may be in English, Hindi or Hinglish.', `Search: "${pq.raw.trim().slice(0, 200)}"`];
   if (understood && understood.toLowerCase() !== pq.raw.trim().toLowerCase()) lines.push(`It probably means: "${understood}"`);
   if (pq.kind) lines.push(`The student asks for a ${pq.kind === 'any' ? 'picture or diagram' : pq.kind}.`);
   if (wantClass) lines.push(`The student is in class ${wantClass}.`);

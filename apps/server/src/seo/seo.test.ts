@@ -351,3 +351,34 @@ group('cache', () => {
     expect(await within(Promise.reject(new Error('x')), 10, 0)).toBe(0);
   });
 });
+
+group('books that are not school books', () => {
+  const open = book({
+    id: 'openstax-physics', source: 'open', title: 'Physics', publisher: 'OpenStax', classLevel: 0, level: 'High school', subject: 'physics', subjectLabel: 'Physics',
+    credit: 'Physics by OpenStax, © Texas Education Agency (TEA), CC BY 4.0', licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', sourceUrl: 'https://openstax.org/details/books/physics',
+  });
+  const f = fakeFacts({ books: [open] });
+
+  it('names the book, its level, its own rights holder, credit and licence, and never NCERT', async () => {
+    const all = [await describe('/books/openstax-physics', ORIGIN, f), await describe('/books/openstax-physics/1', ORIGIN, f), await describe('/books/openstax-physics/1/2', ORIGIN, f), await describe('/diagrams/openstax-physics-01-001-f1', ORIGIN, f)];
+    for (const m of all) {
+      expect(m.status).toBe(200);
+      expect(JSON.stringify(m)).not.toMatch(/NCERT/);
+    }
+    const [bookPage, , page, fig] = all;
+    expect(bookPage!.description).toMatch(/from OpenStax/);
+    const ld = bookPage!.jsonLd[0] as any;
+    expect(ld).toMatchObject({ educationalLevel: 'High school', copyrightHolder: { name: 'OpenStax' }, creditText: open.credit, license: open.licenceUrl, isAccessibleForFree: true });
+    // no "Class 0" crumb for a book without a class
+    expect(JSON.stringify(bookPage!.jsonLd[1])).not.toMatch(/Class 0/);
+    // an open book's pages may be indexed: its licence lets anyone share them
+    expect(page!.index).toBe(true);
+    expect((fig!.jsonLd[0] as any).license).toBe(open.licenceUrl);
+  });
+
+  it('puts the book\'s own credit under a picture on its share card', async () => {
+    const r = await cardSpecFor('d/openstax-physics-01-001-f1.jpg', f);
+    expect(r?.spec.pictureNote).toBe(open.credit);
+    expect(r?.spec.tag).toMatch(/High school/);
+  });
+});

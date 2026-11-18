@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WORK, bookWorkDir } from './paths.js';
 
-const logFile = path.join(WORK, 'ingest.log');
+let logFile = path.join(WORK, 'ingest.log');
+/** A run beside the NCERT run (open books) keeps its own log. */
+export function setLogFile(file: string) { logFile = file; }
 const quiet = process.env.INGEST_QUIET === '1';
 
 export function log(line: string): void {

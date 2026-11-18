@@ -200,8 +200,8 @@ export class SearchIndex {
 
   private buildWords() {
     for (const b of this.books.values()) {
-      const set = new Set<string>(['class', String(b.classLevel)]);
-      for (const w of [...SUBJECT_WORDS[b.subject] ?? [], b.subjectLabel, b.series ?? '', b.title, b.source === 'ncert' ? 'ncert' : b.publisher]) for (const t of nameTokens(w)) set.add(t);
+      const set = new Set<string>(b.classLevel ? ['class', String(b.classLevel)] : []);
+      for (const w of [...SUBJECT_WORDS[b.subject] ?? [], b.subjectLabel, b.series ?? '', b.title, b.publisher, b.level ?? '']) for (const t of nameTokens(w)) set.add(t);
       this.bookWords.set(b.id, set);
     }
     this.docs.forEach((d, i) => {
@@ -212,7 +212,7 @@ export class SearchIndex {
         if (nums.length) this.addEntry(i, 'label', d.label!, nums);
         for (const k of d.tags) { this.addEntry(i, 'tag', '', k.split(' ')); this.tag(k, i); }
       } else if (d.t === 'page' || d.t === 'chapter') for (const k of d.tags) { this.addEntry(i, 'tag', '', k.split(' ')); if (d.t === 'page') this.tag(k, i); }
-      else if (d.t === 'book') { const b = this.books.get(d.b); if (b) this.addEntry(i, 'alias', `${b.subjectLabel} ${b.classLevel}`); }
+      else if (d.t === 'book') { const b = this.books.get(d.b); if (b) this.addEntry(i, 'alias', `${b.subjectLabel} ${b.classLevel || b.level || ''}`.trim()); }
     });
     const E = this.eDoc.length;
     this.vocab = [...this.postings.keys()].sort();

@@ -27,6 +27,9 @@ export type PageMeta = {
 };
 
 export const indexNcertPages = () => process.env.INDEX_NCERT_PAGES === '1';
+/** May search engines index a reader's page of this book? Open-licence books: yes, their licence lets anyone share
+ *  them. School books: only when INDEX_NCERT_PAGES=1 (the permission request is pending). Listed books have no pages. */
+export const pagesIndexable = (b: { source: string }) => b.source === 'open' || (b.source === 'ncert' && indexNcertPages());
 export function canonicalOrigin(origin: string): string {
   const o = (process.env.PUBLIC_ORIGIN || origin || '').trim().replace(/\/+$/, '');
   // the origin comes from the Host header when PUBLIC_ORIGIN is not set: accept only a plain scheme://host[:port]
@@ -43,8 +46,8 @@ type Static = { title: string; ogTitle?: string; description: string; index: boo
 const STATIC: Record<string, Static> = {
   '/': { title: `${SITE}: school book pages that come alive`, ogTitle: 'Your school book, alive on the page', description: DEFAULT_DESC, index: true, card: 'home' },
   '/scan': { title: `Scan a page | ${SITE}`, description: 'Point your camera at a page of your school book. In about 15 seconds it becomes a lesson on the paper.', index: false, card: 's/scan' },
-  '/books': { title: `NCERT books for classes 1 to 12 | ${SITE}`, ogTitle: 'NCERT books for classes 1 to 12', description: 'Pick a class and take a book from the shelf. Open any page and learn it as a lesson that moves, with a tutor who explains it.', index: true, card: 's/books' },
-  '/diagrams': { title: `Diagrams, graphs and charts from NCERT books | ${SITE}`, ogTitle: 'Diagrams, graphs and charts', description: 'Find a diagram, a graph or a chart from NCERT books for classes 1 to 12, and see it move on the page.', index: true, card: 's/diagrams' },
+  '/books': { title: `The library: school books, open textbooks and more | ${SITE}`, ogTitle: 'A library of books that come alive', description: 'School books for classes 1 to 12, free open textbooks and more. Take a book from the shelf, open any page and learn it as a lesson that moves, with a tutor who explains it.', index: true, card: 's/books' },
+  '/diagrams': { title: `Diagrams, graphs and charts from the library's books | ${SITE}`, ogTitle: 'Diagrams, graphs and charts', description: 'Find a diagram, a graph or a chart from the books in the library, and see it move on the page.', index: true, card: 's/diagrams' },
   '/search': { title: `Search | ${SITE}`, description: 'Find a concept, a diagram or a chapter. Type in English, Hindi or Hinglish.', index: false, card: 's/search' },
   '/developers': { title: `For developers | ${SITE}`, ogTitle: 'Living Textbook for developers', description: 'Add Living Textbook to your learning app with one script tag or a REST API. A photo of a page goes in, a lesson that moves comes out.', index: true, card: 's/developers' },
   '/privacy': { title: `Privacy policy | ${SITE}`, description: 'What Living Textbook collects, why, where it goes, how long we keep it and how you can delete it.', index: true, card: 's/privacy' },
@@ -56,7 +59,7 @@ const STATIC: Record<string, Static> = {
 /** The text a static card shows, for the card renderer (title, line under it). */
 export const STATIC_CARDS: Record<string, { title: string; sub: string; tag: string }> = {
   home: { title: 'Your school book, alive on the page', sub: 'Point your phone at a page. In about 15 seconds its diagram moves on the paper.', tag: 'Scan any page' },
-  'books': { title: 'NCERT books for classes 1 to 12', sub: 'Take a book from the shelf. Any page becomes a lesson.', tag: 'The library' },
+  'books': { title: 'School books, open textbooks and more', sub: 'Take a book from the shelf. Any page becomes a lesson.', tag: 'The library' },
   'diagrams': { title: 'Diagrams, graphs and charts', sub: 'Find a figure from your book and see it move.', tag: 'Diagrams' },
   'scan': { title: 'Scan a page of your book', sub: 'In about 15 seconds it becomes a lesson on the paper.', tag: 'Scan' },
   'search': { title: 'Find a concept, a diagram or a chapter', sub: 'Type in English, Hindi or Hinglish.', tag: 'Search' },
@@ -73,7 +76,16 @@ export function bookName(b: BookFacts): string {
   return /class\s*\d|कक्षा/i.test(title) || !b.classLevel ? title : `${title}, Class ${b.classLevel}`;
 }
 const bookShort = (b: BookFacts) => (b.classLevel ? `${b.series ? `${b.series} ` : ''}${b.subjectLabel || b.title}, Class ${b.classLevel}` : b.title);
-const publisherOf = (b: BookFacts) => b.publisher || (b.source === 'ncert' ? 'NCERT' : '');
+/** The book's own publisher; never a guess. */
+const publisherOf = (b: BookFacts) => b.publisher || '';
+/** schema.org educationalLevel: 'Class 10', or a book's level ('College') when it has no class. */
+const levelOf = (b: BookFacts) => (b.classLevel ? `Class ${b.classLevel}` : b.level || '');
+/** Who holds the copyright, the credit line and the licence, as the book itself says. */
+const rightsOf = (b: BookFacts) => ({
+  ...(publisherOf(b) ? { copyrightHolder: { '@type': 'Organization', name: publisherOf(b) } } : {}),
+  ...(b.credit ? { creditText: b.credit } : {}),
+  ...(b.licenceUrl ? { license: b.licenceUrl } : {}),
+});
 const lang = (b: BookFacts) => (b.language === 'hi' ? 'hi' : 'en');
 
 export function splitPath(raw: string): { path: string; query: URLSearchParams } {
@@ -151,8 +163,8 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
       const description = book.source === 'catalogue'
         ? `The ${k} chapters of ${name}, with the topics in each. Point your phone at a page of your own copy and it comes alive.`
         : book.ready
-          ? `Read ${publisherOf(book) || 'NCERT'} ${name} page by page. Open any page and it becomes a lesson that moves, with a tutor who explains it.${k ? ` ${k} chapters.` : ''}`
-          : `${name} from ${publisherOf(book) || 'NCERT'}${k ? `, with its ${k} chapters` : ''}. Its pages are being added to the library.`;
+          ? `Read ${name}${publisherOf(book) ? ` from ${publisherOf(book)}` : ''} page by page. Open any page and it becomes a lesson that moves, with a tutor who explains it.${k ? ` ${k} chapters.` : ''}`
+          : `${name}${publisherOf(book) ? ` from ${publisherOf(book)}` : ''}${k ? `, with its ${k} chapters` : ''}. Its pages are being added to the library.`;
       const image = abs(cardPath(`b/${book.id}`, [name, book.classLevel, book.subjectLabel, book.source, publisherOf(book)]));
       return {
         title: `${name} | ${SITE}`, ogTitle: name, description: plain(description, 200), canonical: abs(bookPath), image, imageAlt: `The cover of ${name}`,
@@ -161,13 +173,13 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
           '@context': 'https://schema.org', ...bookLd, image,
           ...(book.authors?.length ? { author: book.authors.map((a) => ({ '@type': 'Person', name: a })) } : publisherOf(book) ? { author: { '@type': 'Organization', name: publisherOf(book) } } : {}),
           ...(publisherOf(book) ? { publisher: { '@type': 'Organization', name: publisherOf(book) } } : {}),
-          ...(book.classLevel ? { educationalLevel: `Class ${book.classLevel}` } : {}),
+          ...(levelOf(book) ? { educationalLevel: levelOf(book) } : {}),
           ...(book.subjectLabel ? { about: book.subjectLabel } : {}),
           ...(book.pageCount ? { numberOfPages: book.pageCount } : {}),
-          ...(book.source === 'ncert' ? { isAccessibleForFree: true } : {}),
+          ...(book.source !== 'catalogue' ? { isAccessibleForFree: true, ...rightsOf(book) } : {}),
           ...(book.sourceUrl && /^https?:\/\//.test(book.sourceUrl) ? { sameAs: book.sourceUrl } : {}),
           hasPart: book.chapters.slice(0, 50).map((c) => ({ '@type': 'Chapter', name: c.title, position: c.n, url: abs(`${bookPath}/${c.n}`) })),
-        }, crumbs([['Books', '/books'], [`Class ${book.classLevel}`, `/books?class=${book.classLevel}`], [name, bookPath]])],
+        }, crumbs([['Books', '/books'], ...(book.classLevel ? [[`Class ${book.classLevel}`, `/books?class=${book.classLevel}`] as [string, string]] : []), [name, bookPath]])],
       };
     }
 
@@ -186,13 +198,13 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
         type: 'article', index: true, status: 200, ...base,
         jsonLd: [{
           '@context': 'https://schema.org', '@type': 'LearningResource', name: chName, description, url: abs(chPath), image, inLanguage: lang(book),
-          learningResourceType: 'Chapter', position: ch.n, ...(book.classLevel ? { educationalLevel: `Class ${book.classLevel}` } : {}),
-          ...(ch.topics.length ? { teaches: ch.topics.slice(0, 20) } : {}), isPartOf: bookLd, ...(book.source === 'ncert' ? { isAccessibleForFree: true } : {}),
+          learningResourceType: 'Chapter', position: ch.n, ...(levelOf(book) ? { educationalLevel: levelOf(book) } : {}),
+          ...(ch.topics.length ? { teaches: ch.topics.slice(0, 20) } : {}), isPartOf: bookLd, ...(book.source !== 'catalogue' ? { isAccessibleForFree: true, ...rightsOf(book) } : {}),
         }, crumbs([['Books', '/books'], [name, bookPath], [chName, chPath]])],
       };
     }
 
-    // a reader's page: the scanned NCERT page itself
+    // a reader's page: the book's own page itself
     const pageSeg = seg[3]!;
     const pn = /^\d{1,3}$/.test(pageSeg) ? Number(pageSeg) : parsePageId(pageSeg)?.n;
     const page: PageFacts | undefined = pn ? ch.pages.find((p) => p.n === pn) : undefined;
@@ -201,11 +213,11 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
     const pageName = `Page ${page.printed || page.n}${page.title ? `: ${page.title}` : ''}`;
     const description = plain(`${page.summary || `A page of ${chName}, from ${name}.`} Open it as a lesson that moves, with a tutor who explains it.`, 200);
     const image = abs(cardPath(`p/${page.id}`, [pageName, ch.title, name]));
-    const index = indexNcertPages() && book.source === 'ncert';
+    const index = pagesIndexable(book);
     return {
       title: `${pageName} | ${chName} | ${bookShort(book)}`, ogTitle: `${pageName}, ${chName}`, description, canonical: abs(pPath), image, imageAlt: `${pageName} of ${chName}, from ${name}`,
       type: 'article', index, status: 200, ...base,
-      jsonLd: index ? [{ '@context': 'https://schema.org', '@type': 'LearningResource', name: `${pageName}, ${chName}`, description, url: abs(pPath), image, inLanguage: lang(book), learningResourceType: 'Textbook page', isPartOf: { '@type': 'LearningResource', name: chName, url: abs(chPath) }, copyrightHolder: { '@type': 'Organization', name: publisherOf(book) || 'NCERT' } }] : [],
+      jsonLd: index ? [{ '@context': 'https://schema.org', '@type': 'LearningResource', name: `${pageName}, ${chName}`, description, url: abs(pPath), image, inLanguage: lang(book), learningResourceType: 'Textbook page', isPartOf: { '@type': 'LearningResource', name: chName, url: abs(chPath) }, ...rightsOf(book) }] : [],
     };
   }
 
@@ -232,10 +244,10 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
       type: 'article', index: true, status: 200, locale: book.language === 'hi' ? 'hi_IN' : 'en_IN',
       jsonLd: [{
         '@context': 'https://schema.org', '@type': 'LearningResource', name: figTitle, description, url: abs(fPath), image: figImage, inLanguage: lang(book),
-        learningResourceType: kindWord[0]!.toUpperCase() + kindWord.slice(1), ...(book.classLevel ? { educationalLevel: `Class ${book.classLevel}` } : {}),
+        learningResourceType: kindWord[0]!.toUpperCase() + kindWord.slice(1), ...(levelOf(book) ? { educationalLevel: levelOf(book) } : {}),
         ...(fig.concepts.length ? { teaches: fig.concepts.slice(0, 12) } : {}),
         isPartOf: { '@type': 'LearningResource', name: `Chapter ${ch.n}: ${ch.title}`, url: abs(`/books/${encodeURIComponent(book.id)}/${ch.n}`) },
-        copyrightHolder: { '@type': 'Organization', name: publisherOf(book) || 'NCERT' }, creditText: book.credit || '© NCERT',
+        ...rightsOf(book),
       }],
     };
   }

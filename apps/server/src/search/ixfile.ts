@@ -17,7 +17,16 @@ export type IxBook = {
   id: string; source: LibSource; title: string; series?: string; classLevel: number; subject: LibSubject; subjectLabel: string;
   language: LibLanguage; publisher: string; ready: boolean; credit?: string; sourceUrl?: string; coverUrl?: string;
   chapters: { n: number; title: string; pageCount: number }[];
+  /** books outside classes 1..12 have classLevel 0 and a level ('College') */
+  level?: string; collection?: string; licence?: string; licenceUrl?: string;
 };
+
+/** Where a book stands, in words: 'class 10', or its level ('College') for a book without a class. */
+export const gradeOf = (b: Pick<IxBook, 'classLevel' | 'level'>, capital = false) => (b.classLevel ? `${capital ? 'Class' : 'class'} ${b.classLevel}` : b.level ?? '');
+/** 'Science, class 10' or 'Biology, College': the subject and where the book stands. */
+export const subjectAndGrade = (b: Pick<IxBook, 'classLevel' | 'level' | 'subjectLabel'>, capital = false) => [b.subjectLabel, gradeOf(b, capital)].filter(Boolean).join(', ');
+/** For ordering books from easy to hard: a book without a class comes after class 12. */
+export const gradeRank = (b: Pick<IxBook, 'classLevel'>) => b.classLevel || 13;
 
 /** where a concept is taught: book, chapter, page in the chapter (0: named for the chapter as a whole) */
 export type Occ = [bookId: string, chapter: number, page: number];

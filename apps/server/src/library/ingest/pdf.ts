@@ -67,6 +67,20 @@ export async function renderPages(file: string, first: number, last: number, wid
   return out;
 }
 
+/** Pages first..last of a PDF as a PDF of their own (a chapter of a book that is one file). pdfseparate writes one
+ *  file per page into tmpDir, pdfunite joins them. Nothing in the PDF is run. */
+export async function extractPages(file: string, first: number, last: number, out: string, tmpDir: string): Promise<void> {
+  await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  await fs.promises.mkdir(tmpDir, { recursive: true });
+  await run('pdfseparate', ['-f', String(first), '-l', String(last), file, path.join(tmpDir, 'p-%d.pdf')], 60_000 + 2_000 * (last - first + 1));
+  const parts = Array.from({ length: last - first + 1 }, (_, i) => path.join(tmpDir, `p-${first + i}.pdf`));
+  for (const p of parts) if (!fs.existsSync(p)) throw new Error(`pdfseparate made no page ${path.basename(p)}`);
+  await fs.promises.mkdir(path.dirname(out), { recursive: true });
+  if (parts.length === 1) await fs.promises.copyFile(parts[0]!, out);
+  else await run('pdfunite', [...parts, out], 60_000 + 1_000 * parts.length);
+  await fs.promises.rm(tmpDir, { recursive: true, force: true });
+}
+
 /** The text of every page, in reading order, limited to the visible page (the crop box). Printer's notes outside the
  *  crop box (file name, date stamps) are left out this way. One string per page. */
 export async function pageTexts(file: string, info: PdfInfo): Promise<string[]> {
