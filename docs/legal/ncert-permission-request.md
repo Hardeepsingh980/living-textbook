@@ -36,7 +36,7 @@ We are [PLACEHOLDER: legal name of the sender's company], an education technolog
 
 We want to add a library of NCERT textbooks to the app. We read the NCERT advisory of April 2024 and the press release of June 2026 about copyright. We understand that we need your permission to show NCERT pages in our app. We ask for that permission with this letter.
 
-**How we would use NCERT pages**
+**How we will use NCERT pages**
 
 1. The app shows the page images of an NCERT textbook in a reader, one page at a time, as NCERT publishes them.
 2. Each page carries the credit "© NCERT" and a link to https://ncert.nic.in, where students can download the book.

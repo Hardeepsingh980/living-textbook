@@ -282,7 +282,7 @@ export const LEGAL_PAGES: Record<LegalPageId, LegalPage> = {
       },
       {
         id: 'know',
-        heading: 'Things you should know',
+        heading: 'Things to know',
         body: [[
           'The microphone turns on when a lesson starts, after the browser asks for permission the first time. The sound goes to Google\'s Gemini service in the United States so that the tutor can answer. We do not save the sound, but we keep the words of the child\'s questions.',
           'We keep the photos of the scanned pages. Anyone who has the link to a lesson can see the lesson and the photo. Make sure that a photo shows only the book page, not a face or a name.',
