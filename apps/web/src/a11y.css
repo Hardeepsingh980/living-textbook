@@ -33,6 +33,11 @@ main:focus-visible, [tabindex="-1"]:focus-visible { outline: none; }
 :root[data-motion="reduced"] .page-canvas { clip-path: none; transition: opacity 200ms linear !important; }
 :root[data-motion="reduced"] .experience.on-camera.found .page-layer::after { border-color: color-mix(in srgb, var(--marker) 85%, transparent); }
 
+/* ---- pictures of the page are recoloured for the reader's colour vision (filters: lib/a11y.ts) */
+:root[data-cvd="protanopia"] :is(.page-photo, .lt-recolour) { filter: url(#lt-recolour-protanopia); }
+:root[data-cvd="deuteranopia"] :is(.page-photo, .lt-recolour) { filter: url(#lt-recolour-deuteranopia); }
+:root[data-cvd="tritanopia"] :is(.page-photo, .lt-recolour) { filter: url(#lt-recolour-tritanopia); }
+
 /* ---- high contrast: no paper grain, heavier lines, solid outlines on every control */
 :root[data-contrast="high"] .paper, :root[data-contrast="high"] body { background-image: none !important; }
 :root[data-contrast="high"] :is(.primary, .secondary, .pill, .round, .chip, .seal, .caption, .title-pill, .note-pill, .card, .knob-panel, .quiz-option, .a11y-choice, .a11y-preset, .search-bar) { border-width: 3px; border-style: solid; }

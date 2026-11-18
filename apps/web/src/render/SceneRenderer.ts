@@ -1,7 +1,8 @@
 // PixiJS renderer for LivingScene. Draws resolved elements each frame into a page-sized canvas (page units = pixels),
 // which the presentation layer then warps onto the physical page (AR), the frozen capture (photo) or the screen (flat).
-import { Application, Container, Sprite, Texture, Graphics, Text, TextStyle, Rectangle, Assets, BlurFilter } from 'pixi.js';
-import { SceneRuntime, renderTemplate, compile, type Scene, type Element, type ResolvedElement, type BoxT } from '@living-book/scene';
+import { Application, Container, Sprite, Texture, Graphics, Text, TextStyle, Rectangle, Assets, BlurFilter, ColorMatrixFilter, FillPattern } from 'pixi.js';
+import { SceneRuntime, renderTemplate, compile, createColourMapper, parseColour, colourNumber, formatColour, contrastRatio, readableOn, relativeLuminance, daltonizeValues, type Scene, type Element, type ResolvedElement, type BoxT, type ColourMapper } from '@living-book/scene';
+import { getA11y, onA11yChange, type ReaderA11y } from '../lib/a11y';
 
 export type RendererOptions = {
   scene: Scene;
@@ -13,6 +14,8 @@ export type RendererOptions = {
 };
 
 const SKETCH = '"Kalam", "Patrick Hand", "Noto Sans Devanagari", system-ui, sans-serif';
+// the clear faces a reader can choose instead of the handwritten one (loaded by lib/a11y.ts)
+const CLEAR: Record<string, string> = { dyslexia: '"Lexend", "Noto Sans Devanagari", system-ui, sans-serif', legible: '"Atkinson Hyperlegible Next", "Noto Sans Devanagari", system-ui, sans-serif' };
 const FONT: Record<string, string> = { sans: SKETCH, serif: SKETCH, rounded: SKETCH, mono: 'ui-monospace, Menlo, monospace', sketch: SKETCH };
 const PENCIL = 0x2d2d2d, MARKER = 0xff4d4d, PAPER = 0xffffff;
 /** A hand-drawn rectangle: bowed sides and corners that overshoot a little, deterministic per seed. */
@@ -32,7 +35,24 @@ function paperCard(g: Graphics, x: number, y: number, w: number, h: number, fill
   roughRect(g, x, y, w, h, seed); g.fill({ color: fill }).stroke({ color: PENCIL, width: border, join: 'round' });
 }
 
-const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SYSTEM_CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// With "patterns" on, each colour of a scene also gets its own fill pattern, line style and marker shape, chosen by
+// the colour's group number, so two parts never differ by colour alone.
+const PATTERNS = ['diag', 'dots', 'cross', 'horiz', 'vert', 'back'] as const;
+const LINES = ['solid', 'dash', 'dot', 'dashdot'] as const;
+const MARKERS = ['circle', 'square', 'triangle', 'diamond', 'bar'] as const;
+type LineStyle = (typeof LINES)[number];
+type MarkerShape = (typeof MARKERS)[number];
+
+/** Every colour a scene names, in the order it names them (the colour mapper groups them from this). */
+function sceneColours(scene: Scene): string[] {
+  const out: string[] = [];
+  const add = (v: unknown) => { if (typeof v === 'string' && v) out.push(v); };
+  for (const el of scene.elements) { const e = el as Record<string, unknown>; add(e.fill); add(e.stroke); add(e.color); add(e.bg); add(e.tint); }
+  return out;
+}
+const hexOf = (n: number) => `#${(n & 0xffffff).toString(16).padStart(6, '0')}`;
 
 type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; spin: number; g: Graphics; pathT?: number };
 
@@ -64,10 +84,87 @@ export class SceneRenderer {
   opts: RendererOptions;
   fps = 0;
   private frames = 0; private fpsT = 0;
+  // the reader's accessibility settings, applied when drawing (the scene itself never changes)
+  private a11y: ReaderA11y = getA11y();
+  private mapper!: ColourMapper;
+  private calm = SYSTEM_CALM;
+  private ink = { marker: MARKER, pencil: PENCIL };
+  private dalton: ColorMatrixFilter | null = null;
+  private fills = new Map<string, FillPattern>();
+  private offA11y: (() => void) | null = null;
+  private calmStep = -2; private calmSeen = -1;
 
   constructor(opts: RendererOptions) {
     this.opts = opts;
     this.runtime = new SceneRuntime(opts.scene);
+    this.useProfile(getA11y(), false);
+  }
+
+  /** Take the reader's settings: colours for their colour vision, patterns, contrast, text, calm. A change while the
+   *  lesson runs redraws everything from the scene, which is untouched. */
+  private useProfile(p: ReaderA11y, rebuild: boolean) {
+    this.a11y = p;
+    this.calm = SYSTEM_CALM || p.motion === 'reduced';
+    this.mapper = createColourMapper(p.colourVision, sceneColours(this.scene));
+    if (typeof document !== 'undefined') {
+      const css = getComputedStyle(document.documentElement);
+      const tok = (name: string, fallback: number) => { const c = parseColour(css.getPropertyValue(name).trim()); return c ? colourNumber(c) : fallback; };
+      this.ink = { marker: tok('--marker', MARKER), pencil: tok('--pencil', PENCIL) };
+    }
+    const values = daltonizeValues(p.colourVision);
+    if (values) { this.dalton = new ColorMatrixFilter(); this.dalton.matrix = values as any; } else this.dalton = null;
+    for (const f of this.fills.values()) f.texture.destroy(true);
+    this.fills.clear();
+    if (!rebuild || !this.app) return;
+    this.shadowLayer.filters = this.calm ? [] : [new BlurFilter({ strength: 7, quality: 2, resolution: 0.5 })];
+    for (const n of this.nodes.values()) n.destroy({ children: true });
+    for (const sh of this.shadows.values()) sh.destroy();
+    this.nodes.clear(); this.shadows.clear(); this.particles.clear(); this.calmSeen = -1;
+  }
+
+  // ---- drawing for this reader
+  private get patterns() { return this.a11y.patterns; }
+  private get strong() { return this.a11y.contrast === 'high'; }
+  /** A scene colour as this reader should see it. */
+  private col<T extends string | undefined>(c: T): T { return (c ? this.mapper.map(c) : c) as T; }
+  private colN(n: number): number { const m = this.mapper.map(hexOf(n)); const p = parseColour(m); return p ? colourNumber(p) : n; }
+  private group(c: string | number | undefined): number { return c === undefined ? -1 : this.mapper.group(typeof c === 'number' ? hexOf(c) : c); }
+  /** Lines get thicker with high contrast. */
+  private sw(w: number) { return this.strong ? Math.max(5, w * 1.6) : w; }
+  /** Text grows with the reader's text size (a little more with high contrast). */
+  private ts(size: number) { return size * Math.min(1.5, this.a11y.textScale) * (this.strong ? 1.08 : 1); }
+  private fontFor(face: string) { return CLEAR[this.a11y.font] ?? face; }
+  private textExtras(size: number) { return this.a11y.spacing === 'wide' ? { letterSpacing: size * 0.05, lineHeight: size * 1.5 } : {}; }
+  private lineStyle(colour: string | undefined, dashed = false): LineStyle {
+    if (!this.patterns) return dashed ? 'dash' : 'solid';
+    const g = this.group(colour);
+    const st = g < 0 ? 'solid' : LINES[g % LINES.length]!;
+    return dashed && st === 'solid' ? 'dash' : st;
+  }
+  private markerOf(colour: string | number | undefined): MarkerShape { const g = this.group(colour); return MARKERS[(g < 0 ? 0 : g) % MARKERS.length]!; }
+  /** A repeating pattern drawn over a fill: dark lines on a light fill, light lines on a dark one. */
+  private fillPattern(colour: string): FillPattern | null {
+    const g = this.group(colour); if (g < 0) return null;
+    const kind = PATTERNS[g % PATTERNS.length]!;
+    const rgb = parseColour(colour); if (!rgb) return null;
+    const light = relativeLuminance(rgb) > 0.35;
+    const key = `${kind}-${light ? 'd' : 'l'}`;
+    let f = this.fills.get(key);
+    if (!f) {
+      const N = 16, c = document.createElement('canvas'); c.width = c.height = N;
+      const x = c.getContext('2d')!;
+      x.strokeStyle = x.fillStyle = light ? 'rgba(20,20,20,0.6)' : 'rgba(255,255,255,0.75)'; x.lineWidth = 2.5; x.lineCap = 'square';
+      const line = (a: number, b: number, cc: number, d: number) => { x.beginPath(); x.moveTo(a, b); x.lineTo(cc, d); x.stroke(); };
+      if (kind === 'diag') { line(0, N, N, 0); line(-N / 2, N / 2, N / 2, -N / 2); line(N / 2, N * 1.5, N * 1.5, N / 2); }
+      else if (kind === 'back') { line(0, 0, N, N); line(-N / 2, N / 2, N / 2, N * 1.5); line(N / 2, -N / 2, N * 1.5, N / 2); }
+      else if (kind === 'cross') { line(0, N, N, 0); line(0, 0, N, N); }
+      else if (kind === 'horiz') line(0, N / 2, N, N / 2);
+      else if (kind === 'vert') line(N / 2, 0, N / 2, N);
+      else { x.beginPath(); x.arc(N / 2, N / 2, 3, 0, Math.PI * 2); x.fill(); }
+      f = new FillPattern(Texture.from(c), 'repeat');
+      this.fills.set(key, f);
+    }
+    return f;
   }
 
   get scene() { return this.opts.scene; }
@@ -79,11 +176,12 @@ export class SceneRenderer {
     await this.app.init({ canvas, width: w, height: h, backgroundAlpha: 0, antialias: true, resolution: this.opts.resolution ?? 0.75, autoDensity: false, preference: 'webgl' });
     this.app.stage.addChild(this.root);
     this.root.addChild(this.shadowLayer, this.layers.under, this.layers.over, this.layers.fx);
-    if (!REDUCED_MOTION) this.shadowLayer.filters = [new BlurFilter({ strength: 7, quality: 2, resolution: 0.5 })];
+    this.offA11y = onA11yChange((p) => this.useProfile(p, true));
+    if (!this.calm) this.shadowLayer.filters = [new BlurFilter({ strength: 7, quality: 2, resolution: 0.5 })];
     if (this.opts.pageImage) this.pageTexture = Texture.from(this.opts.pageImage as any);
     // notes are measured in the hand-drawn face: wait (briefly) for it, and measure again whenever a face arrives late,
     // so a note whose text never changes is not left cut to the width of a fallback font
-    const fonts = Promise.all(['Kalam', 'Patrick Hand'].map((f) => document.fonts?.load(`32px "${f}"`).catch(() => null)));
+    const fonts = Promise.all(['Kalam', 'Patrick Hand', ...(this.a11y.font === 'dyslexia' ? ['Lexend'] : this.a11y.font === 'legible' ? ['Atkinson Hyperlegible Next'] : [])].map((f) => document.fonts?.load(`32px "${f}"`).catch(() => null)));
     await this.loadAssets();
     await Promise.race([fonts, new Promise((r) => setTimeout(r, 1500))]);
     document.fonts?.addEventListener?.('loadingdone', this.remeasure);
@@ -101,10 +199,10 @@ export class SceneRenderer {
     if (!text) return;
     const el = elementId ? this.scene.elements.find((e) => e.id === elementId) : undefined;
     const node = new Container();
-    const t = new Text({ text, style: new TextStyle({ fontFamily: SKETCH, fontSize: 30, fill: '#2d2d2d', wordWrap: true, wordWrapWidth: Math.min(this.scene.page.w * 0.55, 460), align: 'center', lineHeight: 36 }) });
+    const t = new Text({ text, style: new TextStyle({ fontFamily: this.fontFor(SKETCH), fontSize: this.ts(30), fill: '#2d2d2d', wordWrap: true, wordWrapWidth: Math.min(this.scene.page.w * 0.55, 460), align: 'center', lineHeight: this.ts(36), ...this.textExtras(this.ts(30)) }) });
     t.resolution = 2; t.anchor.set(0.5);
     const pad = 18, w = t.width + pad * 2, h = t.height + pad * 1.4;
-    const g = new Graphics().roundRect(-w / 2, -h / 2, w, h, 18).fill({ color: 0xffffff }).stroke({ color: 0x333333, width: 3 });
+    const g = new Graphics().roundRect(-w / 2, -h / 2, w, h, 18).fill({ color: 0xffffff }).stroke({ color: 0x333333, width: this.sw(3) });
     node.addChild(g, t);
     let x = this.scene.page.w / 2, y = 120;
     const target = el ? this.nodes.get(el.id) : undefined;
@@ -169,7 +267,15 @@ export class SceneRenderer {
     const now = performance.now() / 1000;
     const dt = this.lastTime ? Math.min(now - this.lastTime, 0.1) : 0;
     this.lastTime = now;
-    this.runtime.tick(dt);
+    // calm: nothing moves on its own. The clock only jumps: a new step (or something newly shown) goes straight to how
+    // its animations end, and a step that plays its simulation shows where it ends
+    let tick = dt;
+    if (this.calm) {
+      tick = 0;
+      if (this.runtime.stepIndex !== this.calmStep || this.calmSeen !== this.nodes.size) { this.calmStep = this.runtime.stepIndex; this.calmSeen = this.nodes.size; tick = 600; }
+      if (this.runtime.playing) tick = 600;
+    }
+    this.runtime.tick(tick);
     const resolved = this.runtime.frame();
     const seen = new Set<string>();
     this.hitAreas.clear();
@@ -220,15 +326,27 @@ export class SceneRenderer {
   }
 
   private makeText(el: Extract<Element, { type: 'label' | 'bubble' }>) {
-    const size = Math.max(30, el.size * 1.12); // readable at phone size: nothing smaller than 30 page units
+    const size = this.ts(Math.max(30, el.size * 1.12)); // readable at phone size: nothing smaller than 30 page units
+    const grow = size / Math.max(30, el.size * 1.12);   // larger text gets a wider line, so it wraps as it did
     const style = new TextStyle({
-      fontFamily: FONT[this.scene.style.font] ?? SKETCH, fontSize: size, fill: el.type === 'label' ? el.color : '#2d2d2d', fontWeight: el.type === 'label' && el.weight === 'bold' ? 'bold' : 'normal',
-      wordWrap: true, wordWrapWidth: el.type === 'label' ? (el.maxW ?? this.scene.page.w * 0.6) : Math.min(this.scene.page.w * 0.5, 420), align: el.type === 'label' ? el.align : 'center', lineHeight: size * 1.25,
+      fontFamily: this.fontFor(FONT[this.scene.style.font] ?? SKETCH), fontSize: size, fill: el.type === 'label' ? this.labelInk(el) : '#2d2d2d', fontWeight: el.type === 'label' && el.weight === 'bold' ? 'bold' : 'normal',
+      wordWrap: true, wordWrapWidth: (el.type === 'label' ? (el.maxW ?? this.scene.page.w * 0.6) : Math.min(this.scene.page.w * 0.5, 420)) * Math.min(grow, 1.3), align: el.type === 'label' ? el.align : 'center', lineHeight: size * 1.25,
+      ...this.textExtras(size),
     });
     const t = new Text({ text: '', style });
     t.label = 'text';
     t.resolution = 2;
     return t;
+  }
+
+  /** A label's text colour for this reader: remapped, and swapped for pencil or white when it would not read on its card. */
+  private labelBg(el: Extract<Element, { type: 'label' }>): string { return el.bg && !/^(none|transparent)$/i.test(el.bg) ? this.col(el.bg) : '#ffffff'; }
+  private labelInk(el: Extract<Element, { type: 'label' }>): string {
+    const ink = this.col(el.color);
+    if (this.a11y.colourVision === 'default' && !this.strong) return ink;
+    const fg = parseColour(ink), bg = parseColour(this.labelBg(el));
+    if (!fg || !bg) return ink;
+    return contrastRatio(fg, bg) >= (this.strong ? 7 : 4.5) ? ink : formatColour(readableOn(bg));
   }
 
   private update(node: Container, r: ResolvedElement, dt: number) {
@@ -244,10 +362,13 @@ export class SceneRenderer {
         const w = r.w ?? s.texture.width, h = r.h ?? (r.w ? (r.w * s.texture.height) / Math.max(1, s.texture.width) : s.texture.height);
         const tw = Math.max(1, s.texture.width), th = Math.max(1, s.texture.height), fit = Math.min(w / tw, h / th);
         s.width = tw * fit * r.scale * (el.flip ? -1 : 1); s.height = th * fit * r.scale;
-        if (el.tint) s.tint = el.tint;
+        if (el.tint) s.tint = this.col(el.tint);
+        // a picture cannot be recoloured colour by colour: it is recoloured as a whole for the reader's colour vision
+        const want = this.dalton ? [this.dalton] : [];
+        if ((s.filters?.length ?? 0) !== want.length) s.filters = want;
         // liveliness: a sprite with no animation of its own still breathes a little
         let bobY = 0, bobR = 0;
-        if (!el.anim.length && !REDUCED_MOTION) { const ph = hashId(el.id); const t = performance.now() / 1000; bobY = Math.sin(t * 1.4 + ph) * Math.min(10, h * 0.05); bobR = Math.sin(t * 0.9 + ph) * 0.02; }
+        if (!el.anim.length && !this.calm) { const ph = hashId(el.id); const t = performance.now() / 1000; bobY = Math.sin(t * 1.4 + ph) * Math.min(10, h * 0.05); bobR = Math.sin(t * 0.9 + ph) * 0.02; }
         node.position.set(r.x + w / 2, r.y + h / 2 + bobY);
         node.rotation += bobR;
         // a cut-out that has moved away from where it was printed leaves a paper-coloured patch behind, so the
@@ -280,7 +401,7 @@ export class SceneRenderer {
         if (t.text !== text) t.text = text;
         const g = node.getChildAt(0) as Graphics;
         g.clear();
-        { const pad = el.size * 0.45; const bg = el.bg && !/^(none|transparent)$/i.test(el.bg) ? el.bg : PAPER; paperCard(g, -t.width / 2 - pad, -t.height / 2 - pad * 0.6, t.width + pad * 2, t.height + pad * 1.2, bg, hashId(el.id) * 10); }
+        { const pad = el.size * 0.45; const bg = el.bg && !/^(none|transparent)$/i.test(el.bg) ? this.col(el.bg) : PAPER; paperCard(g, -t.width / 2 - pad, -t.height / 2 - pad * 0.6, t.width + pad * 2, t.height + pad * 1.2, bg, hashId(el.id) * 10, this.sw(2.5)); }
         t.anchor.set(el.align === 'left' ? 0 : el.align === 'right' ? 1 : 0.5, 0.5);
         t.scale.set(r.scale);
         // keep the whole label on the page
@@ -323,7 +444,7 @@ export class SceneRenderer {
         }
         if (el.style === 'thought') cloud(g, cw, ch, puff, hashId(el.id));
         else if (el.style === 'caption') { paperCard(g, -w / 2, -h / 2, w, h, 0xfff9c4, hashId(el.id) * 10); }
-        else { paperCard(g, -w / 2, -h / 2, w, h, PAPER, hashId(el.id) * 10, el.style === 'shout' ? 3.5 : 2.5); }
+        else { paperCard(g, -w / 2, -h / 2, w, h, PAPER, hashId(el.id) * 10, this.sw(el.style === 'shout' ? 3.5 : 2.5)); }
         t.anchor.set(0.5); t.style.fill = '#2d2d2d';
         node.position.set(Math.min(Math.max(r.x, halfW * r.scale + 8), this.scene.page.w - halfW * r.scale - 8), Math.min(Math.max(r.y, halfH * r.scale + 8), this.scene.page.h - halfH * r.scale - 8)); node.scale.set(r.scale);
         break;
@@ -338,72 +459,88 @@ export class SceneRenderer {
 
   private drawShape(g: Graphics, el: Extract<Element, { type: 'shape' }>, r: ResolvedElement) {
     g.clear();
-    const fill = el.fill ? { color: el.fill } : undefined;
-    const stroke = el.stroke ? { color: el.stroke, width: Math.max(3.5, el.strokeW) } : undefined;
+    const fillCol = this.col(el.fill);
+    const fill = fillCol ? { color: fillCol } : undefined;
+    const stroke = el.stroke ? { color: this.col(el.stroke), width: this.sw(Math.max(3.5, el.strokeW)) } : undefined;
     const w = (r.w ?? 100) * r.scale, h = (r.h ?? w) * r.scale;
     const pts0 = r.points ?? [];
+    const open = el.shape === 'line' || el.shape === 'arrow';
+    const lineColour = el.stroke ?? el.fill ?? '#e63946';
+    const style = open ? this.lineStyle(lineColour) : 'solid';
+    const pattern = this.patterns && fillCol && !open && fillAlpha(el.fill) >= 0.3 ? this.fillPattern(el.fill!) : null;
     // a quick sketch: the outline is traced twice, the second pass a touch off and lighter
     for (const pass of [0, 1]) {
     const dx = pass ? 1.6 : 0, dy = pass ? -1.2 : 0;
     const pts = pts0.map((p) => [p[0] + dx, p[1] + dy] as [number, number]);
     const rx = r.x + dx, ry = r.y + dy;
-    switch (el.shape) {
-      case 'rect': roughRect(g, rx, ry, w, h, hashId(el.id) * 10 + pass); break;
-      case 'circle': g.circle(rx + w / 2, ry + w / 2, w / 2); break;
-      case 'ellipse': g.ellipse(rx + w / 2, ry + h / 2, w / 2, h / 2); break;
-      case 'star': g.star(rx + w / 2, ry + w / 2, 5, w / 2, w / 4); break;
-      case 'polygon': if (pts.length >= 3) g.poly(pts.flat()); break;
-      case 'square': {
-        // the square built on the segment P→Q, on the side away from `away` (default: to the left of the direction of travel)
-        if (pts.length >= 2) {
-          const p = pts[0]!, q = pts[1]!;
-          let nx = q[1] - p[1], ny = -(q[0] - p[0]);
-          if (r.away) { const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if ((r.away[0] - mx) * nx + (r.away[1] - my) * ny > 0) { nx = -nx; ny = -ny; } }
-          g.poly([p[0], p[1], q[0], q[1], q[0] + nx, q[1] + ny, p[0] + nx, p[1] + ny]);
-        }
-        break;
-      }
-      case 'line': case 'arrow': {
-        if (pts.length >= 2) {
-          g.moveTo(pts[0]![0], pts[0]![1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
-          if (el.shape === 'arrow') {
-            const [ax, ay] = pts[pts.length - 2]!, [bx, by] = pts[pts.length - 1]!;
-            const ang = Math.atan2(by - ay, bx - ax), len = Math.max(10, el.strokeW * 4);
-            g.moveTo(bx, by).lineTo(bx - len * Math.cos(ang - 0.5), by - len * Math.sin(ang - 0.5)).moveTo(bx, by).lineTo(bx - len * Math.cos(ang + 0.5), by - len * Math.sin(ang + 0.5));
+    const trace = () => {
+      switch (el.shape) {
+        case 'rect': roughRect(g, rx, ry, w, h, hashId(el.id) * 10 + pass); break;
+        case 'circle': g.circle(rx + w / 2, ry + w / 2, w / 2); break;
+        case 'ellipse': g.ellipse(rx + w / 2, ry + h / 2, w / 2, h / 2); break;
+        case 'star': g.star(rx + w / 2, ry + w / 2, 5, w / 2, w / 4); break;
+        case 'polygon': if (pts.length >= 3) g.poly(pts.flat()); break;
+        case 'square': {
+          // the square built on the segment P→Q, on the side away from `away` (default: to the left of the direction of travel)
+          if (pts.length >= 2) {
+            const p = pts[0]!, q = pts[1]!;
+            let nx = q[1] - p[1], ny = -(q[0] - p[0]);
+            if (r.away) { const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if ((r.away[0] - mx) * nx + (r.away[1] - my) * ny > 0) { nx = -nx; ny = -ny; } }
+            g.poly([p[0], p[1], q[0], q[1], q[0] + nx, q[1] + ny, p[0] + nx, p[1] + ny]);
           }
+          break;
         }
-        break;
+        case 'line': case 'arrow': {
+          if (pts.length >= 2) {
+            polyline(g, pts, pass ? 'solid' : style, this.sw(Math.max(3.5, el.strokeW)));
+            if (el.shape === 'arrow') {
+              const [ax, ay] = pts[pts.length - 2]!, [bx, by] = pts[pts.length - 1]!;
+              const ang = Math.atan2(by - ay, bx - ax), len = Math.max(10, el.strokeW * 4);
+              g.moveTo(bx, by).lineTo(bx - len * Math.cos(ang - 0.5), by - len * Math.sin(ang - 0.5)).moveTo(bx, by).lineTo(bx - len * Math.cos(ang + 0.5), by - len * Math.sin(ang + 0.5));
+            }
+          }
+          break;
+        }
       }
-    }
-    if (pass === 0 && fill && el.shape !== 'line' && el.shape !== 'arrow') g.fill(fill);
-    if (pass === 0 && fill && fillAlpha(el.fill) >= 0.6 && !REDUCED_MOTION) {
+    };
+    if (pass === 1 && open && style !== 'solid') continue; // a patterned line is drawn once, so its gaps stay gaps
+    trace();
+    if (pass === 0 && fill && !open) g.fill(fill);
+    if (pass === 0 && pattern) { trace(); g.fill(pattern); }
+    if (pass === 0 && fill && fillAlpha(el.fill) >= 0.6 && !this.calm) {
       // light from the top left: a soft highlight makes a solid object read as round, a lit edge makes a block read as solid
       if (el.shape === 'circle' || el.shape === 'ellipse') { const cx = rx + w / 2, cy = ry + (el.shape === 'circle' ? w : h) / 2, rw = w / 2, rh = (el.shape === 'circle' ? w : h) / 2; g.ellipse(cx - rw * 0.32, cy - rh * 0.36, rw * 0.36, rh * 0.24).fill({ color: 0xffffff, alpha: 0.42 }); g.ellipse(cx + rw * 0.12, cy + rh * 0.18, rw * 0.78, rh * 0.7).fill({ color: 0x000000, alpha: 0.08 }); }
       else if ((el.shape === 'rect' || el.shape === 'square') && h > 18) { g.rect(rx + 4, ry + 3, Math.max(0, w - 8), Math.min(10, h * 0.18)).fill({ color: 0xffffff, alpha: 0.28 }); g.rect(rx + 4, ry + h - Math.min(10, h * 0.16) - 3, Math.max(0, w - 8), Math.min(10, h * 0.16)).fill({ color: 0x000000, alpha: 0.1 }); }
     }
-    const sw = stroke ?? ((el.shape === 'line' || el.shape === 'arrow') ? { color: el.fill ?? '#e63946', width: Math.max(3.5, el.strokeW) } : undefined);
+    const sw = stroke ?? (open ? { color: this.col(el.fill ?? '#e63946'), width: this.sw(Math.max(3.5, el.strokeW)) } : (this.strong && fill ? { color: hexOf(this.ink.pencil), width: 3 } : undefined));
     if (sw) g.stroke({ ...sw, width: pass ? sw.width * 0.7 : sw.width, alpha: pass ? 0.4 : 1, cap: 'round', join: 'round' });
     }
+    if (this.patterns && open && pts0.length >= 2) { const e = pts0[pts0.length - 1]!; const b = pts0[0]!; marker(g, this.markerOf(lineColour), (b[0] + e[0]) / 2, (b[1] + e[1]) / 2, this.sw(Math.max(3.5, el.strokeW)), this.col(lineColour)); }
     if (el.glow) { if (!(g as any).__glow) { (g as any).__glow = new BlurFilter({ strength: 6 }); g.filters = [(g as any).__glow]; } } else if (g.filters && (g.filters as any).length) g.filters = [];
   }
 
   private drawPath(g: Graphics, el: Extract<Element, { type: 'path' }>, r: ResolvedElement, dt: number) {
     const pts = r.points ?? [];
     if (pts.length < 2) return;
-    let p = this.drawProgress.get(el.id) ?? (el.draw ? 0 : 1);
-    if (el.draw && p < 1) { p = Math.min(1, p + dt / 1.5); this.drawProgress.set(el.id, p); }
+    let p = this.drawProgress.get(el.id) ?? (el.draw && !this.calm ? 0 : 1);
+    if (el.draw && p < 1) { p = this.calm ? 1 : Math.min(1, p + dt / 1.5); this.drawProgress.set(el.id, p); }
     const total = pts.length - 1 + (el.closed ? 1 : 0);
     const segs = Math.max(0, Math.floor(p * total)), frac = p * total - segs;
     g.clear();
-    g.moveTo(pts[0]![0], pts[0]![1]);
     const all = el.closed ? [...pts, pts[0]!] : pts;
-    for (let i = 1; i <= segs && i < all.length; i++) g.lineTo(all[i]![0], all[i]![1]);
-    if (segs + 1 < all.length && frac > 0) { const a = all[segs]!, b = all[segs + 1]!; g.lineTo(a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac); }
-    g.stroke({ color: el.stroke, width: Math.max(3.5, el.strokeW), cap: 'round', join: 'round', alpha: 1 });
-    g.moveTo(pts[0]![0] + 1.5, pts[0]![1] - 1.2);
-    for (let i = 1; i <= segs && i < all.length; i++) g.lineTo(all[i]![0] + 1.5, all[i]![1] - 1.2);
-    if (segs + 1 < all.length && frac > 0) { const a = all[segs]!, b = all[segs + 1]!; g.lineTo(a[0] + (b[0] - a[0]) * frac + 1.5, a[1] + (b[1] - a[1]) * frac - 1.2); }
-    g.stroke({ color: el.stroke, width: Math.max(2.5, el.strokeW * 0.7), cap: 'round', join: 'round', alpha: 0.4 });
+    // the part drawn so far
+    const shown: [number, number][] = [all[0]!];
+    for (let i = 1; i <= segs && i < all.length; i++) shown.push(all[i]!);
+    if (segs + 1 < all.length && frac > 0) { const a = all[segs]!, b = all[segs + 1]!; shown.push([a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac]); }
+    const colour = this.col(el.stroke), width = this.sw(Math.max(3.5, el.strokeW));
+    const style = this.lineStyle(el.stroke, el.dashed && this.patterns);
+    polyline(g, shown, style, width);
+    g.stroke({ color: colour, width, cap: 'round', join: 'round', alpha: 1 });
+    if (style === 'solid') {
+      polyline(g, shown.map(([x, y]) => [x + 1.5, y - 1.2] as [number, number]), 'solid', width);
+      g.stroke({ color: colour, width: this.sw(Math.max(2.5, el.strokeW * 0.7)), cap: 'round', join: 'round', alpha: 0.4 });
+    }
+    if (this.patterns && shown.length >= 2 && p >= 1) { const mid = pointAlong(shown, 0.5); marker(g, this.markerOf(el.stroke), mid[0], mid[1], width, colour); }
     if (el.dashed) g.alpha = 0.7;
   }
 
@@ -427,10 +564,10 @@ export class SceneRenderer {
     g.moveTo(r.x, sy(0)).lineTo(r.x + w, sy(0)).moveTo(sx(0), r.y).lineTo(sx(0), r.y + h).stroke({ color: 0x888888, width: 1.5 });
     let started = false;
     for (let i = 0; i <= N; i++) { const y = ys[i]!; if (!Number.isFinite(y)) { started = false; continue; } const X = sx(x0 + ((x1 - x0) * i) / N), Y = Math.max(r.y, Math.min(r.y + h, sy(y))); if (!started) { g.moveTo(X, Y); started = true; } else g.lineTo(X, Y); }
-    g.stroke({ color: el.stroke, width: 4, cap: 'round', join: 'round' });
-    if (r.marker !== undefined && Number.isFinite(r.marker)) { const my = fn({ ...scope, x: r.marker }); if (Number.isFinite(my)) { g.circle(sx(r.marker), Math.max(r.y, Math.min(r.y + h, sy(my))), 9).fill({ color: 0xe63946 }).stroke({ color: 0xffffff, width: 3 }); } }
+    g.stroke({ color: this.col(el.stroke), width: this.sw(4), cap: 'round', join: 'round' });
+    if (r.marker !== undefined && Number.isFinite(r.marker)) { const my = fn({ ...scope, x: r.marker }); if (Number.isFinite(my)) { const mx = sx(r.marker), myy = Math.max(r.y, Math.min(r.y + h, sy(my))); if (this.patterns) marker(g, 'diamond', mx, myy, 6, hexOf(this.colN(0xe63946))); else g.circle(mx, myy, 9).fill({ color: this.colN(0xe63946) }).stroke({ color: 0xffffff, width: 3 }); } }
     if (labels.children.length === 0 && (el.xlabel || el.ylabel)) {
-      const st = new TextStyle({ fontFamily: FONT.sans, fontSize: 18, fill: '#555' });
+      const st = new TextStyle({ fontFamily: this.fontFor(FONT.sans!), fontSize: this.ts(18), fill: this.strong ? '#1a1a1a' : '#555', ...this.textExtras(this.ts(18)) });
       if (el.xlabel) { const t = new Text({ text: el.xlabel, style: st }); t.anchor.set(1, 0); t.position.set(r.x + w, r.y + h + 4); labels.addChild(t); }
       if (el.ylabel) { const t = new Text({ text: el.ylabel, style: st }); t.position.set(r.x + 4, r.y - 26); labels.addChild(t); }
     }
@@ -444,14 +581,14 @@ export class SceneRenderer {
     const horiz = el.orient === 'h';
     const len = horiz ? w : (r.h ?? 600);
     if (horiz) g.moveTo(r.x, r.y).lineTo(r.x + len, r.y); else g.moveTo(r.x, r.y).lineTo(r.x, r.y + len);
-    g.stroke({ color: el.color, width: 6, cap: 'round' });
+    g.stroke({ color: this.col(el.color), width: this.sw(6), cap: 'round' });
     el.events.forEach((ev, i) => {
       const p = n === 1 ? 0.5 : i / (n - 1);
       const cx = horiz ? r.x + p * len : r.x, cy = horiz ? r.y : r.y + p * len;
-      g.circle(cx, cy, 12).fill({ color: 0xffffff }).stroke({ color: el.color, width: 4 });
+      g.circle(cx, cy, 12).fill({ color: 0xffffff }).stroke({ color: this.col(el.color), width: this.sw(4) });
       if (labels.children.length < n * 2) {
-        const at = new Text({ text: ev.at, style: new TextStyle({ fontFamily: FONT.sans, fontSize: 20, fontWeight: 'bold', fill: el.color }) });
-        const lb = new Text({ text: ev.label, style: new TextStyle({ fontFamily: FONT.sans, fontSize: 18, fill: '#222', wordWrap: true, wordWrapWidth: horiz ? Math.max(90, len / n - 10) : 360, align: horiz ? 'center' : 'left' }) });
+        const at = new Text({ text: ev.at, style: new TextStyle({ fontFamily: this.fontFor(FONT.sans!), fontSize: this.ts(20), fontWeight: 'bold', fill: this.strong ? '#000000' : this.col(el.color) }) });
+        const lb = new Text({ text: ev.label, style: new TextStyle({ fontFamily: this.fontFor(FONT.sans!), fontSize: this.ts(18), fill: '#222', ...this.textExtras(this.ts(18)), wordWrap: true, wordWrapWidth: horiz ? Math.max(90, len / n - 10) : 360, align: horiz ? 'center' : 'left' }) });
         if (horiz) { at.anchor.set(0.5, 1); at.position.set(cx, cy - 18); lb.anchor.set(0.5, 0); lb.position.set(cx, cy + 20); }
         else { at.anchor.set(0, 0.5); at.position.set(cx + 22, cy - 14); lb.anchor.set(0, 0); lb.position.set(cx + 22, cy + 2); }
         labels.addChild(at, lb);
@@ -465,7 +602,10 @@ export class SceneRenderer {
     const [x0, y0, x1, y1] = region;
     const speed = (r.speed ?? 1) * r.scale;
     const preset = el.preset;
-    const color = el.color ? Number(`0x${el.color.replace('#', '')}`) || 0xffffff : undefined;
+    const color0 = el.color ? Number(`0x${el.color.replace('#', '')}`) || 0xffffff : undefined;
+    const color = color0 === undefined ? undefined : this.colN(color0);
+    const calm = this.calm;
+    if (calm) dt = 0; // calm: a flow stands still along its line, weather hangs in the air
     // a particle element with a path is a flow along that printed line (current, heat, light, blood, water), whatever
     // its preset; weather presets keep falling through their region
     const flow = preset === 'electrons' || (!!el.path && el.path.length >= 2 && !['rain', 'snow', 'confetti', 'leaves'].includes(preset));
@@ -484,21 +624,22 @@ export class SceneRenderer {
     let cum: number[] | null = null, total = 0;
     if (flow && path && path.length >= 2) { cum = [0]; for (let k = 1; k < path.length; k++) { total += Math.hypot(path[k]![0] - path[k - 1]![0], path[k]![1] - path[k - 1]![1]); cum.push(total); } }
     const beads = flow ? Math.max(6, Math.min(26, Math.round(total / 90) || 12)) : 0;
-    st.acc += (r.rate ?? 40) * dt * (REDUCED_MOTION ? 0.3 : 1);
-    while (st.acc >= 1 && st.list.length < (flow ? beads : 400)) {
+    st.acc += calm ? (st.list.length < (flow ? beads : 14) ? 1 : 0) : (r.rate ?? 40) * dt;
+    while (st.acc >= 1 && st.list.length < (flow ? beads : calm ? 14 : 400)) {
       st.acc -= 1;
       const g = new Graphics();
       const size = (3 + Math.random() * 6) * 2.2;
       const p: Particle = { x: x0 + Math.random() * (x1 - x0), y: y0 + Math.random() * (y1 - y0), vx: 0, vy: 0, life: 0, max: 1.5 + Math.random() * 1.5, size, spin: (Math.random() - 0.5) * 4, g };
-      if (flow) { p.pathT = st.list.length ? (st.list[st.list.length - 1]!.pathT ?? 0) + 1 / beads : Math.random(); p.max = 1e9; flowDot(g, preset, color); node.addChild(g); st.list.push(p); continue; }
+      if (flow) { p.pathT = st.list.length ? (st.list[st.list.length - 1]!.pathT ?? 0) + 1 / beads : Math.random(); p.max = 1e9; flowDot(g, preset, color ?? this.flowColour(preset), this.patterns ? this.markerOf(color0 ?? preset.length) : null); node.addChild(g); st.list.push(p); continue; }
+      if (calm) p.max = 1e9;
       switch (preset) {
-        case 'rain': p.y = y0 - 10; p.vy = 500 + Math.random() * 200; p.vx = -40; p.max = (y1 - y0) / p.vy + 0.2; g.rect(-2, -14, 4, 28).fill({ color: color ?? 0x5aa9ff, alpha: 0.85 }); break;
+        case 'rain': p.y = y0 - 10; p.vy = 500 + Math.random() * 200; p.vx = -40; p.max = (y1 - y0) / p.vy + 0.2; g.rect(-2, -14, 4, 28).fill({ color: color ?? this.colN(0x5aa9ff), alpha: 0.85 }); break;
         case 'snow': p.y = y0 - 10; p.vy = 40 + Math.random() * 40; p.vx = 0; p.max = (y1 - y0) / p.vy; g.circle(0, 0, size * 0.6).fill({ color: color ?? 0xffffff, alpha: 0.9 }); break;
-        case 'bubbles': p.y = y1; p.vy = -(40 + Math.random() * 60); p.max = (y1 - y0) / -p.vy; g.circle(0, 0, size).fill({ color: color ?? 0xbfe6ff, alpha: 0.35 }).stroke({ color: color ?? 0xffffff, width: 3, alpha: 0.95 }); break;
+        case 'bubbles': p.y = y1; p.vy = -(40 + Math.random() * 60); p.max = (y1 - y0) / -p.vy; g.circle(0, 0, size).fill({ color: color ?? this.colN(0xbfe6ff), alpha: 0.35 }).stroke({ color: color ?? 0xffffff, width: 3, alpha: 0.95 }); break;
         case 'smoke': p.vy = -(30 + Math.random() * 30); p.vx = (Math.random() - 0.5) * 20; p.max = 3; g.circle(0, 0, size * 2).fill({ color: color ?? 0x999999, alpha: 0.25 }); break;
-        case 'fire': p.vy = -(80 + Math.random() * 80); p.vx = (Math.random() - 0.5) * 30; p.max = 0.8; g.circle(0, 0, size).fill({ color: color ?? (Math.random() < 0.5 ? 0xff7b00 : 0xffd166), alpha: 0.9 }); break;
-        case 'confetti': p.y = y0; p.vy = 120 + Math.random() * 120; p.vx = (Math.random() - 0.5) * 120; p.max = 3; g.rect(-size / 2, -size / 4, size, size / 2).fill({ color: color ?? [0xe63946, 0xffd166, 0x2a9d8f, 0x457b9d][Math.floor(Math.random() * 4)]! }); break;
-        case 'leaves': p.y = y0; p.vy = 50 + Math.random() * 40; p.vx = (Math.random() - 0.5) * 60; p.max = (y1 - y0) / p.vy; g.ellipse(0, 0, size, size * 0.5).fill({ color: color ?? 0x6a994e, alpha: 0.9 }); break;
+        case 'fire': p.vy = -(80 + Math.random() * 80); p.vx = (Math.random() - 0.5) * 30; p.max = 0.8; g.circle(0, 0, size).fill({ color: color ?? this.colN(Math.random() < 0.5 ? 0xff7b00 : 0xffd166), alpha: 0.9 }); break;
+        case 'confetti': p.y = y0; p.vy = 120 + Math.random() * 120; p.vx = (Math.random() - 0.5) * 120; p.max = 3; g.rect(-size / 2, -size / 4, size, size / 2).fill({ color: color ?? this.colN([0xe63946, 0xffd166, 0x2a9d8f, 0x457b9d][Math.floor(Math.random() * 4)]!) }); break;
+        case 'leaves': p.y = y0; p.vy = 50 + Math.random() * 40; p.vx = (Math.random() - 0.5) * 60; p.max = (y1 - y0) / p.vy; g.ellipse(0, 0, size, size * 0.5).fill({ color: color ?? this.colN(0x6a994e), alpha: 0.9 }); break;
         case 'stars': p.vx = 0; p.vy = 0; p.max = 1 + Math.random() * 2; g.star(0, 0, 5, size, size / 2).fill({ color: color ?? 0xfff3b0 }); break;
         case 'dust': p.vx = (Math.random() - 0.5) * 20; p.vy = (Math.random() - 0.5) * 20; p.max = 3; g.circle(0, 0, 3.5).fill({ color: color ?? 0xffffff, alpha: 0.75 }); break;
         case 'sparkle': default: p.vx = (Math.random() - 0.5) * 30; p.vy = -20 - Math.random() * 30; p.max = 1 + Math.random(); g.star(0, 0, 4, size, size / 3).fill({ color: color ?? 0xfff3b0, alpha: 0.95 }); break;
@@ -520,8 +661,8 @@ export class SceneRenderer {
       }
       const t = p.life / p.max;
       p.g.position.set(p.x, p.y); p.g.rotation += p.spin * dt;
-      p.g.alpha = preset === 'rain' ? 0.7 : flow ? 1 : t < 0.2 ? t / 0.2 : 1 - Math.max(0, (t - 0.6) / 0.4);
-      if (preset === 'stars') p.g.scale.set(0.6 + 0.4 * Math.sin(p.life * 6));
+      p.g.alpha = preset === 'rain' ? 0.7 : flow || calm ? 1 : t < 0.2 ? t / 0.2 : 1 - Math.max(0, (t - 0.6) / 0.4);
+      if (preset === 'stars' && !calm) p.g.scale.set(0.6 + 0.4 * Math.sin(p.life * 6));
       if (p.life >= p.max || p.y > y1 + 20 || p.y < y0 - 40 || p.x < x0 - 30 || p.x > x1 + 30) { node.removeChild(p.g); p.g.destroy(); st.list.splice(i, 1); }
     }
   }
@@ -533,8 +674,8 @@ export class SceneRenderer {
       if (!g) { g = new Graphics(); this.layers.under.addChild(g); this.highlights.set(id, g); }
       const box = this.scene.anchors[id]; if (!box) continue;
       const [x0, y0, x1, y1] = box;
-      const pulse = 0.55 + 0.25 * Math.sin(now * 4);
-      g.clear(); roughRect(g, x0 - 12, y0 - 12, x1 - x0 + 24, y1 - y0 + 24, 3); g.stroke({ color: MARKER, width: 6, alpha: pulse }).fill({ color: 0xfff9c4, alpha: 0.12 });
+      const pulse = this.calm ? 0.8 : 0.55 + 0.25 * Math.sin(now * 4);
+      g.clear(); roughRect(g, x0 - 12, y0 - 12, x1 - x0 + 24, y1 - y0 + 24, 3); g.stroke({ color: this.ink.marker, width: this.sw(6), alpha: this.strong ? 1 : pulse }).fill({ color: 0xfff9c4, alpha: 0.12 });
       g.visible = true;
     }
     // elements the tutor or a step points at: a ring around what is drawn
@@ -547,8 +688,8 @@ export class SceneRenderer {
       const b = node.getLocalBounds(); const pad = 12;
       const x0 = node.position.x + b.x * node.scale.x, y0 = node.position.y + b.y * node.scale.y, w = b.width * node.scale.x, h = b.height * node.scale.y;
       if (!(w > 0 && h > 0)) continue;
-      const pulse = 0.55 + 0.25 * Math.sin(now * 4);
-      g.clear(); roughRect(g, x0 - pad, y0 - pad, w + pad * 2, h + pad * 2, 5); g.stroke({ color: MARKER, width: 6, alpha: pulse }).fill({ color: 0xfff9c4, alpha: 0.12 });
+      const pulse = this.calm ? 0.8 : 0.55 + 0.25 * Math.sin(now * 4);
+      g.clear(); roughRect(g, x0 - pad, y0 - pad, w + pad * 2, h + pad * 2, 5); g.stroke({ color: this.ink.marker, width: this.sw(6), alpha: this.strong ? 1 : pulse }).fill({ color: 0xfff9c4, alpha: 0.12 });
       g.visible = true;
     }
     for (const [id, g] of this.highlights) if (!want.has(id)) g.visible = false;
@@ -581,7 +722,7 @@ export class SceneRenderer {
 
   private applyDepth(node: Container, r: ResolvedElement, now: number) {
     const hgt = this.heightOf(r.el);
-    if (hgt <= 0 || REDUCED_MOTION) return;
+    if (hgt <= 0 || this.calm) return;
     if (!this.wasVisible.has(r.el.id)) { this.wasVisible.add(r.el.id); this.appearAt.set(r.el.id, now); }
     const a = Math.min(1, (now - (this.appearAt.get(r.el.id) ?? now)) / 0.6);
     const e = 1 - Math.pow(1 - a, 3); // rises off the page as it appears
@@ -626,22 +767,65 @@ export class SceneRenderer {
     g.position.set(node.position.x + ox, node.position.y + oy); g.scale.copyFrom(node.scale); g.rotation = node.rotation; g.alpha = alpha; g.visible = true;
   }
 
+  private flowColour(preset: string): number | undefined { const c = FLOW_COLOURS[preset]; return c === undefined ? undefined : this.colN(c); }
+
   private remeasure = () => { for (const node of this.nodes.values()) (node.getChildByLabel('text') as Text | null)?.style.update(); };
 
   destroy() {
     this.destroyed = true;
+    this.offA11y?.(); this.offA11y = null;
     document.fonts?.removeEventListener?.('loadingdone', this.remeasure);
     try { this.app?.destroy(false, { children: true }); } catch { /* already gone */ }
   }
 }
 
 /** One bead of a flow: bold enough to read across a room, with a soft halo; its look follows the preset. */
-function flowDot(g: Graphics, preset: string, color: number | undefined) {
-  const c = color ?? ({ electrons: 0x00c2ff, fire: 0xff7b00, bubbles: 0x4aa8ff, smoke: 0x8a8a8a, stars: 0xffc23d, sparkle: 0xffc23d, dust: 0x8a6d3b } as Record<string, number>)[preset] ?? 0xff4d4d;
+const FLOW_COLOURS: Record<string, number> = { electrons: 0x00c2ff, fire: 0xff7b00, bubbles: 0x4aa8ff, smoke: 0x8a8a8a, stars: 0xffc23d, sparkle: 0xffc23d, dust: 0x8a6d3b };
+function flowDot(g: Graphics, preset: string, color: number | undefined, shape: MarkerShape | null = null) {
+  const c = color ?? FLOW_COLOURS[preset] ?? 0xff4d4d;
   g.circle(0, 0, 17).fill({ color: c, alpha: 0.16 });
+  if (shape && shape !== 'circle') { marker(g, shape, 0, 0, 5, hexOf(c)); return; } // with patterns on, each flow has its own bead shape
   if (preset === 'stars' || preset === 'sparkle') g.star(0, 0, 5, 12, 5).fill({ color: c }).stroke({ color: 0xffffff, width: 2.5 });
   else if (preset === 'bubbles') g.circle(0, 0, 9).fill({ color: c, alpha: 0.35 }).stroke({ color: c, width: 3 });
   else { g.circle(0, 0, 9).fill({ color: c }).stroke({ color: 0xffffff, width: 2.5 }); g.circle(-3, -3, 3).fill({ color: 0xffffff, alpha: 0.75 }); }
+}
+
+/** Lay out a line as solid, dashed, dotted or dash-dot (PixiJS draws only solid lines). Leaves the path to be stroked. */
+function polyline(g: Graphics, pts: [number, number][], style: LineStyle, width: number) {
+  if (pts.length < 2) return;
+  if (style === 'solid') { g.moveTo(pts[0]![0], pts[0]![1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); return; }
+  const w = Math.max(3, width);
+  const pattern = style === 'dash' ? [w * 4, w * 2.2] : style === 'dot' ? [0.1, w * 2.2] : [w * 4, w * 1.8, 0.1, w * 1.8];
+  let k = 0, left = pattern[0]!, on = true;
+  for (let i = 1; i < pts.length; i++) {
+    let [x0, y0] = pts[i - 1]!; const [x1, y1] = pts[i]!;
+    let seg = Math.hypot(x1 - x0, y1 - y0);
+    const ux = seg ? (x1 - x0) / seg : 0, uy = seg ? (y1 - y0) / seg : 0;
+    while (seg > 0) {
+      const step = Math.min(seg, left);
+      if (on) g.moveTo(x0, y0).lineTo(x0 + ux * step, y0 + uy * step);
+      x0 += ux * step; y0 += uy * step; seg -= step; left -= step;
+      if (left <= 1e-6) { k = (k + 1) % pattern.length; left = pattern[k]!; on = k % 2 === 0; }
+    }
+  }
+}
+/** The point a fraction of the way along a line. */
+function pointAlong(pts: [number, number][], f: number): [number, number] {
+  let total = 0; for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]);
+  let d = total * f;
+  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1]!, b = pts[i]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) { const t = l ? d / l : 0; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; } d -= l; }
+  return pts[pts.length - 1]!;
+}
+/** A marker of a given shape (patterns on): it says which line is which without colour. */
+function marker(g: Graphics, shape: MarkerShape, x: number, y: number, width: number, colour: string) {
+  const r = Math.max(9, width * 2.2);
+  if (shape === 'circle') g.circle(x, y, r);
+  else if (shape === 'square') g.rect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7);
+  else if (shape === 'triangle') g.poly([x, y - r * 1.1, x + r, y + r * 0.75, x - r, y + r * 0.75]);
+  else if (shape === 'diamond') g.poly([x, y - r * 1.2, x + r, y, x, y + r * 1.2, x - r, y]);
+  else g.rect(x - r * 1.2, y - r * 0.45, r * 2.4, r * 0.9);
+  g.fill({ color: colour }).stroke({ color: 0xffffff, width: 3 });
+  g.stroke({ color: PENCIL, width: 1.5, alpha: 0.9 });
 }
 
 /** How opaque a fill colour is: "#rrggbbaa", "#rgba", rgba()/hsla() and "transparent" carry their own alpha. */

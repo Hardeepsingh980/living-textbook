@@ -7,7 +7,7 @@
 // Settings change how things are drawn and spoken on this device; a lesson itself is made once and shared, so nothing
 // from this profile may be baked into a lesson.
 import { create } from 'zustand';
-import { DEFAULT_A11Y, type A11yProfile } from '@living-book/scene';
+import { DEFAULT_A11Y, daltonizeValues, CVD_TYPES, type A11yProfile } from '@living-book/scene';
 import '../a11y.css';
 
 /** The shared profile, plus what this device keeps beside it (see the note in the accessibility report: these fields
@@ -274,11 +274,23 @@ function installPageHelp() {
   window.setTimeout(named, 1200);
 }
 
+/** Pictures of the page (the lesson's photo, and anything with the class lt-recolour) are recoloured for the reader's
+ *  colour vision with an SVG filter; a11y.css applies it. The filters live once in the document. */
+function installPictureFilters() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  svg.innerHTML = CVD_TYPES.map((t) => { const v = daltonizeValues(t); return v ? `<filter id="lt-recolour-${t}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${v.map((x) => Math.round(x * 1e5) / 1e5).join(' ')}"/></filter>` : ''; }).join('');
+  document.body.appendChild(svg);
+}
+
 if (typeof document !== 'undefined') {
   applyA11y(getA11y());
   // the system setting changed while the app is open: what the reader has not chosen follows it
   for (const q of ['(prefers-reduced-motion: reduce)', '(prefers-contrast: more)', '(forced-colors: active)']) {
     try { matchMedia(q).addEventListener('change', () => { const profile = current(); applyA11y(profile); useA11y.setState({ profile }); }); } catch { /* an old browser: the setting is read at start only */ }
   }
-  if (document.body) installPageHelp(); else addEventListener('DOMContentLoaded', installPageHelp, { once: true });
+  const atBody = () => { installPageHelp(); installPictureFilters(); };
+  if (document.body) atBody(); else addEventListener('DOMContentLoaded', atBody, { once: true });
 }

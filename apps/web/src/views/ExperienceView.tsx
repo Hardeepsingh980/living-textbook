@@ -26,6 +26,7 @@ import type { LessonMeta } from '../lib/types';
 import { storyFromLesson } from '../lib/stories';
 import { getJob } from '../lib/api';
 import { navigate } from '../lib/nav';
+import { getA11y } from '../lib/a11y';
 
 /** `embed`: inside a partner's app (the embed SDK); `fromScanner`: the lesson was just made in the scanner embed. */
 type Props = { onBack: () => void; embed?: boolean; fromScanner?: boolean };
@@ -46,6 +47,9 @@ const LIVE_LESSON = !REVIEW;       // the tutor narrates over Gemini Live; judgi
 // recordings: when each clip starts (page time), so narration can be mixed into the captured video afterwards
 const clipLog: { id: string; url: string; text: string; at: number; durationMs: number }[] = ((window as any).__clipLog ??= []);
 const logClip = (c: AudioClip) => { if (PRESENT || REVIEW) clipLog.push({ id: c.id, url: c.url, text: c.text, at: performance.now(), durationMs: c.durationMs }); };
+
+/** The reader asked for calm (or the device did): nothing loops. */
+const calmNow = () => getA11y().motion === 'reduced' || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 /** The narration clip of a scene version's first step exists (or the step has nothing to say). */
 function narrationReady(scene: Scene, version: number, audio: AudioClip[]) {
@@ -217,7 +221,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         if (e.type === 'say') playLine(e.lineId);
         if (e.type === 'sfx') mixer.sfx(e.name);
         if (e.type === 'step') { setStepIndex(e.index); if (!tutorLive.current) narrateStep(scene, e.index); else showStepLines(scene, e.index); }
-        if (e.type === 'play' && !e.playing && !pausedRef.current) {
+        if (e.type === 'play' && !e.playing && !pausedRef.current && !calmNow()) { // calm: a simulation that reached its end stays there
           // simulation reached the end of its time range: breathe, then run again
           const tv = scene.vars.find((v) => v.role === 'time');
           if (tv && (r.runtime.getVar(tv.id) ?? 0) >= tv.max) window.setTimeout(() => { if (!pausedRef.current && renderers.current[slot] === r) { r.runtime.resetTime(); r.runtime.setPlaying(true); } }, 1200);
