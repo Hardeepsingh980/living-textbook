@@ -107,8 +107,15 @@ async function aliasesFor(names: Map<string, string>): Promise<Map<string, strin
 // Every page that can have a lesson, as one picture embedding, for recognising a photo of a printed page
 // (library/match.ts). Cached by the bytes of the page image, so a rebuild pays only for new pages.
 const NO_LESSON = new Set(['cover', 'blank']);
+// Pages for notes ("Notes", "Noodles", lined or dotted sheets, graph paper) have almost no words and no figure: they
+// look alike in every book, so a photo of one would be confirmed as another (measured: a Notes page of one book against
+// another's, 0.94 and 0.69). Pages that are nearly the same picture as another page (a tangram sheet printed in two
+// books) cannot be told apart either. Both are left out: such a page is never named.
+const wordsOn = (text: string | undefined) => (text ?? '').replace(/Reprint\s*\d{4}-\d{2}/gi, '').replace(/\b(notes|graph paper)\b/gi, '').replace(/\s+/g, '').length;
+const forNotes = (p: LibChapter['pages'][number]) => p.kind === 'other' && !p.figures.length && /\b(blank|lined|dot grid|notes page|doodles)\b/i.test(p.summary ?? '');
+const TWIN = 0.985;
 async function buildPageVectors(lib: LibrarySnapshot) {
-  const pages = lib.chapters.flatMap((c) => c.pages.filter((p) => !NO_LESSON.has(p.kind)).map((p) => ({ id: p.id, rel: `books/${c.bookId}/ch${pad(c.n, 2)}/p${pad(p.n, 3)}.jpg` })));
+  const pages = lib.chapters.flatMap((c) => c.pages.filter((p) => !NO_LESSON.has(p.kind) && !forNotes(p) && (p.figures.length > 0 || wordsOn(lib.text.get(p.id)) >= 40)).map((p) => ({ id: p.id, subject: lib.books.find((b) => b.id === c.bookId)?.subject ?? '', rel: `books/${c.bookId}/ch${pad(c.n, 2)}/p${pad(p.n, 3)}.jpg` })));
   const pcache = new EmbedCache(path.join(CACHE_DIR, 'pages'), config.embedModel, EMBED_DIMS);
   const keys = new Map<string, string>();
   await pool(pages, 32, async (p) => { const b = await libFiles.read(p.rel); if (b) keys.set(p.id, pcache.key('image', b)); });
@@ -125,8 +132,21 @@ async function buildPageVectors(lib: LibrarySnapshot) {
     if (++made % 500 === 0) log(`page vectors: ${made}/${todo.length}`);
   });
   pcache.close();
+  const have = pages.map((p) => ({ ...p, v: keys.has(p.id) ? pcache.get(keys.get(p.id)!) : undefined })).filter((p): p is typeof p & { v: Float32Array } => !!p.v);
+  // twins: compared within a subject (templates repeat between the books of one subject), every pair once
+  const twins = new Set<string>();
+  for (const subject of new Set(have.map((p) => p.subject))) {
+    const g = have.filter((p) => p.subject === subject);
+    for (let a = 0; a < g.length; a++) for (let b = a + 1; b < g.length; b++) {
+      const x = g[a]!.v, y = g[b]!.v;
+      let s = 0;
+      for (let j = 0; j < EMBED_DIMS; j++) s += x[j]! * y[j]!;
+      if (s >= TWIN) { twins.add(g[a]!.id); twins.add(g[b]!.id); }
+    }
+  }
+  if (twins.size) log(`page vectors: ${twins.size} pages left out that look the same as another page (${[...twins].slice(0, 8).join(', ')}${twins.size > 8 ? ', ...' : ''})`);
   const ids: string[] = [], vecs: Float32Array[] = [];
-  for (const p of pages) { const v = keys.has(p.id) ? pcache.get(keys.get(p.id)!) : undefined; if (v) { ids.push(p.id); vecs.push(v); } }
+  for (const p of have) if (!twins.has(p.id)) { ids.push(p.id); vecs.push(p.v); }
   const { data, scale } = quantize(vecs, EMBED_DIMS);
   const now = new Date();
   const version = `p${now.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')}`;
