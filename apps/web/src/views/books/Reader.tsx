@@ -413,7 +413,7 @@ function TurnLayer({ turn, now, wide, onDone }: { turn: Turn; now: LibPage[]; wi
 /** Where the card of a chosen figure goes: beside the pages when there is room on the figure's side (so it does not
  *  cover the figure), else pinned at the foot of the desk. */
 function useCardPlace(card: React.RefObject<HTMLDivElement | null>, key: string, z: unknown) {
-  const [place, setPlace] = useState<{ side: 'left' | 'right' | 'foot'; top: number }>({ side: 'foot', top: 0 });
+  const [place, setPlace] = useState<{ side: 'left' | 'right' | 'foot' | 'top'; top: number }>({ side: 'foot', top: 0 });
   useLayoutEffect(() => {
     const el = card.current, stage = el?.closest('.rd-stage');
     const spread = stage?.querySelector('.rd-spread'), mark = stage?.querySelector('.rd-fig.on');
@@ -422,7 +422,9 @@ function useCardPlace(card: React.RefObject<HTMLDivElement | null>, key: string,
     const need = Math.min(340, el.offsetWidth) + 80;
     const left = p.left - s.left, right = s.right - p.right;
     const prefer: 'left' | 'right' = m && m.left + m.width / 2 < p.left + p.width / 2 ? 'left' : 'right';
-    const side = (prefer === 'left' ? left : right) >= need ? prefer : Math.max(left, right) >= need ? (left > right ? 'left' : 'right') : 'foot';
+    // no room beside the pages: the card goes to the half of the desk the figure is not in
+    const low = !!m && m.top + m.height / 2 > s.top + s.height / 2;
+    const side = (prefer === 'left' ? left : right) >= need ? prefer : Math.max(left, right) >= need ? (left > right ? 'left' : 'right') : low ? 'top' : 'foot';
     const top = m ? Math.max(12, Math.min(m.top - s.top, s.height - el.offsetHeight - 12)) : 12;
     setPlace({ side, top });
   }, [key, z]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -435,7 +437,7 @@ function FigureCard({ figure, page, busy, onAlive, onClose, z }: { figure: LibFi
   const place = useCardPlace(box, figure.id, z);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, [figure.id]);
   return (
-    <div ref={box} className={`rd-figcard at-${place.side}`} style={place.side === 'foot' ? undefined : { top: place.top }} role="dialog" aria-label={figure.label || 'Figure'} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={box} className={`rd-figcard at-${place.side}`} style={place.side === 'left' || place.side === 'right' ? { top: place.top } : undefined} role="dialog" aria-label={figure.label || 'Figure'} onPointerDown={(e) => e.stopPropagation()}>
       <span className="bk-tack" aria-hidden="true" />
       <div className="rd-figcard-head">
         <b>{figure.label || 'Figure'}</b>
@@ -446,7 +448,7 @@ function FigureCard({ figure, page, busy, onAlive, onClose, z }: { figure: LibFi
       {figure.simIdea ? <p className="rd-simidea"><Icon name="knob" size={18} /> {figure.simIdea}</p> : null}
       <div className="rd-figcard-actions">
         <button ref={first} className="primary" onClick={() => onAlive(page)} disabled={busy}><Icon name="spark" size={20} /> {page.lessonId ? 'Open it alive' : 'Bring it alive'}</button>
-        <Link to={`/diagrams/${encodeURIComponent(figure.id)}`} className="secondary"><Icon name="graph" size={18} /> See it in Diagrams</Link>
+        <Link to={`/diagrams/${encodeURIComponent(figure.id)}`} className="secondary"><Icon name="graph" size={18} /> <span className="rd-long">See it in </span>Diagrams</Link>
       </div>
     </div>
   );

@@ -40,7 +40,7 @@ export function BookPage({ bookId }: { bookId: string }) {
         <div className="bk-book-info">
           <span className="bk-postit">{book.subjectLabel} &middot; Class {book.classLevel}</span>
           <h1>{book.title}<span className="marker-dot">.</span></h1>
-          <p className="bk-book-by">{[book.series, book.authors?.join(', '), book.publisher].filter(Boolean).join(' · ')}</p>
+          <p className="bk-book-by">{byline(book)}</p>
           {listed ? <ListedNote book={book} />
             : book.ready ? (
               <>
@@ -92,6 +92,12 @@ export function BookPage({ bookId }: { bookId: string }) {
       </section>
     </div>
   );
+}
+
+/** Series, authors and publisher, each once ('RD Sharma' and 'R. D. Sharma' are the same name). */
+function byline(b: BookView) {
+  const seen = new Set<string>();
+  return [b.series, b.authors?.join(', '), b.publisher].filter((x): x is string => !!x).filter((x) => { const k = x.toLowerCase().replace(/[^a-z]/g, ''); if (seen.has(k)) return false; seen.add(k); return true; }).join(' · ');
 }
 
 function ListedNote({ book }: { book: BookView }) {

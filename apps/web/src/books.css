@@ -187,7 +187,7 @@ a.bk-spine:focus-visible { outline: 3px dashed var(--pen); outline-offset: 4px; 
 .bk-book-hero { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--space-7); align-items: start; }
 .bk-book-cover { position: relative; transform: rotate(-2deg); border: 3px solid var(--pencil); border-radius: 3px 10px 8px 3px; box-shadow: var(--shadow-lg); background: var(--white); }
 .bk-book-cover > img, .bk-book-cover > .bk-drawn-cover { border-radius: 2px 8px 6px 2px; overflow: hidden; }
-.bk-tag-listed.on-cover { position: absolute; right: -18px; top: 26%; background: var(--white); box-shadow: var(--shadow-sm); transform: rotate(6deg); z-index: 3; }
+.bk-tag-listed.on-cover { position: absolute; right: -18px; bottom: 15%; background: var(--white); box-shadow: var(--shadow-sm); transform: rotate(6deg); z-index: 3; }
 .bk-book-info { display: grid; gap: var(--space-4); align-content: start; }
 .bk-book-info h1 { font-size: clamp(36px, 5.5vw, 56px); }
 .bk-book-by { font-size: 18px; color: var(--pencil-soft); }
@@ -315,6 +315,7 @@ a.bk-ch-link:hover .bk-ch-title { text-decoration: underline wavy var(--marker);
 /* a chosen figure: a pinned card with what it can do */
 .rd-figcard { position: absolute; left: 50%; bottom: var(--space-3); transform: translateX(-50%) rotate(-0.6deg); width: min(460px, calc(100% - 24px)); z-index: 5; display: grid; gap: var(--space-2); background: var(--postit); color: var(--pencil); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow-lg); padding: var(--space-4) var(--space-4) var(--space-3); animation: bk-rise var(--standard) var(--ease-out) 1; }
 .rd-figcard.at-left, .rd-figcard.at-right { bottom: auto; width: 320px; transform: rotate(-1deg); }
+.rd-figcard.at-top { bottom: auto; top: var(--space-3); }
 .rd-figcard.at-left { left: 78px; } .rd-figcard.at-right { left: auto; right: 78px; transform: rotate(1deg); }
 .rd-figcard-head { display: flex; align-items: center; gap: var(--space-2); }
 .rd-figcard-head b { font-family: var(--font-head); font-size: 22px; }
@@ -388,6 +389,13 @@ a.bk-ch-link:hover .bk-ch-title { text-decoration: underline wavy var(--marker);
   .rd-actions .pill { font-size: 16px; padding: 4px 10px; min-height: 44px; }
   .rd-thumb img { width: 40px; }
   .rd-text.is-open { position: absolute; inset: 0; width: auto; z-index: 6; border-left: 0; }
+  .rd-figcard { width: calc(100% - 16px); padding: var(--space-3) var(--space-3) var(--space-2); gap: 6px; bottom: 8px; }
+  .rd-figcard.at-top { bottom: auto; top: 8px; }
+  .rd-figcard-head b { font-size: 19px; }
+  .rd-figcard p { font-size: 16px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .rd-figcard .rd-simidea { display: none; }
+  .rd-figcard-actions { flex-wrap: nowrap; gap: var(--space-2); }
+  .rd-figcard-actions .primary, .rd-figcard-actions .secondary { flex: 1; font-size: 16px; min-height: 44px; padding: 6px 10px; white-space: nowrap; }
 }
 @media (max-width: 380px) { .rd-tools .round[aria-label^="Zoom"] { display: none; } }
 @media (max-height: 560px) { .rd-strip { display: none; } }
