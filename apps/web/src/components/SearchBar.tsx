@@ -42,7 +42,8 @@ export function SearchBar({ initial = '', autoFocus = false }: { initial?: strin
   // suggestions for what is typed: a short pause, the last request wins
   useEffect(() => {
     const text = q.trim();
-    if (!open || !text) { setItems([]); return; }
+    if (!text) { setItems([]); return; }
+    if (!open) return; // closed: keep the list, so the arrow keys find it again at once
     const hit = cache.get(text.toLowerCase());
     if (hit) { setItems(hit); return; }
     const ctl = new AbortController();
@@ -102,7 +103,7 @@ export function SearchBar({ initial = '', autoFocus = false }: { initial?: strin
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      if (!open) { setOpen(true); setRecent(recentSearches()); return; }
+      if (!open) { setOpen(true); return; }
       if (!options.length) return;
       const step = e.key === 'ArrowDown' ? 1 : -1;
       // -1 is the box itself: past the last option the choice goes back to the words typed
