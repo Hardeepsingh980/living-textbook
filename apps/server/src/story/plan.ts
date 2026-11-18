@@ -80,15 +80,23 @@ If the pages are not a fiction story, answer {"isStory": false}.`;
 export async function planStory(pages: Buffer[], spend: (model: string, usd: number) => void): Promise<StoryPlan> {
   let note = '';
   for (let attempt = 0; ; attempt++) {
-    const ask = (extra: string) => generateJson<any>({
-      model: 'storyPlan', system: SYSTEM, label: 'story-plan', maxTokens: 16000, thinking: 'medium', temperature: 0.6, mediaResolution: 'high',
+    const ask = (extra: string, model: 'storyPlan' | 'deep' = 'storyPlan') => generateJson<any>({
+      model, system: SYSTEM, label: 'story-plan', maxTokens: 16000, thinking: 'medium', temperature: 0.6, mediaResolution: 'high',
       parts: [...pages.map((b, i) => [{ text: `Page ${i} of ${pages.length}:` }, imagePart(b)]).flat(), { text: `Plan the film for these ${pages.length} pages.${note}${extra}` }] as any,
     });
-    // a plan this long sometimes comes back as broken JSON (Argon, 1 of 5 plans on 2026-11-19): one more try
+    // a plan this long sometimes comes back as broken JSON: Argon broke every plan of one story (an 1892 fairy tale,
+    // 3 of 3 tries on 2026-11-19) and none of the others. One more try, then Carbon (config `deep`), which planned that
+    // story; Carbon is not first because it stops with RECITATION on books still in copyright.
+    const strict = ' Answer with strictly valid JSON: every string quoted and escaped, no trailing commas.';
+    const isJson = (e: any) => /JSON/i.test(String(e?.message));
     const r = await ask('').catch((e) => {
-      if (!/JSON/i.test(String(e?.message))) throw e;
+      if (!isJson(e)) throw e;
       console.warn(`[story] plan was not valid JSON (${String(e?.message).slice(0, 100)}); planning again`);
-      return ask(' Answer with strictly valid JSON: every string quoted and escaped, no trailing commas.');
+      return ask(strict).catch((e2) => {
+        if (!isJson(e2)) throw e2;
+        console.warn('[story] plan broken twice; asking the deep model');
+        return ask(strict, 'deep');
+      });
     });
     spend(r.usage.model, r.usage.costUsd);
     const plan = normalizePlan(r.json);
