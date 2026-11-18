@@ -11,6 +11,10 @@ import { getStory, shown, scannedStory, storyAudio, SILENT_WAV, type Story, type
 import { CameraSession } from '../ar/camera';
 import { cornersToMatrix3d, type Corners } from '../ar/PageTracker';
 import { LiveTutor, type TutorState } from '../audio/live';
+// trust and safety: report a mistake in a film; the microphone explained before the browser asks
+import { ReportSheet } from '../components/trust/ReportSheet';
+import { MicNotice } from '../components/trust/MicNotice';
+import { micChoice } from '../lib/trust';
 import { A11yButton } from '../components/A11yButton';
 import { useDialog } from '../components/a11y/useDialog';
 import { langOf } from '../components/a11y/CaptionWords';
@@ -94,6 +98,7 @@ function StoryPlayer({ story, scan }: { story: Story; scan: StoryScan | null }) 
   const [talkTo, setTalkTo] = useState<string | null>(null);
   const [quiz, setQuiz] = useState(false);
   const [made, setMade] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const voice = useRef<HTMLAudioElement | null>(null);
   const music = useRef<HTMLAudioElement | null>(null);
@@ -306,6 +311,7 @@ function StoryPlayer({ story, scan }: { story: Story; scan: StoryScan | null }) 
       <span className="grow" />
       {phase !== 'cover' && <button className="round small" aria-label={muted ? 'Sound on' : 'Sound off'} onClick={toggleMute}><Icon name={muted ? 'soundOff' : 'sound'} /></button>}
       <A11yButton />
+      <button className="round small report-button" aria-label="Report a mistake" title="Report a mistake" onClick={() => setReporting(true)}><Icon name="flag" size={20} /></button>
       <button className="round small made-button" aria-label="How this film was made" onClick={() => setMade(true)}><GeminiSpark size={20} /></button>
     </header>
   );
@@ -351,6 +357,7 @@ function StoryPlayer({ story, scan }: { story: Story; scan: StoryScan | null }) 
       {talkTo && <TalkSheet story={story} characterId={talkTo} onClose={closeTalk} />}
       {quiz && <StoryQuiz story={story} onClose={() => setQuiz(false)} />}
       {made && <MadeSheet story={story} onClose={() => setMade(false)} />}
+      {reporting && <ReportSheet target="story" id={story.id} title={story.title} step={phase === 'play' && steps ? Math.max(0, done - 1) : undefined} totalSteps={phase === 'play' && steps ? steps : undefined} onClose={() => setReporting(false)} />}
     </>
   );
 
@@ -427,6 +434,7 @@ function TalkSheet({ story, characterId, onClose }: { story: Story; characterId:
   const [said, setSaid] = useState('');
   const [heard, setHeard] = useState('');
   const [micOff, setMicOff] = useState(false);
+  const [asking, setAsking] = useState(() => micChoice() === null); // the microphone explained, once per device
   const tutor = useRef<LiveTutor | null>(null);
   useEffect(() => {
     const t = new LiveTutor(`story:${story.id}:${characterId}`, () => ({}), {
@@ -435,7 +443,8 @@ function TalkSheet({ story, characterId, onClose }: { story: Story; characterId:
     });
     tutor.current = t;
     // the character greets first; without a microphone the child can still ask the questions below
-    void t.connect().then(() => { t.sendText('The child has just opened the chat. Greet them in character, in one or two short sentences.'); return t.listen().catch(() => setMicOff(true)); }).catch(() => setState('unavailable'));
+    // the microphone turns on by itself only when the reader chose their voice on this device
+    void t.connect().then(() => { t.sendText('The child has just opened the chat. Greet them in character, in one or two short sentences.'); if (micChoice() === 'voice') return t.listen().catch(() => setMicOff(true)); setMicOff(true); }).catch(() => setState('unavailable'));
     return () => { t.stop(); tutor.current = null; };
   }, [story.id, characterId]);
   const listening = state === 'listening';
@@ -447,12 +456,13 @@ function TalkSheet({ story, characterId, onClose }: { story: Story; characterId:
           <span>{state === 'speaking' ? `${c.name} is talking` : listening ? 'Listening. Ask anything.' : state === 'unavailable' ? 'The voice is not available now.' : micOff && state === 'ready' ? 'Tap a question below' : 'Connecting'}</span></div>
         {said && <p className="talk-said"><b>{c.name}:</b> {said}</p>}
         {heard && <p className="talk-heard">You: {heard}</p>}
+        {asking && <MicNotice inline keepsWords={false} onChoose={(c) => { setAsking(false); if (c === 'voice') void tutor.current?.listen().then(() => setMicOff(false)).catch(() => setMicOff(true)); }} />}
         {talk?.suggestions?.length ? (
           <div className="talk-suggest">
             {talk.suggestions.map((s) => <button key={s} className="chip" onClick={() => { setHeard(s); tutor.current?.sendText(s); }}>{s}</button>)}
           </div>
         ) : null}
-        <button className={`round big ${listening ? 'on' : ''}`} aria-label={listening ? 'Stop listening' : 'Speak'} onClick={() => { const t = tutor.current; if (!t) return; if (listening) t.mute(); else void t.listen().then(() => setMicOff(false)).catch(() => setMicOff(true)); }}><Icon name={listening ? 'stop' : 'mic'} /></button>
+        {!asking && <button className={`round big ${listening ? 'on' : ''}`} aria-label={listening ? 'Stop listening' : 'Speak'} onClick={() => { const t = tutor.current; if (!t) return; if (listening) t.mute(); else void t.listen().then(() => setMicOff(false)).catch(() => setMicOff(true)); }}><Icon name={listening ? 'stop' : 'mic'} /></button>}
       </div>
     </div>
   );

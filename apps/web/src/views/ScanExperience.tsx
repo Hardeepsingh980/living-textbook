@@ -30,6 +30,7 @@ const FRAME_PATH = 'M 6 10 C 40 4, 70 7, 100 6 C 96 40, 98 70, 97 94 C 70 97, 36
 
 export function ScanExperience({ onCapture, onBack, autoStart = false, embed = false }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null); // one hidden file picker, opened by the real "Use a photo" buttons
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [hint, setHint] = useState('');
@@ -78,7 +79,7 @@ export function ScanExperience({ onCapture, onBack, autoStart = false, embed = f
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]; if (!f) return;
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
     setBusy(true);
     const r = await fileToCapture(f);
     if (!r) { setCameraError('That file is not a picture.'); setBusy(false); return; }
@@ -88,34 +89,36 @@ export function ScanExperience({ onCapture, onBack, autoStart = false, embed = f
   }
 
   return (
-    <div className={`capture ${cameraOn ? '' : 'paper'}`}>
-      <div ref={stageRef} className={`capture-stage ${cameraOn ? 'on' : ''}`} />
+    <main className={`capture ${cameraOn ? '' : 'paper'}`} aria-labelledby="scan-title">
+      <input ref={fileRef} type="file" accept="image/*" onChange={onFile} hidden tabIndex={-1} aria-hidden="true" />
+      <div ref={stageRef} className={`capture-stage ${cameraOn ? 'on' : ''}`} role="img" aria-label="What the camera sees" />
       {!cameraOn && (
         <div className="capture-intro enter">
           <GeminiSpark state={cameraError ? 'error' : 'thinking'} size={30} />
-          <h1>{cameraError ? 'No camera here' : 'Opening the camera'}</h1>
+          <h1 id="scan-title">{cameraError ? 'No camera here' : 'Opening the camera'}</h1>
           {cameraError && <p className="lede">{cameraError}</p>}
           <div className="actions">
             {cameraError && <button className="primary" onClick={startCamera} disabled={busy}><Icon name="camera" /> Try the camera again</button>}
-            <label className="secondary"><Icon name="upload" size={18} /> Use a photo<input type="file" accept="image/*" onChange={onFile} hidden /></label>
+            <button type="button" className="secondary" onClick={() => fileRef.current?.click()} disabled={busy}><Icon name="upload" size={18} /> Use a photo</button>
             <button className="link" onClick={onBack}>{embed ? 'Close' : 'Back'}</button>
           </div>
         </div>
       )}
       {cameraOn && (
         <>
+          <h1 id="scan-title" className="sr-only">Scan a page</h1>
           <div className="guide">
             <div className={`guide-frame ${trackerState === 'ready' ? 'ready' : ''}`}><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={FRAME_PATH} vectorEffect="non-scaling-stroke" /></svg></div>
-            <div className="guide-text"><span>{trackerState !== 'ready' && trackerState !== 'unavailable' ? <GeminiSpark state="thinking" size={16} /> : null}{hint || (trackerState === 'ready' || trackerState === 'unavailable' ? 'Fit the whole page in the frame' : 'Getting ready')}</span></div>
+            <div className="guide-text" role="status"><span>{trackerState !== 'ready' && trackerState !== 'unavailable' ? <GeminiSpark state="thinking" size={16} /> : null}{hint || (trackerState === 'ready' || trackerState === 'unavailable' ? 'Fit the whole page in the frame' : 'Getting ready')}</span></div>
           </div>
           {busy && <div className="scan-reading" role="status"><GeminiSpark state="thinking" size={20} />Reading the page</div>}
           <div className="capture-actions">
-            <label className="round" aria-label="Use a photo"><Icon name="upload" /><input type="file" accept="image/*" onChange={onFile} hidden /></label>
+            <button type="button" className="round" onClick={() => fileRef.current?.click()} aria-label="Use a photo" title="Use a photo" disabled={busy}><Icon name="upload" /></button>
             <button className="primary big" onClick={captureFromCamera} disabled={busy}>Bring it to life</button>
             <button className="round" onClick={() => { closeCamera(); onBack(); }} aria-label="Close"><Icon name="close" /></button>
           </div>
         </>
       )}
-    </div>
+    </main>
   );
 }

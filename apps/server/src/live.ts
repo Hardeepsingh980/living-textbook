@@ -4,15 +4,18 @@
 // executed on the running scene, and the confirmed result goes back to the model before it speaks about it.
 //
 // Client → server: {type:'start', experienceId, state?, a11y?}, {type:'a11y', a11y} (the reader changed a setting), {type:'audio', data:<base64 pcm16 16k>}, {type:'text', text},
-//   {type:'state', state:{...}}, {type:'tool-result', id, result}, {type:'end'}
+//   {type:'ask', text} (a question the reader typed: checked by guard.ts first), {type:'state', state:{...}}, {type:'tool-result', id, result}, {type:'end'}
 // Server → client: {type:'ready', resumed?}, {type:'audio', data:<base64 pcm16 24k>}, {type:'transcript', role, text, final},
-//   {type:'turnComplete'}, {type:'interrupted'}, {type:'tool', id, name, args}, {type:'reconnecting'}, {type:'error', message}, {type:'closed'}
+//   {type:'turnComplete'}, {type:'interrupted'}, {type:'tool', id, name, args}, {type:'reconnecting'}, {type:'error', message, code?},
+//   {type:'guarded', message} (a typed question that is not answered), {type:'closed', reason?, message?} (reason 'idle' or
+//   'max-length' when a limit ended the session: the app shows the message and can open a new session)
 import type { WebSocket } from 'ws';
 import { Modality, type LiveServerMessage, type Session } from '@google/genai';
 import { clients } from './gemini.js';
 import { config } from './config.js';
 import { store } from './store.js';
 import { recordSpend } from './spend.js';
+import { guardWords } from './guard.js';
 
 // What the voice tutor costs, for the spend ledger (the published audio rates are in config.prices).
 const LIVE_PRICE = config.prices[config.models.live.id] ?? { in: 3, out: 12 };
@@ -21,6 +24,100 @@ import type { StoryCharacter, StoryDoc } from './story/types.js';
 
 const TOOL_TIMEOUT_MS = 6000;
 const MAX_RECONNECTS = 4;
+
+// ---------- limits: every open session costs money by the minute, and /api/live needs no sign-in ----------
+// A class of 40 behind one school address must never hit them; a script that opens sessions in a loop must. The
+// numbers count sessions on this server instance (Cloud Run may run several), in memory.
+export type LiveLimits = {
+  /** sessions open at the same time from one network address (a classroom shares one) */
+  perAddress: number;
+  /** sessions open at the same time on this instance, from everyone */
+  total: number;
+  /** new sessions from one address in the last hour (each lesson opens one; a dropped connection opens another) */
+  newPerAddressHour: number;
+  /** no audio with sound in it and no text from the reader for this long ends the session */
+  idleMs: number;
+  /** the longest one session may stay open */
+  maxMs: number;
+};
+const num = (v: string | undefined, d: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; };
+export function readLiveLimits(env: Record<string, string | undefined> = process.env): LiveLimits {
+  return {
+    perAddress: num(env.LIVE_MAX_PER_ADDRESS, 60),
+    total: num(env.LIVE_MAX_OPEN, 300),
+    newPerAddressHour: num(env.LIVE_NEW_PER_ADDRESS_HOUR, 600),
+    idleMs: num(env.LIVE_IDLE_SECONDS, 180) * 1000,
+    maxMs: num(env.LIVE_MAX_MINUTES, 30) * 60_000,
+  };
+}
+export const LIVE_LIMITS = readLiveLimits();
+
+/** What the reader is told when a session is refused or ended. The app shows it and lets them start again. */
+export const LIVE_MESSAGES = {
+  busy: 'Many people are talking to the tutor right now. The lesson goes on with the recorded voice. Try asking again in a minute.',
+  'address-busy': 'Many people on this network are talking to the tutor right now. The lesson goes on with the recorded voice. Try asking again in a minute.',
+  'address-hour': 'The tutor was opened many times from this network in the last hour. The lesson goes on with the recorded voice. Try again a little later.',
+  idle: 'The tutor stopped listening because it was quiet for a while. Press Ask when you want to talk again.',
+  'max-length': 'You have talked with the tutor for a long time. Take a short break, then press Ask to start again.',
+} as const;
+export type LiveRefusal = 'busy' | 'address-busy' | 'address-hour';
+
+/** Counts open sessions per address and in total, and new sessions per address in the last hour. */
+export class LiveGate {
+  private open = new Map<string, number>();
+  private total = 0;
+  private starts = new Map<string, number[]>();
+  constructor(private limits: LiveLimits, private now: () => number = Date.now) {}
+  get openTotal() { return this.total; }
+  openFrom(address: string) { return this.open.get(address) ?? 0; }
+  /** Let a new session in, or say why not. `release` must be called once when the session closes (more calls do nothing). */
+  admit(address: string): { ok: true; release: () => void } | { ok: false; code: LiveRefusal; message: string } {
+    const t = this.now();
+    const recent = (this.starts.get(address) ?? []).filter((x) => t - x < 3600_000);
+    const refuse = (code: LiveRefusal) => { this.starts.set(address, recent); return { ok: false as const, code, message: LIVE_MESSAGES[code] }; };
+    if (this.total >= this.limits.total) return refuse('busy');
+    if (this.openFrom(address) >= this.limits.perAddress) return refuse('address-busy');
+    if (recent.length >= this.limits.newPerAddressHour) return refuse('address-hour');
+    recent.push(t); this.starts.set(address, recent);
+    if (this.starts.size > 20_000) this.prune(t);
+    this.total++; this.open.set(address, this.openFrom(address) + 1);
+    let released = false;
+    return { ok: true, release: () => {
+      if (released) return; released = true;
+      this.total = Math.max(0, this.total - 1);
+      const n = this.openFrom(address) - 1;
+      if (n > 0) this.open.set(address, n); else this.open.delete(address);
+    } };
+  }
+  private prune(t: number) { for (const [k, v] of this.starts) { const keep = v.filter((x) => t - x < 3600_000); if (keep.length) this.starts.set(k, keep); else this.starts.delete(k); } }
+}
+
+/** The network address of a WebSocket request, the same way quota.ts reads it for HTTP requests. */
+export const liveAddress = (req: { headers: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } }) =>
+  String(req.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim() || req.socket?.remoteAddress || 'local';
+
+/** Did this chunk of 16-bit PCM (base64) carry sound, not silence? The same level the app uses for "the reader spoke". */
+export function hasSound(b64: string): boolean {
+  const buf = Buffer.from(b64, 'base64');
+  const n = Math.floor(buf.length / 2); if (!n) return false;
+  let energy = 0;
+  for (let i = 0; i < n; i++) { const v = buf.readInt16LE(i * 2) / 32767; energy += v * v; }
+  return energy / n > 0.0004;
+}
+
+/** Ends a session that has been quiet for `idleMs` or open for `maxMs`; `touch` marks the reader as active. */
+export class SessionClock {
+  private idle: NodeJS.Timeout | null = null;
+  private max: NodeJS.Timeout | null = null;
+  private done = false;
+  constructor(private limits: Pick<LiveLimits, 'idleMs' | 'maxMs'>, private onEnd: (why: 'idle' | 'max-length') => void) {
+    this.max = setTimeout(() => this.end('max-length'), limits.maxMs);
+    this.touch();
+  }
+  touch() { if (this.done) return; if (this.idle) clearTimeout(this.idle); this.idle = setTimeout(() => this.end('idle'), this.limits.idleMs); }
+  stop() { this.done = true; if (this.idle) clearTimeout(this.idle); if (this.max) clearTimeout(this.max); }
+  private end(why: 'idle' | 'max-length') { if (this.done) return; this.stop(); this.onEnd(why); }
+}
 
 function systemInstruction(rec: ExperienceRecord): string {
   const ex = rec.extraction;
@@ -87,7 +184,17 @@ WHAT HAPPENS, IN THE BOOK'S WORDS:
 ${(story.text || lines).slice(0, 6000)}`;
 }
 
-export async function handleLiveSocket(ws: WebSocket) {
+export async function handleLiveSocket(ws: WebSocket, limits: Pick<LiveLimits, 'idleMs' | 'maxMs'> = LIVE_LIMITS) {
+  // the limits start with the socket, before anything else can fail
+  const clock = new SessionClock(limits, (why) => {
+    console.log(`[live] session ended: ${why}`);
+    send({ type: 'closed', reason: why, message: LIVE_MESSAGES[why] });
+    closedByUs = true;
+    try { session?.close(); } catch { /* ok */ }
+    session = null;
+    setTimeout(() => { try { ws.close(1000, why); } catch { /* ok */ } }, 50);
+  });
+  ws.once('close', () => clock.stop());
   const { liveAi } = await clients();
   let session: Session | null = null;
   let rec: ExperienceRecord | null = null;
@@ -187,7 +294,18 @@ export async function handleLiveSocket(ws: WebSocket) {
   ws.on('message', async (raw) => {
     let m: any;
     try { m = JSON.parse(raw.toString()); } catch { return; }
+    // the reader is here: sound from the microphone (not silence), anything typed, the lesson's own steps
+    if (m.type === 'audio' ? typeof m.data === 'string' && hasSound(m.data) : m.type === 'text' || m.type === 'ask' || m.type === 'start') clock.touch();
     try {
+      if (m.type === 'ask') {
+        // a question the reader typed: the child-safe check first (guard.ts); a spoken question cannot be checked first
+        const text = String(m.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+        if (!text) return;
+        const v = await guardWords(text, 'tutor');
+        if (!v.ok) { send({ type: 'guarded', message: v.message }); return; }
+        dispatch({ type: 'text', text: useTools ? `THE READER TYPED A QUESTION: "${text}" Answer it briefly from the page, then stop.` : text });
+        return;
+      }
       if (m.type === 'start') {
         const sid = String(m.experienceId);
         if (sid.startsWith('story:')) {
@@ -211,6 +329,6 @@ export async function handleLiveSocket(ws: WebSocket) {
       } else dispatch(m);
     } catch (e: any) { console.error('[live] dispatch', e?.message || e); send({ type: 'error', message: String(e?.message || e) }); }
   });
-  ws.on('close', () => { wsClosed = true; closedByUs = true; for (const p of pendingTools.values()) clearTimeout(p.timer); pendingTools.clear(); try { session?.close(); } catch { /* ok */ } session = null; });
+  ws.on('close', () => { clock.stop(); wsClosed = true; closedByUs = true; for (const p of pendingTools.values()) clearTimeout(p.timer); pendingTools.clear(); try { session?.close(); } catch { /* ok */ } session = null; });
   void currentState;
 }

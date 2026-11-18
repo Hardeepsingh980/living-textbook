@@ -12,7 +12,15 @@ import { runPipeline } from './pipeline.js';
 import { store } from './store.js';
 import { warmTracking } from './tracking.js';
 import { WebSocketServer } from 'ws';
-import { handleLiveSocket } from './live.js';
+import { handleLiveSocket, LiveGate, LIVE_LIMITS, liveAddress } from './live.js';
+// trust and safety: report a mistake, "Your data", the child-safe check on a reader's words
+import { mountReports } from './reports.js';
+import { mountAccount } from './account.js';
+import { guardWords } from './guard.js';
+import { deleteEvents, countEvents, dropQueued } from './bq.js';
+import { SHOWCASE_LESSONS, showcaseStories } from './seo/showcase-ids.js';
+import { LIBRARY_OWNER } from './library/lessons.js';
+import { getAuth } from 'firebase-admin/auth';
 import { showcase, askShowcase } from './showcase.js';
 import { userFromRequest, ownerOf } from './auth.js';
 import { recordEvent, touchUser, me, insights } from './progress.js';
@@ -171,6 +179,9 @@ app.get('/api/experiences/:id/quiz', async (c) => {
 app.get('/api/showcase', async (c) => c.json(await showcase()));
 app.post('/api/showcase/ask', async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
+  // trust and safety: the child-safe check on the reader's question, before it reaches the model (see guard.ts)
+  const verdict = await guardWords(String(body?.question ?? ''), 'ask');
+  if (!verdict.ok) return c.json({ answer: verdict.message, guarded: true });
   const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
   const r = await askShowcase({ id: String(body?.id ?? ''), question: String(body?.question ?? ''), ip }).catch((e) => ({ error: String(e?.message || e).slice(0, 120), status: 400 as const }));
   return 'error' in r ? c.json({ error: r.error }, r.status) : c.json(r);
@@ -356,6 +367,29 @@ app.get('/api/files/:id/:name', async (c) => {
   return c.body(new Uint8Array(f.bytes), 200, { ...headers, 'Content-Length': String(size) });
 });
 
+// ---- trust and safety (reports.ts, account.ts, guard.ts)
+// The search answers as fast as before: the child-safe check on the words runs beside it, and only a clear "no" that
+// arrives in time replaces the results with a kind message. A slow or failing check never blocks a search.
+app.use('/api/search', async (c, next) => {
+  const q = (c.req.query('q') ?? '').slice(0, 200);
+  let verdict: Awaited<ReturnType<typeof guardWords>> | null = null;
+  const checking = q.trim().length > 1 ? guardWords(q, 'search', 2500).then((v) => { verdict = v; }) : null;
+  await next();
+  if (!checking || c.res.status !== 200) return;
+  await Promise.race([checking, new Promise((r) => setTimeout(r, 30))]);
+  const v = verdict as Awaited<ReturnType<typeof guardWords>> | null;
+  if (!v || v.ok) return;
+  const body = await c.res.clone().json().catch(() => null) as Record<string, unknown> | null;
+  const empty = Object.fromEntries(Object.entries(body ?? {}).map(([k, x]) => [k, Array.isArray(x) ? [] : k === 'groups' ? {} : x]));
+  c.res = new Response(JSON.stringify({ ...empty, query: q, didYouMean: undefined, canMake: false, notice: v.message, error: v.message, code: 'not-for-search' }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+});
+mountReports(app, { store, user: userFromRequest, samples: () => ({ lessons: SHOWCASE_LESSONS, stories: showcaseStories() }), libraryOwners: new Set([LIBRARY_OWNER, 'library']) });
+mountAccount(app, {
+  store, user: userFromRequest, events: { deleteEvents, countEvents, dropQueued }, protectedStories: showcaseStories,
+  // the Google sign-in record itself; test readers (DEV_USERS) have none
+  removeSignIn: async (uid) => { if (uid.startsWith('dev-')) return false; try { await getAuth().deleteUser(uid); return true; } catch (e: any) { console.warn('[account] sign-in record not removed:', String(e?.code || e?.message).slice(0, 80)); return false; } },
+});
+
 // The book library and the search (see library/routes.ts and search/routes.ts)
 mountLibrary(app);
 mountSearch(app);
@@ -419,8 +453,23 @@ if (fs.existsSync(webDist)) {
 warmTracking().then(() => console.log('[tracking] worker pool warm')).catch((e) => console.warn('[tracking] pool failed', e));
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => console.log(`[server] listening on http://localhost:${info.port} (project ${config.project}, ${config.location})`));
 // Voice Q&A: WebSocket proxy to the Gemini Live API at /api/live
-const wss = new WebSocketServer({ noServer: true });
+// ---- trust and safety: sessions open at once per address and in total, new sessions per address per hour, an idle
+// timeout and a longest session (numbers and env names in live.ts, readLiveLimits). A refused session gets a kind
+// message and the lesson goes on with the recorded voice.
+const wss = new WebSocketServer({ noServer: true, maxPayload: 2 * 1024 * 1024 });
+const liveGate = new LiveGate(LIVE_LIMITS);
+console.log(`[live] limits: ${LIVE_LIMITS.perAddress} open per address, ${LIVE_LIMITS.total} open in all, ${LIVE_LIMITS.newPerAddressHour} new per address an hour, idle ${LIVE_LIMITS.idleMs / 1000} s, longest ${LIVE_LIMITS.maxMs / 60_000} min`);
 (server as any).on('upgrade', (req: any, socket: any, head: any) => {
   if (!String(req.url).startsWith('/api/live')) { socket.destroy(); return; }
-  wss.handleUpgrade(req, socket, head, (ws) => { handleLiveSocket(ws).catch((e) => { console.error('[live]', e); try { ws.close(); } catch { /* ok */ } }); });
+  const address = liveAddress(req);
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    const pass = liveGate.admit(address);
+    if (!pass.ok) {
+      console.warn(`[live] refused (${pass.code}); ${liveGate.openTotal} open`);
+      try { ws.send(JSON.stringify({ type: 'error', code: pass.code, message: pass.message })); ws.close(1013, pass.code); } catch { /* ok */ }
+      return;
+    }
+    ws.once('close', pass.release);
+    handleLiveSocket(ws, LIVE_LIMITS).catch((e) => { console.error('[live]', e); try { ws.close(); } catch { /* ok */ } });
+  });
 });

@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Storage } from '@google-cloud/storage';
-import { Firestore } from '@google-cloud/firestore';
+import { Firestore, FieldPath } from '@google-cloud/firestore';
 import { config } from './config.js';
 import { gcloudAuthClient } from './gemini.js';
 import type { ExperienceRecord } from '@living-book/scene';
@@ -111,7 +111,42 @@ export interface Store {
   patchLibLesson(pageId: string, lessonId: string, patch: Partial<LibLessonDoc>): Promise<void>;
   /** remove the entry, only while it still names `lessonId` */
   dropLibLesson(pageId: string, lessonId: string): Promise<void>;
+
+  // ---- trust and safety (reports.ts, account.ts): additions only
+  /** a reader's report of a mistake in a lesson or a story (collection reports) */
+  putReport(doc: ReportDoc): Promise<void>;
+  listReports(limit?: number): Promise<ReportDoc[]>;
+  /** reports keep no name; when a reader deletes their data, the reports they sent keep only "deleted" as the sender */
+  forgetReporter(reporter: string): Promise<number>;
+  /** the user document (with the profile in it) */
+  deleteUser(uid: string): Promise<void>;
+  /** every progress document of a reader (users/{uid}/lessons); the answer is how many */
+  deleteLessons(uid: string): Promise<number>;
+  /** every file saved under one folder id (a lesson, a job's upload, a chapter film, a story) */
+  deleteFolder(id: string): Promise<void>;
+  /** a story document and all of its files */
+  deleteStory(id: string): Promise<void>;
+  /** the shared page index entries of one story, so a new scan of its pages no longer finds it */
+  deletePageEntries(storyId: string): Promise<number>;
+  /** daily counts whose key starts with `prefix` (they carry the reader's id) */
+  deleteQuotaPrefix(prefix: string): Promise<number>;
+  /** learning events in BigQuery that could not be deleted yet (rows in the streaming buffer); retried later */
+  putDeletion(doc: DeletionDoc): Promise<void>;
+  listDeletions(): Promise<DeletionDoc[]>;
+  dropDeletion(id: string): Promise<void>;
 }
+
+/** A reader's report of a mistake. `reporter` is the uid or the device's anonymous id, nothing more. */
+export type ReportKind = 'wrong-fact' | 'wrong-place' | 'voice' | 'not-for-children' | 'other';
+export type ReportDoc = {
+  id: string; createdAt: string; kind: ReportKind; note?: string;
+  target: 'lesson' | 'story'; targetId: string; step?: number; totalSteps?: number; title?: string;
+  /** who else sees what was reported: a library lesson or a homepage sample is seen by everyone */
+  shared: 'library' | 'sample' | 'other';
+  reporter: string; signedIn: boolean; status: 'new';
+};
+/** A deletion of learning events still to finish: rows of `uid` or of the `owners` written up to `before`. */
+export type DeletionDoc = { id: string; uid: string | null; owners: string[]; before: string; requestedAt: string; notBefore: number; attempts: number };
 
 const MIME_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'audio/wav': 'wav', 'audio/mpeg': 'mp3', 'video/mp4': 'mp4', 'application/octet-stream': 'bin', 'application/json': 'json' };
 const fileName = (name: string, mime: string) => (name.includes('.') ? name : `${name}.${MIME_EXT[mime] ?? 'bin'}`);
@@ -301,6 +336,41 @@ export class LocalStore implements Store {
   dropLibLesson(pageId: string, lessonId: string) {
     return this.libTurn(async () => { const cur = await this.getLibLesson(pageId); if (cur?.lessonId === lessonId) await fs.rm(this.libLessonFile(pageId), { force: true }); });
   }
+
+  // ---- trust and safety (reports.ts, account.ts)
+  private async jsonDir<T>(sub: string): Promise<T[]> {
+    const dir = path.join(this.root, sub);
+    const files = await fs.readdir(dir).catch(() => [] as string[]);
+    const out: T[] = [];
+    for (const f of files) { try { out.push(JSON.parse(await fs.readFile(path.join(dir, f), 'utf8'))); } catch { /* skip */ } }
+    return out;
+  }
+  async putReport(doc: ReportDoc) { await fs.mkdir(path.join(this.root, 'reports'), { recursive: true }); await fs.writeFile(path.join(this.root, 'reports', `${safeId(doc.id)}.json`), JSON.stringify(doc)); }
+  async listReports(limit = 200) { return (await this.jsonDir<ReportDoc>('reports')).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit); }
+  async forgetReporter(reporter: string) {
+    let n = 0;
+    for (const r of await this.jsonDir<ReportDoc>('reports')) if (r.reporter === reporter) { await this.putReport({ ...r, reporter: 'deleted' }); n++; }
+    return n;
+  }
+  async deleteUser(uid: string) { await fs.rm(path.join(this.userDir(uid), 'user.json'), { force: true }); }
+  async deleteLessons(uid: string) {
+    const dir = path.join(this.userDir(uid), 'lessons');
+    const n = (await fs.readdir(dir).catch(() => [] as string[])).length;
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rmdir(this.userDir(uid)).catch(() => { /* not empty, or gone */ });
+    return n;
+  }
+  async deleteFolder(id: string) { if (safeId(id)) await fs.rm(this.dir(id), { recursive: true, force: true }); }
+  async deleteStory(id: string) { await fs.rm(this.storyFile(id), { force: true }); await this.deleteFolder(id); }
+  async deletePageEntries(storyId: string) {
+    let n = 0;
+    for (const e of await this.jsonDir<PageEntry>('pageindex')) if (e.storyId === storyId) { await fs.rm(path.join(this.root, 'pageindex', `${safeId(e.id)}.json`), { force: true }); n++; }
+    return n;
+  }
+  async deleteQuotaPrefix(prefix: string) { let n = 0; for (const k of [...this.quota.keys()]) if (k.startsWith(prefix)) { this.quota.delete(k); n++; } return n; }
+  async putDeletion(doc: DeletionDoc) { await fs.mkdir(path.join(this.root, 'deletions'), { recursive: true }); await fs.writeFile(path.join(this.root, 'deletions', `${safeId(doc.id)}.json`), JSON.stringify(doc)); }
+  async listDeletions() { return this.jsonDir<DeletionDoc>('deletions'); }
+  async dropDeletion(id: string) { await fs.rm(path.join(this.root, 'deletions', `${safeId(id)}.json`), { force: true }); }
 }
 
 /** Cloud Storage for files (served through the API with long cache headers) and Firestore for records. */
@@ -509,6 +579,52 @@ export class CloudStore implements Store {
     const ref = this.libLessonRef(pageId);
     await this.db.runTransaction(async (tx) => { const snap = await tx.get(ref); if (snap.exists && (snap.data() as LibLessonDoc).lessonId === lessonId) tx.delete(ref); });
   }
+
+  // ---- trust and safety (reports.ts, account.ts)
+  /** delete every document a query finds, a page at a time; the answer is how many */
+  private async deleteAll(q: () => FirebaseFirestore.Query): Promise<number> {
+    let n = 0;
+    for (let round = 0; round < 50; round++) {
+      const snap = await q().limit(300).get();
+      if (snap.empty) break;
+      const batch = this.db.batch();
+      for (const d of snap.docs) batch.delete(d.ref);
+      await batch.commit();
+      n += snap.size;
+      if (snap.size < 300) break;
+    }
+    return n;
+  }
+  async putReport(doc: ReportDoc) { await this.ready; await this.db.collection('reports').doc(safeId(doc.id)).set(doc); }
+  async listReports(limit = 200) { await this.ready; const q = await this.db.collection('reports').orderBy('createdAt', 'desc').limit(limit).get(); return q.docs.map((d) => d.data() as ReportDoc); }
+  async forgetReporter(reporter: string) {
+    await this.ready;
+    const q = await this.db.collection('reports').where('reporter', '==', reporter).limit(500).get();
+    if (q.empty) return 0;
+    const batch = this.db.batch();
+    for (const d of q.docs) batch.set(d.ref, { reporter: 'deleted' }, { merge: true });
+    await batch.commit();
+    return q.size;
+  }
+  async deleteUser(uid: string) { await this.ready; await this.db.collection('users').doc(safeId(uid)).delete(); }
+  async deleteLessons(uid: string) { await this.ready; return this.deleteAll(() => this.db.collection('users').doc(safeId(uid)).collection('lessons')); }
+  async deleteFolder(id: string) {
+    await this.ready;
+    if (!safeId(id)) return;
+    await this.bucket.deleteFiles({ prefix: `experiences/${safeId(id)}/` });
+    for (const k of [...this.memo.keys()]) if (k.includes(`/api/files/${safeId(id)}/`)) this.memo.delete(k);
+  }
+  async deleteStory(id: string) { await this.ready; await this.db.collection('stories').doc(safeId(id)).delete(); await this.deleteFolder(id); }
+  async deletePageEntries(storyId: string) { await this.ready; return this.deleteAll(() => this.db.collection('pageindex').where('storyId', '==', storyId)); }
+  async deleteQuotaPrefix(prefix: string) {
+    await this.ready;
+    const p = safeId(prefix); // document ids are the keys with only [A-Za-z0-9_-] kept
+    const id = FieldPath.documentId();
+    return this.deleteAll(() => this.db.collection('quota').where(id, '>=', p).where(id, '<', `${p}`));
+  }
+  async putDeletion(doc: DeletionDoc) { await this.ready; await this.db.collection('deletions').doc(safeId(doc.id)).set(doc); }
+  async listDeletions() { await this.ready; const q = await this.db.collection('deletions').limit(200).get(); return q.docs.map((d) => d.data() as DeletionDoc); }
+  async dropDeletion(id: string) { await this.ready; await this.db.collection('deletions').doc(safeId(id)).delete(); }
 }
 
 export const store: Store = process.env.STORE === 'cloud'
