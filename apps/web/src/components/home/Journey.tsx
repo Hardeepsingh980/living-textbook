@@ -19,7 +19,7 @@ const STEPS: Record<Audience, Step[]> = {
     { title: 'Check what you learned', line: 'Four quick questions from the same page show what stuck. Got one wrong? Tap "Explain it" and the tutor tells you why. Your progress page shows what to look at again.', note: 'four questions, one page' },
   ],
   teacher: [
-    { title: 'Students point a phone at a page', line: 'Any page of the book you teach from. The app reads the page and finds the picture. The lesson is ready in about 15 seconds, and the next student who scans that page gets it at once.', note: 'the book you already use' },
+    { title: 'Students point a phone at a page', line: 'Any page of the book you teach from. The app reads the page and finds the picture. The lesson is ready in about 15 seconds.', note: 'the book you already use' },
     { title: 'The picture on the page comes alive', line: 'The figure on the paper starts to move, with notes pinned to it. Students change a number and see the result, at their own pace.', note: 'drawn on the page, not a video' },
     { title: 'Each student asks the tutor', line: 'A tutor explains the page in a voice and answers questions from that page only. Shy students ask what they would not ask in class.', note: 'answers from this page' },
     { title: 'A quiz checks what stuck', line: 'A short quiz from the same page. Each student sees their progress and what to look at again.', note: 'four questions, one page' },
