@@ -31,6 +31,7 @@
 .bk-layers { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .bk-lib { position: absolute; inset: 0; z-index: 0; isolation: isolate; display: flex; flex-direction: column; } /* its own layer: a page laid over it covers its bars too */
 .bk-lib.is-covered { visibility: hidden; transition: visibility 0s linear 520ms; } /* hidden once the page over it has faded in */
+.bk-lib.is-covered .bk-top, .bk-lib.is-covered .bk-dock, .bk-lib.is-covered .bk-edge { visibility: hidden; } /* its bars go at once: only the picture is under the page as it comes */
 .bk-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .bk-sheet { position: absolute; inset: 0; z-index: 3; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .bk-sheet.from-hall { animation: bk-fade 360ms var(--ease-out) both; }

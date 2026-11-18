@@ -256,7 +256,7 @@ export default function Stage3D(props: Stage3DProps) {
       {tip && tipBook ? (
         <div ref={tipEl} className={`bk-tip ${tip.note ? 'is-note' : ''}`} aria-hidden="true">
           <b>{tipBook.title}</b>
-          <span>{tip.note ?? (tipBook.source === 'catalogue' ? `${tipBook.series || tipBook.publisher} · listed only` : tipBook.ready ? tipBook.subjectLabel : 'Coming soon')}</span>
+          <span>{tip.note ?? (tipBook.source === 'catalogue' ? `${tipBook.series || tipBook.publisher} · listed only` : !tipBook.ready ? 'Coming soon' : tipBook.subjectLabel.toLowerCase() === tipBook.title.toLowerCase() ? (tipBook.classLevel >= 1 ? `Class ${tipBook.classLevel}` : tipBook.level || 'Open the book') : tipBook.subjectLabel)}</span>
         </div>
       ) : null}
     </div>
