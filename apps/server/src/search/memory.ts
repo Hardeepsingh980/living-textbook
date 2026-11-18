@@ -245,12 +245,13 @@ export class SearchIndex {
       const have = new Set(out.map((o) => o.token));
       for (let len = word.length - max; len <= word.length + max; len++) {
         for (const t of this.byLen.get(len) ?? []) {
-          if (have.has(t)) continue;
+          // people rarely mistype the first letter of a short word; without this rule "hawa" would find "dawa"
+          if (have.has(t) || (word.length < 7 && t[0] !== word[0])) continue;
           const d = editDistance(word, t, max);
           if (d <= max) { out.push({ token: t, q: d === 1 ? 0.72 : 0.5 }); have.add(t); }
         }
       }
-      if (typing && word.length >= 4) {
+      if (typing && word.length >= 5) {
         // a slip in a word that is not finished: compare with the beginning of longer words that share its first letter
         const first = word[0]!;
         for (let i = lowerBound(this.vocab, first); i < this.vocab.length; i++) {

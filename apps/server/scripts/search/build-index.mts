@@ -67,7 +67,7 @@ async function readLibrary(): Promise<LibrarySnapshot> {
 
 // ---------------------------------------------------------------- 2. other names for concepts (Hindi, Hinglish)
 type AliasFile = Record<string, string[]>;
-const ALIAS_FILE = path.join(CACHE_DIR, 'aliases-v1.json');
+const ALIAS_FILE = path.join(CACHE_DIR, 'aliases-v2.json');
 async function aliasesFor(names: Map<string, string>): Promise<Map<string, string[]>> {
   const have: AliasFile = fs.existsSync(ALIAS_FILE) ? JSON.parse(fs.readFileSync(ALIAS_FILE, 'utf8')) : {};
   const todo = [...names].filter(([k]) => !(k in have));
@@ -81,7 +81,7 @@ async function aliasesFor(names: Map<string, string>): Promise<Map<string, strin
       try {
         const r = await withRetry(() => generateJson<{ items: { i: number; hi: string[]; hl: string[] }[] }>({
           model: 'quick', label: 'search-aliases', thinking: 'minimal', temperature: 0, maxTokens: 60 * batch.length + 200,
-          system: 'You help a search engine for Indian school textbooks understand students who type in Hindi or Hinglish (Hindi written in Latin letters). For each English concept name give the names a student would use for it: "hi" in Devanagari, as in Hindi-medium NCERT books; "hl" in Hinglish, the everyday spoken word in Latin letters (for example "hawa" for wind, "dil" for heart, "prakash ka apvartan" for refraction of light). One or two short names each. Leave a list empty when students would just use the English word. Never translate proper names of people. Answer with JSON only.',
+          system: 'You help a search engine for Indian school textbooks understand students who type in Hindi or Hinglish (Hindi written in Latin letters). For each English concept name give the names a student would type for it. "hl": Hinglish in Latin letters: first the everyday spoken word if there is one (dil for heart, dimag for brain, aankh for eye, bijli for electricity, chumbak for magnet, hawa for wind, paani for water, khoon for blood, gurda for kidney, paudha for plant, suraj for sun), then the textbook Hindi term written in Latin letters (hriday, prakash ka apvartan). "hi": the Hindi term in Devanagari as in Hindi-medium NCERT books, and the everyday word in Devanagari if it differs (हृदय, दिल). Up to three names in each list. Leave a list empty when students would only use the English word (names of people, places, formulas, English grammar terms). Answer with JSON only.',
           parts: [{ text: batch.map(([, n], i) => `${i}. ${n}`).join('\n') }],
           schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { i: { type: 'integer' }, hi: { type: 'array', items: { type: 'string' } }, hl: { type: 'array', items: { type: 'string' } } }, required: ['i', 'hi', 'hl'] } } }, required: ['items'] },
         }));
@@ -89,7 +89,7 @@ async function aliasesFor(names: Map<string, string>): Promise<Map<string, strin
         batch.forEach(([k, n], i) => {
           const x = got.get(i);
           const clean = (xs: unknown) => (Array.isArray(xs) ? xs : []).map((s) => String(s).trim()).filter((s) => s && s.length <= 48 && s.toLowerCase() !== n.toLowerCase());
-          have[k] = [...new Set([...clean(x?.hl), ...clean(x?.hi)])].slice(0, 4);
+          have[k] = [...new Set([...clean(x?.hl), ...clean(x?.hi)])].slice(0, 6);
         });
       } catch (e: any) { log(`aliases: a batch failed (${String(e?.message || e).slice(0, 120)})`); }
       done += batch.length;
