@@ -165,7 +165,9 @@ export function buildDocs(lib: LibrarySnapshot, opts: BuildOptions): Built {
     const taught = places.slice(0, 3).map((o) => { const b = bookOf.get(o[0]); return b ? where(b, b.chapters.find((x) => x.n === o[1])?.title) : ''; }).filter(Boolean).join('; ');
     const near = [...c.with].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k]) => concepts.get(k) && [...concepts.get(k)!.names.keys()][0]).filter(Boolean).join(', ');
     jobs.push({ doc: at, kind: ROW.name, text: title });
-    jobs.push({ doc: at, kind: ROW.gist, text: clip(`${title}: a school concept. Taught in ${taught}.${near ? ` Goes with: ${near}.` : ''}`, 600) });
+    // other names (Hindi, Hinglish) go into the gist row too, so a query typed that way lands near it without a rewrite
+    const also = alt?.length ? ` Also called: ${alt.slice(0, 6).join(', ')}.` : '';
+    jobs.push({ doc: at, kind: ROW.gist, text: clip(`${title}: a school concept.${also} Taught in ${taught}.${near ? ` Goes with: ${near}.` : ''}`, 600) });
   }
 
   // rows of one document must be next to each other: order the work by document

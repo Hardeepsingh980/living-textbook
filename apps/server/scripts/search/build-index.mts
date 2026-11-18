@@ -1,0 +1,172 @@
+// Builds the search index from the library's files and writes a new version under index/ (see src/search/ixfile.ts).
+// Every embedding is cached on disk by the hash of what was embedded, so running this again after more books are
+// processed pays only for the new pages, figures and concepts. The server picks up the new version by itself.
+//
+//   cd apps/server && LB_USE_GCLOUD_TOKEN=1 LB_ENV_FILE=<main>/apps/server/.env.local \
+//     LIBRARY_DIR=<main>/data/library SPEND_LEDGER=<main>/data/spend/ledger.jsonl SPEND_WHO=search \
+//     pnpm exec tsx scripts/search/build-index.mts [--dry] [--figures both|text|image] [--pages both|gist|text]
+//                                                 [--concurrency 24] [--no-aliases] [--out <dir>]
+//
+// --dry counts the work and prints what it would cost, without calling a model.
+// --out writes the version to another folder (a trial) instead of the library's index/.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { LibCatalog, LibChapter } from '@living-book/scene';
+import { config } from '../../src/config.js';
+import { embedImage, embedText, withRetry, EMBED_DIMS } from '../../src/embed.js';
+import { generateJson } from '../../src/gemini.js';
+import { libFiles } from '../../src/library/files.js';
+import { assertBudget, spentUsd } from '../../src/spend.js';
+import { buildDocs, type BuildOptions, type CatalogueBook, type LibrarySnapshot } from '../../src/search/builddocs.js';
+import { EmbedCache } from '../../src/search/embcache.js';
+import { quantize, writeIndex, type IxMeta } from '../../src/search/ixfile.js';
+import { diskIndexFiles, indexFiles } from '../../src/search/ixhome.js';
+
+const CAP = 30, STOP_AT = 24, WHO = 'search';
+const argv = process.argv.slice(2);
+const flag = (name: string) => argv.includes(`--${name}`);
+const arg = (name: string, fallback: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] ?? fallback : fallback; };
+const DRY = flag('dry');
+const opts: BuildOptions = { figures: arg('figures', 'both') as BuildOptions['figures'], pages: arg('pages', 'both') as BuildOptions['pages'] };
+const CONC = Number(arg('concurrency', '24'));
+const OUT = arg('out', '');
+if (process.env.SPEND_WHO !== WHO) console.warn(`SPEND_WHO is "${process.env.SPEND_WHO ?? ''}", expected "${WHO}"`);
+if (libFiles.home.startsWith('gs://')) throw new Error('build the index from a library on disk (set LIBRARY_DIR)');
+const CACHE_DIR = process.env.SEARCH_CACHE_DIR || path.join(libFiles.home, '_work', 'embed-cache');
+const t0 = Date.now();
+const log = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s] ${s}`);
+const pad = (n: number, w: number) => String(n).padStart(w, '0');
+
+async function pool<T>(items: T[], n: number, fn: (x: T, i: number) => Promise<void>) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { for (;;) { const i = next++; if (i >= items.length) return; await fn(items[i]!, i); } }));
+}
+
+// ---------------------------------------------------------------- 1. read the library
+async function readLibrary(): Promise<LibrarySnapshot> {
+  const catalog = await libFiles.readJson<LibCatalog>('catalog.json');
+  if (!catalog) throw new Error(`no catalog.json in ${libFiles.home}`);
+  const chapters: LibChapter[] = [];
+  const text = new Map<string, string>();
+  // only books the reader can open: a book still being processed is listed by its chapter titles alone
+  for (const b of catalog.books.filter((x) => x.ready && x.source === 'ncert')) {
+    const files = (await libFiles.list(`books/${b.id}`)).filter((f) => /\/ch\d{2}\.json$/.test(f));
+    for (const f of files) { const c = await libFiles.readJson<LibChapter>(f); if (c?.pages?.length) chapters.push(c); }
+  }
+  const pages = chapters.flatMap((c) => c.pages.map((p) => ({ c, p })));
+  await pool(pages, 32, async ({ c, p }) => {
+    const t = p.text ?? (await libFiles.read(`books/${c.bookId}/ch${pad(c.n, 2)}/p${pad(p.n, 3)}.txt`))?.toString('utf8');
+    if (t) text.set(p.id, t);
+  });
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const catFile = path.resolve(here, '../../src/library/catalogue/books.json');
+  const catalogue: CatalogueBook[] = fs.existsSync(catFile) ? JSON.parse(fs.readFileSync(catFile, 'utf8')) : [];
+  return { books: catalog.books, chapters, text, catalogue };
+}
+
+// ---------------------------------------------------------------- 2. other names for concepts (Hindi, Hinglish)
+type AliasFile = Record<string, string[]>;
+const ALIAS_FILE = path.join(CACHE_DIR, 'aliases-v1.json');
+async function aliasesFor(names: Map<string, string>): Promise<Map<string, string[]>> {
+  const have: AliasFile = fs.existsSync(ALIAS_FILE) ? JSON.parse(fs.readFileSync(ALIAS_FILE, 'utf8')) : {};
+  const todo = [...names].filter(([k]) => !(k in have));
+  log(`aliases: ${names.size - todo.length} cached, ${todo.length} to ask for`);
+  if (todo.length && !DRY && !flag('no-aliases')) {
+    const batches: [string, string][][] = [];
+    for (let i = 0; i < todo.length; i += 60) batches.push(todo.slice(i, i + 60));
+    let done = 0;
+    await pool(batches, 6, async (batch) => {
+      if (spentUsd(WHO) >= STOP_AT) return;
+      try {
+        const r = await withRetry(() => generateJson<{ items: { i: number; hi: string[]; hl: string[] }[] }>({
+          model: 'quick', label: 'search-aliases', thinking: 'minimal', temperature: 0, maxTokens: 60 * batch.length + 200,
+          system: 'You help a search engine for Indian school textbooks understand students who type in Hindi or Hinglish (Hindi written in Latin letters). For each English concept name give the names a student would use for it: "hi" in Devanagari, as in Hindi-medium NCERT books; "hl" in Hinglish, the everyday spoken word in Latin letters (for example "hawa" for wind, "dil" for heart, "prakash ka apvartan" for refraction of light). One or two short names each. Leave a list empty when students would just use the English word. Never translate proper names of people. Answer with JSON only.',
+          parts: [{ text: batch.map(([, n], i) => `${i}. ${n}`).join('\n') }],
+          schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { i: { type: 'integer' }, hi: { type: 'array', items: { type: 'string' } }, hl: { type: 'array', items: { type: 'string' } } }, required: ['i', 'hi', 'hl'] } } }, required: ['items'] },
+        }));
+        const got = new Map((r.json.items ?? []).map((x) => [x.i, x]));
+        batch.forEach(([k, n], i) => {
+          const x = got.get(i);
+          const clean = (xs: unknown) => (Array.isArray(xs) ? xs : []).map((s) => String(s).trim()).filter((s) => s && s.length <= 48 && s.toLowerCase() !== n.toLowerCase());
+          have[k] = [...new Set([...clean(x?.hl), ...clean(x?.hi)])].slice(0, 4);
+        });
+      } catch (e: any) { log(`aliases: a batch failed (${String(e?.message || e).slice(0, 120)})`); }
+      done += batch.length;
+      if (done % 600 < 60) log(`aliases: ${done}/${todo.length}`);
+      fs.writeFileSync(`${ALIAS_FILE}.tmp`, JSON.stringify(have)); fs.renameSync(`${ALIAS_FILE}.tmp`, ALIAS_FILE);
+    });
+  }
+  return new Map(Object.entries(have).filter(([k, v]) => names.has(k) && v.length));
+}
+
+// ---------------------------------------------------------------- main
+assertBudget(CAP, WHO);
+log(`library ${libFiles.home}; cache ${CACHE_DIR}; figures=${opts.figures} pages=${opts.pages}`);
+const lib = await readLibrary();
+log(`read ${lib.books.filter((b) => b.ready).length} ready books, ${lib.chapters.length} chapters, ${lib.chapters.reduce((s, c) => s + c.pages.length, 0)} pages, ${lib.text.size} page texts, ${lib.catalogue.filter((b) => b.verified).length} catalogue books`);
+
+const first = buildDocs(lib, opts);
+const names = new Map<string, string>();
+for (const d of first.docs) if (d.t === 'concept') names.set(d.key, d.title);
+opts.aliases = await aliasesFor(names);
+const built = buildDocs(lib, opts);
+log(`documents: ${Object.entries(built.counts).map(([k, v]) => `${v} ${k}`).join(', ')}`);
+
+const cache = new EmbedCache(CACHE_DIR, config.embedModel, EMBED_DIMS);
+const keys: string[] = [];
+let newText = 0, newChars = 0, newImages = 0;
+for (let i = 0; i < built.jobs.length; i++) {
+  const j = built.jobs[i]!;
+  let key: string;
+  if (j.image) {
+    const b = await libFiles.read(j.image);
+    if (!b) { keys.push(''); continue; }
+    key = cache.key('image', b);
+    if (!cache.get(key)) newImages++;
+  } else {
+    key = cache.key('text', j.text ?? '');
+    if (!cache.get(key)) { newText++; newChars += (j.text ?? '').length; }
+  }
+  keys.push(key);
+}
+const estUsd = (newChars / 4) * (config.prices[config.embedModel]?.in ?? 0.2) / 1e6 + newImages * config.embedImageUsd;
+log(`embeddings: ${built.jobs.length} rows, ${cache.size} in the cache; to make: ${newText} texts (${(newChars / 1e6).toFixed(2)}M characters) and ${newImages} pictures, about $${estUsd.toFixed(3)}; search has spent $${spentUsd(WHO).toFixed(3)}`);
+if (DRY) { cache.close(); process.exit(0); }
+
+// ---------------------------------------------------------------- 3. embed what the cache does not have
+const todo = built.jobs.map((j, i) => i).filter((i) => keys[i] && !cache.get(keys[i]!));
+let made = 0, failed = 0, stopped = false;
+await pool(todo, CONC, async (i) => {
+  if (stopped) return;
+  if (made % 400 === 0 && spentUsd(WHO) >= STOP_AT) { stopped = true; log(`stopping: search spend reached $${STOP_AT}`); return; }
+  const j = built.jobs[i]!;
+  try {
+    const img = j.image ? await libFiles.read(j.image) : null; // read again rather than hold every picture in memory
+    const v = await withRetry(() => (img ? embedImage(img, { label: 'search-index' }) : embedText(j.text ?? '', { label: 'search-index' })), 6);
+    cache.put(keys[i]!, v);
+  } catch (e: any) { failed++; if (failed < 6) log(`a row failed: ${String(e?.message || e).slice(0, 140)}`); }
+  if (++made % 500 === 0) log(`embedded ${made}/${todo.length}`);
+});
+cache.close();
+log(`embedded ${made - failed} new rows (${failed} failed)${stopped ? ', stopped early' : ''}`);
+if (stopped) throw new Error('budget stop: the index was not written');
+
+// ---------------------------------------------------------------- 4. write the version
+const rowDoc: number[] = [], rowKind: number[] = [], vecs: Float32Array[] = [];
+built.jobs.forEach((j, i) => { const v = keys[i] ? cache.get(keys[i]!) : undefined; if (v) { rowDoc.push(j.doc); rowKind.push(j.kind); vecs.push(v); } });
+const { data, scale } = quantize(vecs, EMBED_DIMS);
+const now = new Date();
+const version = `v${now.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')}`;
+const meta: IxMeta = { format: 1, version, builtAt: now.toISOString(), model: config.embedModel, dims: EMBED_DIMS, scale, books: built.books, docs: built.docs, rowDoc, rowKind, paths: built.paths };
+const files = OUT ? diskIndexFiles(OUT) : indexFiles();
+const pointer = await writeIndex(files, meta, data, { ...built.counts, rows: rowDoc.length });
+log(`wrote ${files.home}/${version}: ${pointer.docs} documents, ${pointer.rows} rows, ${(pointer.bytes / 1e6).toFixed(1)} MB of vectors`);
+
+// keep the live version and the two before it; older ones are removed (only on disk, and only our own folders)
+const home = files.home;
+if (!home.startsWith('gs://') && fs.existsSync(home)) {
+  const versions = fs.readdirSync(home).filter((d) => /^v\d{8}-\d{6}$/.test(d)).sort();
+  for (const old of versions.slice(0, -3)) if (old !== version) fs.rmSync(path.join(home, old), { recursive: true, force: true });
+}
+log(`done; search has spent $${spentUsd(WHO).toFixed(3)} in all`);
