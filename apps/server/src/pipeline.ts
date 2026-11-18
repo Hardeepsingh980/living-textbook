@@ -9,7 +9,7 @@ import {
 import { generateJson, generateImage, synthesize, imagePart, type Usage } from './gemini.js';
 import type { Part } from '@google/genai';
 import { QUICK_SYSTEM, QUICK_SCHEMA, sceneSystem, extractRequest, verifyRequest } from './prompts.js';
-import { settleVerdict } from './verify.js';
+import { settleVerdict, gradeLesson, gradeChecks, statusOf, extractionText, GRADE_AT } from './verify.js';
 import { triagePage, shouldRefuse, triageMessage, SHOW_KIND_AT } from './triage.js';
 import { compileTracking } from './tracking.js';
 import { store } from './store.js';
@@ -94,6 +94,28 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
       return tracking;
     } catch (e: any) { stage('track', 'error', { detail: String(e?.message || e) }); return undefined; }
   })();
+
+  // ---- understand: deep extraction. It needs nothing from the quick read: told no language, the careful read finds
+  // it itself (measured 2026-11-19: language right on 10/10, values 27/27 either way), so by default it starts with the
+  // quick read instead of after it, and the check that waits for it comes about two seconds sooner.
+  const startExtraction = (language?: string) => (async (): Promise<Extraction | undefined> => {
+    stage('understand', 'start', { detail: 'reading every word, number and picture', model: config.models.extract.id });
+    const t = Date.now();
+    try {
+      const r = await withTimeout(generateJson<any>(extractRequest(hiresJpeg, language)), 40000, 'extraction');
+      usages.push(r.usage);
+      const x = r.json;
+      const ex: Extraction = {
+        text: String(x.text ?? ''), headings: x.headings ?? [], values: x.values ?? [], worked: x.worked ?? [], equations: x.equations ?? [], entities: x.entities ?? [],
+        setting: x.setting || undefined, dialogue: x.dialogue ?? [], steps: x.steps ?? [], claims: x.claims ?? [], language: String(x.language || language || 'en').split('-')[0]!,
+      };
+      stage('understand', 'done', { ms: Date.now() - t, detail: `${ex.values.length} numbers, ${ex.worked.length} worked examples, ${ex.claims.length} facts`, model: r.usage.model });
+      send({ type: 'extraction', data: ex, t: T() });
+      return ex;
+    } catch (e: any) { stage('understand', 'error', { detail: String(e?.message || e) }); return undefined; }
+  })();
+  const earlyExtraction = config.extractEarly ? startExtraction() : undefined;
+  earlyExtraction?.catch(() => {});
 
   // ---- read: quick pass (streamed) ----
   stage('read', 'start', { detail: 'reading the page', model: config.models.quick.id });
@@ -203,23 +225,8 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
     return { scene: fb, issues, version: 1 };
   })();
 
-  // ---- understand: deep extraction ----
-  const extractionP = (async (): Promise<Extraction | undefined> => {
-    stage('understand', 'start', { detail: 'reading every word, number and picture', model: config.models.extract.id });
-    const t = Date.now();
-    try {
-      const r = await withTimeout(generateJson<any>(extractRequest(hiresJpeg, quick.language)), 40000, 'extraction');
-      usages.push(r.usage);
-      const x = r.json;
-      const ex: Extraction = {
-        text: String(x.text ?? ''), headings: x.headings ?? [], values: x.values ?? [], worked: x.worked ?? [], equations: x.equations ?? [], entities: x.entities ?? [],
-        setting: x.setting || undefined, dialogue: x.dialogue ?? [], steps: x.steps ?? [], claims: x.claims ?? [], language: x.language ?? quick.language,
-      };
-      stage('understand', 'done', { ms: Date.now() - t, detail: `${ex.values.length} numbers, ${ex.worked.length} worked examples, ${ex.claims.length} facts`, model: r.usage.model });
-      send({ type: 'extraction', data: ex, t: T() });
-      return ex;
-    } catch (e: any) { stage('understand', 'error', { detail: String(e?.message || e) }); return undefined; }
-  })();
+  // ---- understand: the careful read, started where config.extractEarly says (see startExtraction) ----
+  const extractionP = earlyExtraction ?? startExtraction(quick.language);
 
   // scene v2: the richer model, swapped in by the client at the next loop (upgrade in place, never a blank wait)
   const richP = (async (): Promise<Scene | undefined> => {
@@ -358,15 +365,31 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
       return { v, scene };
     } catch (e: any) {
       stage('verify', 'error', { detail: String(e?.message || e) });
-      const v: Verification = { status: 'unverified', checks: [], repaired: false, summary: 'Verification did not complete.' };
+      // the verifier did not answer: the Decisions API grades every text against the careful read instead (no repairs)
+      const v = (await backupVerdict(scene, { text: extractionText(ex) })) ?? { status: 'unverified', checks: [], repaired: false, summary: 'Verification did not complete.' } as Verification;
       send({ type: 'verification', data: v, version, t: T() });
       return { v, scene };
     }
   };
+  /** The backup check: every label, narration sentence and line graded against the page by the Decisions API in one
+   *  pass, each check keeping its probability. Measured 2026-11-19 (scripts/verify-bench.mts, 234 cases): it caught
+   *  every planted wrong number, near-miss number and false sentence, as the verifier model did, with a few more false
+   *  alarms (12 against 8 of 326 units), in 0.4 s against 3.8 s. It cannot repair a lesson or check a worked answer,
+   *  so it stands in only when the verifier model fails, or when the page could not be read in detail. */
+  const backupVerdict = async (sc: Scene, page: { text?: string; image?: Buffer }): Promise<Verification | null> => {
+    try {
+      const g = await gradeLesson(sc, page, { timeoutMs: 8000 });
+      usages.push({ label: 'verify-grade', model: g.via === 'decisions' ? config.decisionModel : config.models.quick.id, inTokens: 0, outTokens: 0, thoughtTokens: 0, costUsd: g.usd, ms: g.ms });
+      const checks = gradeChecks(g.grades, GRADE_AT);
+      if (!checks.length) return null;
+      const failed = checks.filter((c) => !c.pass).length;
+      return { status: statusOf(checks), checks, repaired: false, summary: failed ? `${failed} of ${checks.length} texts may not match the page.` : 'Every label and sentence matches the page (quick check).' };
+    } catch (e: any) { console.warn('[verify] backup grading failed:', String(e?.message || e).slice(0, 120)); return null; }
+  };
   let richScene: Scene | undefined;
   const verifyP = (async (): Promise<Verification | undefined> => {
     const ex = await extractionP;
-    if (!ex) { const v: Verification = { status: 'unverified', checks: [], repaired: false, summary: 'The page could not be read in detail, so nothing was checked.' }; send({ type: 'verification', data: v, version: 1, t: T() }); return v; }
+    if (!ex) { const v: Verification = (await backupVerdict(scene, { image: hiresJpeg })) ?? { status: 'unverified', checks: [], repaired: false, summary: 'The page could not be read in detail, so nothing was checked.' }; send({ type: 'verification', data: v, version: 1, t: T() }); return v; }
     const r1 = await verifyScene(ex, scene, 1);
     scene = r1.scene;
     timings.ready = T();

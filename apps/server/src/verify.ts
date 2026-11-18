@@ -233,6 +233,15 @@ export async function gradeLesson(scene: Scene, page: { image?: Buffer; text?: s
   return { grades: items.map((item) => ({ item, supported: (d.answers as any)[item.key].yes as number })), ms: Date.now() - t0, via: d.via, usd: d.usd };
 }
 
+/** Below this probability a graded text counts as not supported by the page. At 0.3 the bench caught every planted
+ *  error with the fewest false alarms (0.5 doubled them: 27-34 of 326 units). */
+export const GRADE_AT = 0.3;
+
+/** The careful read as the grader reads it: the page's text, its facts and its equations. */
+export function extractionText(ex: Extraction): string {
+  return `${ex.text}\n${(ex.claims ?? []).join(' ')}\n${(ex.equations ?? []).join('  ')}`;
+}
+
 /** The units (`step:s2`, `el:lbl1`) with at least one item below the threshold, with their weakest item. */
 export function doubtedUnits(grades: Grade[], threshold: number): Map<string, Grade> {
   const out = new Map<string, Grade>();
