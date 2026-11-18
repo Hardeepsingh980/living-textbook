@@ -6,10 +6,11 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { config, type ModelKey } from './config.js';
 import { pcmToWav } from './wav.js';
+import { recordSpend } from './spend.js';
 
 const execFileP = promisify(execFile);
 
-let cached: { ai: GoogleGenAI; liveAi: GoogleGenAI } | null = null;
+let cached: Promise<{ ai: GoogleGenAI; liveAi: GoogleGenAI; keyAi: GoogleGenAI | null }> | null = null;
 let gcloudToken: { token: string; at: number } | null = null;
 
 export async function gcloudAuthClient() {
@@ -29,14 +30,38 @@ export async function gcloudAuthClient() {
   return client;
 }
 
-export async function clients() {
-  if (cached) return cached;
-  const googleAuthOptions = config.useGcloudToken ? ({ authClient: await gcloudAuthClient() } as any) : undefined;
-  cached = {
-    ai: new GoogleGenAI({ vertexai: true, project: config.project, location: config.location, googleAuthOptions }),
-    liveAi: new GoogleGenAI({ vertexai: true, project: config.project, location: config.liveLocation, googleAuthOptions }),
-  };
+export function clients(): Promise<{ ai: GoogleGenAI; liveAi: GoogleGenAI; keyAi: GoogleGenAI | null }> {
+  // the promise is kept, not the result, so calls that arrive together share one set of clients
+  cached ??= (async () => {
+    const googleAuthOptions = config.useGcloudToken ? ({ authClient: await gcloudAuthClient() } as any) : undefined;
+    return {
+      ai: new GoogleGenAI({ vertexai: true, project: config.project, location: config.location, googleAuthOptions }),
+      liveAi: new GoogleGenAI({ vertexai: true, project: config.project, location: config.liveLocation, googleAuthOptions }),
+      // the Gemini Developer API, for the few models that our Vertex project cannot call (see config.apiKeyModels)
+      keyAi: config.apiKey ? new GoogleGenAI({ apiKey: config.apiKey }) : null,
+    };
+  })();
   return cached;
+}
+
+/** The client that can call this model: Vertex for almost everything, the API key for the models listed in config. */
+export async function clientFor(modelId: string): Promise<GoogleGenAI> {
+  const c = await clients();
+  if (config.apiKeyModels.includes(modelId)) {
+    if (!c.keyAi) throw new Error(`${modelId} needs GEMINI_API_KEY (it is not on Vertex for this project): not found`);
+    return c.keyAi;
+  }
+  return c.ai;
+}
+
+export type Thinking = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+/** Each family accepts different thinking levels (a wrong one is a 400): the Gemini 4 models and 3.8 Flash have no
+ *  MINIMAL, and only Hydrogen has XHIGH. Ask for what you want; this gives the nearest level the model accepts. */
+export function thinkingFor(modelId: string, level: Thinking): string {
+  let l = level;
+  if (l === 'minimal' && (modelId.startsWith('gemini-4-') || modelId === 'gemini-3.8-flash' || modelId.includes('-pro'))) l = 'low';
+  if (l === 'xhigh' && modelId !== 'gemini-4-hydrogen') l = 'high';
+  return l.toUpperCase();
 }
 
 export type Usage = { model: string; inTokens: number; outTokens: number; thoughtTokens: number; images?: number; costUsd: number; ms: number; ttfbMs?: number };
@@ -49,6 +74,10 @@ export function costOf(model: string, inTokens: number, outTokens: number): numb
 
 export function imagePart(bytes: Buffer, mime = 'image/jpeg'): Part {
   return { inlineData: { data: bytes.toString('base64'), mimeType: mime } };
+}
+/** A whole PDF as one part (Gemini reads the pages as images and text). */
+export function pdfPart(bytes: Buffer): Part {
+  return { inlineData: { data: bytes.toString('base64'), mimeType: 'application/pdf' } };
 }
 
 /** Extract the first JSON object from model text (tolerates code fences and trailing prose). */
@@ -78,7 +107,7 @@ export type GenJsonOptions = {
   parts: Part[];
   schema?: object;
   maxTokens?: number;
-  thinking?: 'minimal' | 'low' | 'medium';
+  thinking?: Thinking;
   mediaResolution?: 'low' | 'medium' | 'high';
   temperature?: number;
   onText?: (soFar: string) => void;
@@ -89,9 +118,9 @@ export type GenJsonResult<T = any> = { json: T; text: string; usage: Usage };
 
 /** Streamed structured generation. Falls back to the model's fallback id on a model-not-found / quota error. */
 export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJsonResult<T>> {
-  const { ai } = await clients();
   const m = config.models[opts.model];
   const run = async (modelId: string) => {
+    const ai = await clientFor(modelId);
     const t0 = Date.now();
     let ttfb: number | undefined;
     let text = '';
@@ -105,7 +134,7 @@ export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJs
         ...(opts.schema ? { responseSchema: opts.schema } : {}),
         maxOutputTokens: opts.maxTokens ?? 2000,
         temperature: opts.temperature ?? 0.4,
-        thinkingConfig: { thinkingLevel: (opts.thinking ?? 'minimal').toUpperCase() } as any,
+        thinkingConfig: { thinkingLevel: thinkingFor(modelId, opts.thinking ?? 'minimal') } as any,
         ...(opts.mediaResolution ? { mediaResolution: `MEDIA_RESOLUTION_${opts.mediaResolution.toUpperCase()}` as any } : {}),
       },
     });
@@ -116,6 +145,7 @@ export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJs
     }
     const inTokens = usage?.promptTokenCount ?? 0, outTokens = usage?.candidatesTokenCount ?? 0, thoughtTokens = usage?.thoughtsTokenCount ?? 0;
     const u: Usage = { model: modelId, inTokens, outTokens, thoughtTokens, costUsd: costOf(modelId, inTokens, outTokens + thoughtTokens), ms: Date.now() - t0, ttfbMs: ttfb };
+    recordSpend({ purpose: opts.label ?? opts.model, model: modelId, inTokens, outTokens: outTokens + thoughtTokens, usd: u.costUsd });
     return { json: extractJson(text) as T, text, usage: u };
   };
   // Dynamic shared quota can answer 429 under platform load: retry once quickly with jitter, then switch model.
@@ -153,6 +183,7 @@ export async function generateImage(opts: { prompt: string; model?: ModelKey; as
     if (!part?.inlineData?.data) { const c = res.candidates?.[0]; const said = c?.content?.parts?.map((p) => p.text).filter(Boolean).join(' ').slice(0, 160); throw new Error(`no image in response (${c?.finishReason ?? (res as any).promptFeedback?.blockReason ?? 'unknown'}${said ? `: ${said}` : ''})`); }
     const u = res.usageMetadata;
     const inTokens = u?.promptTokenCount ?? 0, outTokens = u?.candidatesTokenCount ?? 0;
+    recordSpend({ purpose: 'image', model: modelId, inTokens, outTokens, usd: costOf(modelId, inTokens, outTokens) });
     return { bytes: Buffer.from(part.inlineData.data, 'base64'), mime: part.inlineData.mimeType ?? 'image/png',
       usage: { model: modelId, inTokens, outTokens, thoughtTokens: 0, images: 1, costUsd: costOf(modelId, inTokens, outTokens), ms: Date.now() - t0 } };
   };
@@ -186,6 +217,7 @@ export async function synthesize(opts: { text: string; voice?: string; style?: s
     const pcm = Buffer.concat(chunks);
     if (!pcm.length) throw new Error('no audio in response');
     const inTokens = usage?.promptTokenCount ?? 0, outTokens = usage?.candidatesTokenCount ?? 0;
+    recordSpend({ purpose: 'tts', model: modelId, inTokens, outTokens, usd: costOf(modelId, inTokens, outTokens) });
     return { wav: pcmToWav(pcm, 24000, 1), durationMs: Math.round((pcm.length / 2 / 24000) * 1000),
       usage: { model: modelId, inTokens, outTokens, thoughtTokens: 0, costUsd: costOf(modelId, inTokens, outTokens), ms: Date.now() - t0, ttfbMs: ttfb } };
   };

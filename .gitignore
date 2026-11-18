@@ -17,3 +17,9 @@ eval/pages/private/
 
 # NCERT textbook pages used for evaluation: kept on disk, not published (NCERT books may not be republished)
 eval/pages-ncert/
+
+# Library data (NCERT books, page images, search index): kept on disk and in the private bucket, never in git
+data/
+
+# Agent worktrees
+.claude/worktrees/

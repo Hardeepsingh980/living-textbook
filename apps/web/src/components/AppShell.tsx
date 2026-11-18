@@ -5,6 +5,9 @@ import { Link, navigate } from '../lib/nav';
 import { useReader, signOut } from '../lib/firebase';
 import { Icon } from './Icon';
 import { NewSheet } from './NewSheet';
+import { SearchBar } from './SearchBar';
+import { A11yButton } from './A11yButton';
+import '../site.css';
 import '../app.css';
 
 export type Place = 'home' | 'library' | 'progress' | 'new' | 'job' | 'developers';
@@ -34,11 +37,15 @@ export function AppShell({ place, children, onPhoto }: { place: Place; children:
         <Link to="/app" className="wordmark"><span className="mark" />Living Textbook</Link>
         <nav className="app-nav" aria-label="Main">
           <Link to="/app" className={place === 'home' ? 'on' : ''}>Home</Link>
-          <Link to="/app/library" className={place === 'library' ? 'on' : ''}>Library</Link>
+          <Link to="/books">Books</Link>
+          <Link to="/app/library" className={place === 'library' ? 'on' : ''}>My lessons</Link>
           <Link to="/app/progress" className={place === 'progress' ? 'on' : ''}>Progress</Link>
           <Link to="/app/developers" className={place === 'developers' ? 'on' : ''}>Developers</Link>
         </nav>
         <div className="app-top-right">
+          <SearchBar />
+          <Link to="/search" className="round small search-link" aria-label="Search"><Icon name="search" size={20} /></Link>
+          <A11yButton />
           <button className="primary new-btn" onClick={() => setNewOpen(true)}><Icon name="plus" size={20} />New</button>
           {reader && (
             <div className="account" ref={menuRef}>
@@ -59,10 +66,10 @@ export function AppShell({ place, children, onPhoto }: { place: Place; children:
       <main className="app-main">{children}</main>
       <nav className="tabbar" aria-label="Main">
         {tab('/app', 'home', 'home', 'Home')}
-        {tab('/app/library', 'library', 'library', 'Library')}
+        <Link to="/books" className="tab"><Icon name="book" size={22} /><span>Books</span></Link>
         <button className="tab tab-new" onClick={() => setNewOpen(true)} aria-label="New"><span className="tab-plus"><Icon name="plus" size={26} /></span></button>
         {tab('/app/progress', 'progress', 'chart', 'Progress')}
-        <Link to="/" className="tab"><Icon name="user" size={22} /><span>Site</span></Link>
+        {tab('/app/library', 'library', 'library', 'Lessons')}
       </nav>
       {newOpen && <NewSheet onClose={() => setNewOpen(false)} onPhoto={onPhoto} />}
     </div>

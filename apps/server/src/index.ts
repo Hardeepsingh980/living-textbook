@@ -1,3 +1,4 @@
+import './env.js';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
@@ -20,6 +21,8 @@ import { createJob, runJob, heal, retryJob } from './jobs.js';
 import { createStoryJob } from './story/job.js';
 import { matchPage } from './story/pages.js';
 import { mountDeveloperPlatform } from './devapi.js';
+import { mountLibrary } from './library/routes.js';
+import { mountSearch } from './search/routes.js';
 import { resolveKey, originAllowed, publicOrigin, rateLimit, touchKey, apiOwner, utcDay, frameAncestors, DEV_DAILY, EMBED_PER_VISITOR } from './devkeys.js';
 import { createHash } from 'node:crypto';
 import type { Context } from 'hono';
@@ -27,6 +30,28 @@ import type { PipelineEvent, ApiInfo } from '@living-book/scene';
 
 const app = new Hono();
 app.use('/api/*', cors());
+
+// Development without cloud access: with STORE=local, API_FALLBACK=<the live site> lets this server show what the live
+// site has (the homepage samples, saved lessons, stories and their files) when it does not have them itself.
+// Read-only, and never set on Cloud Run.
+const liveOrigin = process.env.STORE !== 'cloud' ? (process.env.API_FALLBACK || '').replace(/\/+$/, '') : '';
+if (liveOrigin) {
+  const fromLive = /^\/api\/(showcase$|experiences\/[^/]+(\/quiz)?$|files\/|stories\/[^/]+$)/;
+  app.use('/api/*', async (c, next) => {
+    await next();
+    if (c.req.method !== 'GET' || !fromLive.test(c.req.path)) return;
+    if (c.res.status !== 404 && c.req.path !== '/api/showcase') return;
+    try {
+      const range = c.req.header('range');
+      const r = await fetch(`${liveOrigin}${c.req.path}${new URL(c.req.url).search}`, { headers: range ? { range } : {} });
+      if (!r.ok) return;
+      const headers: Record<string, string> = {};
+      for (const h of ['content-type', 'cache-control', 'content-range', 'accept-ranges']) { const v = r.headers.get(h); if (v) headers[h] = v; }
+      c.res = new Response(await r.arrayBuffer(), { status: r.status, headers });
+    } catch { /* the local answer stands */ }
+  });
+  console.log(`[dev] what is not found here is read from ${liveOrigin}`);
+}
 
 // ---- who may make what: lessons are free to try (a few a day); short videos and chapter films need an account
 const clientIp = (c: Context) => c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
@@ -333,6 +358,10 @@ app.get('/api/files/:id/:name', async (c) => {
   }
   return c.body(new Uint8Array(f.bytes), 200, { ...headers, 'Content-Length': String(size) });
 });
+
+// The book library and the search (see library/routes.ts and search/routes.ts)
+mountLibrary(app);
+mountSearch(app);
 
 // The developer platform: key management for the dashboard (/api/dev) and the public REST API (/v1)
 mountDeveloperPlatform(app);

@@ -11,6 +11,9 @@ import { DevelopersView } from './views/DevelopersView';
 import { DocsView } from './views/DocsView';
 import { StoryView } from './views/StoryView';
 import { NewStoryView } from './views/NewStoryView';
+import { BooksApp } from './views/books/BooksApp';
+import { SearchApp } from './views/search/SearchApp';
+import { SettingsView } from './views/SettingsView';
 import { isEmbed, embedKey, embedParent, embedLessonPath, embedScanPath, postToHost } from './lib/embed';
 import { AppShell, type Place } from './components/AppShell';
 import { SignInGate } from './components/SignInGate';
@@ -28,7 +31,9 @@ type Route =
   | { name: 'home' } | { name: 'capture' } | { name: 'experience'; id?: string }
   | { name: 'app' } | { name: 'library' } | { name: 'progress' } | { name: 'newShort' } | { name: 'newChapter' } | { name: 'job'; id: string }
   | { name: 'developers' } | { name: 'docs' } | { name: 'story'; id: string } | { name: 'newStory' }
-  | { name: 'embedLesson'; id: string; fromScanner: boolean } | { name: 'embedScan' };
+  | { name: 'embedLesson'; id: string; fromScanner: boolean } | { name: 'embedScan' }
+  // public places that own their sub-routes: the book library, the search and diagram gallery, the settings
+  | { name: 'books'; path: string } | { name: 'search'; path: string } | { name: 'settings'; path: string };
 
 const LEGACY: Record<string, string> = { '/me': '/app/progress', '/library': '/app/library', '/reel': '/app/new/short', '/teach': '/app/new/chapter' };
 
@@ -43,6 +48,9 @@ function parseRoute(): Route {
   if (p === '/app/developers') return { name: 'developers' };
   if (p === '/developers' || p.startsWith('/developers/')) return { name: 'docs' };
   const j = /^\/app\/jobs\/([^/]+)/.exec(p); if (j) return { name: 'job', id: decodeURIComponent(j[1]!) };
+  if (p === '/books' || p.startsWith('/books/')) return { name: 'books', path: p };
+  if (p === '/search' || p === '/diagrams' || p.startsWith('/diagrams/')) return { name: 'search', path: p };
+  if (p === '/settings' || p.startsWith('/settings/')) return { name: 'settings', path: p };
   if (p === '/scan') return { name: 'capture' };
   if (p === '/app') return { name: 'app' };
   if (p === '/app/library') return { name: 'library' };
@@ -149,6 +157,9 @@ export function App() {
     case 'embedLesson': return <ExperienceView embed fromScanner={route.fromScanner} onBack={() => { reset(); navigate(embedScanPath()); }} />;
     case 'embedScan': return <ScanExperience autoStart embed onCapture={onCapture} onBack={() => postToHost('close')} />;
     case 'docs': return <DocsView />;
+    case 'books': return <><BooksApp path={route.path} />{sheet}</>;
+    case 'search': return <><SearchApp path={route.path} />{sheet}</>;
+    case 'settings': return <SettingsView path={route.path} />;
     case 'story': return <StoryView id={route.id} />;
     case 'newStory': return shell('new', <NewStoryView />, 'Sign in to make stories come alive', 'Photos of a story in, a film you play with out. Free with a Google account.');
     case 'developers': return shell('developers', <DevelopersView />, 'Sign in to build with Living Textbook', 'Make API keys, watch usage and copy the code that puts living lessons in your app.');
