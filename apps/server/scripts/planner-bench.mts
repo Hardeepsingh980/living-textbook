@@ -51,7 +51,7 @@ for (const s of storyIds) {
   if (!a || !b) continue;
   for (const [first, second] of [[a, b], [b, a]] as const) {
     const r = await generateJson<any>({
-      model: 'deep', label: 'bench-plan-judge', maxTokens: 3000, thinking: 'low', temperature: 0.2,
+      model: 'deep', label: 'bench-plan-judge', maxTokens: 8000, thinking: 'low', temperature: 0.2,
       system: 'You review two plans for a short animated film made from the story on these book pages, for children aged 6 to 12. Judge: (1) faithful: lines are the book\'s own sentences and dialogue, in order, nothing invented; (2) complete: the whole story on the pages is told, to the end; (3) filmable: each shot is one clear 10-second moment a video model can draw, matching its lines; (4) cast: looks and voices fit and stay consistent; (5) the choice and the quiz make sense for the story. Answer JSON {"a": {"faithful":1-10,"complete":1-10,"filmable":1-10,"cast":1-10,"interaction":1-10,"overall":1-10}, "b": {...}, "better": "a"|"b"|"same", "why": "one sentence"}.',
       parts: [...pagesOf[s]!.map((buf) => imagePart(buf)), { text: `PLAN A:\n${abridge(first.plan!)}\n\nPLAN B:\n${abridge(second.plan!)}` }],
     }).catch((e) => ({ json: { error: String(e?.message ?? e) } }) as any);
