@@ -16,11 +16,13 @@ export const chapterRef = z.strictObject({
 });
 
 export const book = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]+$/), source: z.enum(['ncert', 'catalogue']), title: text, spineTitle: z.string().optional(),
+  id: z.string().regex(/^[a-z0-9-]+$/), source: z.enum(['ncert', 'catalogue', 'open']), title: text, spineTitle: z.string().optional(),
   series: z.string().optional(), authors: z.array(z.string()).optional(), publisher: text,
-  classLevel: z.number().int().min(1).max(12), subject, subjectLabel: text, language: z.enum(['en', 'hi']), board: z.string().optional(),
+  classLevel: z.number().int().min(0).max(12), subject, subjectLabel: text, language: z.enum(['en', 'hi']), board: z.string().optional(),
   edition: z.enum(['current', 'previous']).optional(), chapters: z.array(chapterRef), pageCount: z.number().int().min(0), ready: z.boolean(),
   coverUrl: url.optional(), sourceUrl: z.string().url().optional(), credit: z.string().optional(),
+  collection: z.string().optional(), licence: z.string().optional(), licenceUrl: z.string().url().optional(), level: z.string().optional(),
+  coverThumbUrl: url.optional(), coverColors: z.strictObject({ main: z.string(), dark: z.string(), light: z.string() }).optional(),
 });
 
 const figureKind = z.enum(['diagram', 'graph', 'chart', 'table', 'map', 'photo', 'illustration', 'circuit', 'geometry', 'apparatus', 'flowchart', 'timeline', 'other']);
@@ -42,7 +44,12 @@ export const page = z.strictObject({
 
 export const chapter = chapterRef.extend({ bookId: text, pages: z.array(page), pdfUrl: z.string().url().optional() });
 
-export const catalog = z.strictObject({ version: text, updatedAt: z.string().datetime(), books: z.array(book) });
+export const collection = z.strictObject({
+  id: z.string().regex(/^[a-z0-9-]+$/), title: text, blurb: z.string(), kind: z.enum(['school', 'listed', 'open']), byClass: z.boolean(),
+  credit: z.string().optional(), licence: z.string().optional(), sourceUrl: z.string().url().optional(),
+});
+
+export const catalog = z.strictObject({ version: text, updatedAt: z.string().datetime(), books: z.array(book), collections: z.array(collection).optional() });
 
 // the schemas must stay assignable to the shared types
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
