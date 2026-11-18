@@ -5,7 +5,7 @@ const [frame, out, prompt, task = 'image_to_video'] = process.argv.slice(2);
 const { ai } = await clients();
 const t0 = Date.now();
 const r: any = await (ai as any).interactions.create({
-  model: 'gemini-omni-1.1-flash-preview',
+  model: 'gemini-omni-1.2-flash',
   input: [{ type: 'image', data: fs.readFileSync(frame!).toString('base64'), mime_type: 'image/png' }, { type: 'text', text: prompt }],
   response_format: { type: 'video', aspect_ratio: '16:9', resolution: '720p' },
   ...(task !== 'none' ? { generation_config: { video_config: { task } } } : {}),

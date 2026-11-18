@@ -8,17 +8,34 @@ const SERVER = args.server || 'http://localhost:8080';
 const RUNS = Number(args.runs || 1);
 const ONLY = args.only ? String(args.only) : null;
 const PAGES_DIR = args.pages ? path.resolve(String(args.pages)) : null; // another page set, e.g. eval/pages-ncert
+// --set <file>: a fixed list of pages, one path a line (absolute, or relative to this folder), so one run can mix the
+// synthetic pages with textbook pages kept outside git. --name <label> is added to the run folder's name.
+const SET = args.set ? path.resolve(String(args.set)) : null;
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname));
-const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+const stamp = new Date().toISOString().replace(/[:.]/g, '-') + (args.name ? `-${String(args.name).replace(/[^A-Za-z0-9_-]/g, '')}` : '');
 const outDir = path.join(root, 'output', stamp);
 await fs.mkdir(outDir, { recursive: true });
+// the report goes into the run folder; --report <path> writes a second copy (eval/REPORT.md is the published one)
+const REPORT = args.report ? path.resolve(String(args.report)) : null;
 
 const pagesDir = PAGES_DIR ?? path.join(root, 'pages');
-const pages = (await fs.readdir(pagesDir)).filter((f) => /\.(jpe?g|png)$/i.test(f) && (!ONLY || f.includes(ONLY)));
+const where = new Map(); // page file name -> the folder it is in
+let pages;
+if (SET) {
+  pages = [];
+  for (const line of (await fs.readFile(SET, 'utf8')).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))) {
+    const full = path.isAbsolute(line) ? line : path.resolve(root, line);
+    where.set(path.basename(full), path.dirname(full)); pages.push(path.basename(full));
+  }
+} else pages = (await fs.readdir(pagesDir)).filter((f) => /\.(jpe?g|png)$/i.test(f));
+pages = pages.filter((f) => !ONLY || f.includes(ONLY));
+const dirOf = (file) => where.get(file) ?? pagesDir;
 const results = [];
+// which models the server runs, kept with the run so two runs can be told apart later
+try { await fs.writeFile(path.join(outDir, 'server.json'), JSON.stringify(await (await fetch(`${SERVER}/api/health`)).json(), null, 1)); } catch { /* an older server has no health route */ }
 
 async function runPage(file) {
-  const img = await fs.readFile(path.join(pagesDir, file));
+  const img = await fs.readFile(path.join(dirOf(file), file));
   const t0 = Date.now();
   const res = await fetch(`${SERVER}/api/experiences`, { method: 'POST', body: img, headers: { 'content-type': 'image/jpeg', 'x-owner-id': 'eval' } });
   const text = await res.text();
@@ -52,6 +69,10 @@ function score(file, truth, events) {
   const dialogueHits = truth?.dialogue ? truth.dialogue.filter((d) => sceneText.includes(norm(d))).length : null;
   const lastScene = scenes[scenes.length - 1];
   const layout = lastScene?.layout; const motion = lastScene?.motion; // deterministic placement and liveliness, measured by the server
+  // numbers the lesson showed that the page does not print (found by the server's own check, then removed or reported)
+  const inventedIn = (v) => (v?.checks ?? []).filter((c) => c.name === 'numbers not on the page removed').reduce((a, c) => a + String(c.detail).split(';').filter((x) => x.trim()).length, 0) + (v?.checks ?? []).filter((c) => c.name === 'faithfulness' && !c.pass).reduce((a, c) => a + (String(c.detail).match(/number not on the page/g) ?? []).length, 0);
+  const v1 = verifications.find((v) => (v.version ?? 1) === 1)?.data;
+  const calls = done?.usage ?? [];
   return {
     file, id: done?.experienceId, http: null, kind: quick?.kind, kindOk, language: quick?.language, langOk, confidence: quick?.confidence,
     elements: scene?.elements.length ?? 0, steps: scene?.steps.length ?? 0, renderOk: !!scene && scene.elements.length > 0,
@@ -61,12 +82,15 @@ function score(file, truth, events) {
     inkMean: layout?.mean, inkWorst: layout?.worst, moved: layout?.moved, dropped: layout?.dropped, moving: motion?.moving, movingTotal: motion?.total,
     L1: firstQuick, L2: firstScene, L3: firstAudio, L4: ready?.t ?? done?.t, L5: done?.t, read: stageDone('read'), build: stageDone('build'), understand: stageDone('understand'), verify: stageDone('verify'),
     cost: done?.costUsd, errors: events.filter((e) => e.type === 'error').map((e) => e.message.slice(0, 80)),
+    richVersion: lastScene?.version ?? 0, invented: inventedIn(verification), inventedV1: inventedIn(v1), verificationV1: v1?.status ?? 'none', repaired: !!verification?.repaired,
+    checks: (verification?.checks ?? []).length, failedChecks: (verification?.checks ?? []).filter((c) => !c.pass).map((c) => `${c.name}: ${String(c.detail).slice(0, 140)}`),
+    retries: calls.filter((u) => /retry|repair/.test(u.label)).map((u) => u.label), calls,
   };
 }
 
 for (const file of pages) {
   let truth = null;
-  try { truth = JSON.parse(await fs.readFile(path.join(PAGES_DIR ? path.join(pagesDir, 'truth') : path.join(root, 'truth'), file.replace(/\.(jpe?g|png)$/i, '.json')), 'utf8')); } catch { /* no truth */ }
+  for (const dir of [path.join(dirOf(file), 'truth'), path.join(root, 'truth')]) { try { truth = JSON.parse(await fs.readFile(path.join(dir, file.replace(/\.(jpe?g|png)$/i, '.json')), 'utf8')); break; } catch { /* no truth here */ } }
   for (let i = 0; i < RUNS; i++) {
     process.stdout.write(`${file} run ${i + 1}/${RUNS} … `);
     try {
@@ -101,6 +125,23 @@ md += `| L-1 first understanding | ${lat('L1')} | 1.5 s | 3 s |\n| L-2 first gen
 md += `| Stage done | p50 / p90 |\n|---|---|\n| read | ${lat('read')} |\n| build | ${lat('build')} |\n| understand | ${lat('understand')} |\n| verify | ${lat('verify')} |\n\n`;
 md += `## Per page\n\n| Page | Kind | Lang | Conf | Elements | Steps | Moving | Ink under labels mean/worst (moved) | Values | Worked | Page-answer | Verification | Unsupported | L-2 | L-4 | Cost | Errors |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n`;
 for (const r of results) md += `| ${r.file} | ${r.kind ?? '-'}${r.kindOk === false ? ' ✗' : ''} | ${r.language ?? '-'}${r.langOk === false ? ' ✗' : ''} | ${r.confidence ?? '-'} | ${r.elements ?? '-'} | ${r.steps ?? '-'} | ${r.moving ?? '-'}/${r.movingTotal ?? '-'} | ${r.inkMean == null ? '-' : `${Math.round(r.inkMean * 100)} % / ${Math.round(r.inkWorst * 100)} % (${r.moved ?? 0}${r.dropped ? `, ${r.dropped} dropped` : ''})`} | ${r.valueHits ?? '-'}/${r.valueTotal ?? '-'} | ${r.workedHits ?? '-'}/${r.workedTotal ?? '-'} | ${r.pageAnswerPass ?? '-'}/${r.pageAnswerTotal ?? '-'} | ${r.verification ?? '-'} | ${(r.unsupported ?? []).join('; ') || '0'} | ${ms(r.L2)} | ${ms(r.L4)} | $${(r.cost ?? 0).toFixed(3)} | ${(r.errors ?? []).join('; ')} |\n`;
-await fs.writeFile(path.join(root, 'REPORT.md'), md);
+// ---- every model call, by step: first word, total, tokens and cost (from the `usage` list of each lesson's last event)
+const byLabel = new Map();
+for (const r of ok) for (const u of r.calls ?? []) { if (!byLabel.has(u.label)) byLabel.set(u.label, []); byLabel.get(u.label).push(u); }
+const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
+const stages = [...byLabel.entries()].map(([label, us]) => ({
+  label, models: [...new Set(us.map((u) => u.model))].join(', '), calls: us.length, lessons: ok.filter((r) => (r.calls ?? []).some((u) => u.label === label)).length,
+  ttfbP50: pct(us.map((u) => u.ttfbMs), 50), ttfbP90: pct(us.map((u) => u.ttfbMs), 90), msP50: pct(us.map((u) => u.ms), 50), msP90: pct(us.map((u) => u.ms), 90),
+  endP50: pct(us.map((u) => u.t), 50), inTokens: Math.round(mean(us.map((u) => u.inTokens))), outTokens: Math.round(mean(us.map((u) => u.outTokens))), thoughtTokens: Math.round(mean(us.map((u) => u.thoughtTokens))),
+  usdPerLesson: us.reduce((a, u) => a + u.costUsd, 0) / Math.max(1, ok.length),
+})).sort((a, b) => (a.endP50 ?? 0) - (b.endP50 ?? 0));
+if (stages.length) {
+  md += `\n## Model calls by step\n\nFirst word and total are per call (p50 / p90); cost is per lesson, over all ${ok.length} lessons.\n\n| Step | Model | Calls (lessons) | First word | Total | Tokens in / out / thinking | Cost per lesson |\n|---|---|---|---|---|---|---|\n`;
+  for (const g of stages) md += `| ${g.label} | ${g.models} | ${g.calls} (${g.lessons}) | ${ms(g.ttfbP50)} / ${ms(g.ttfbP90)} | ${ms(g.msP50)} / ${ms(g.msP90)} | ${g.inTokens} / ${g.outTokens} / ${g.thoughtTokens} | $${g.usdPerLesson.toFixed(4)} |\n`;
+  md += `\nVerification of the last scene version: ${Object.entries(ok.reduce((a, r) => { a[r.verification] = (a[r.verification] ?? 0) + 1; return a; }, {})).map(([k, v]) => `${k} ${v}`).join(', ')}. Numbers not on the page (found and removed): ${sum('invented')} in the last version, ${sum('inventedV1')} in the first. Lessons with a richer scene: ${ok.filter((r) => r.richVersion >= 2).length}/${ok.length}. Calls that were a second try: ${ok.reduce((a, r) => a + (r.retries?.length ?? 0), 0)}.\n`;
+}
+await fs.writeFile(path.join(outDir, 'REPORT.md'), md);
+if (REPORT) await fs.writeFile(REPORT, md);
 await fs.writeFile(path.join(outDir, 'results.json'), JSON.stringify(results, null, 1));
-console.log(`\nreport: eval/REPORT.md`);
+await fs.writeFile(path.join(outDir, 'stages.json'), JSON.stringify(stages, null, 1));
+console.log(`\nreport: ${path.relative(process.cwd(), path.join(outDir, 'REPORT.md'))}`);

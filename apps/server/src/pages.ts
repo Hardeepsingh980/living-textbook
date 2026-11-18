@@ -7,7 +7,7 @@ const SCORE_SYSTEM = `You judge one printed textbook page for an app that animat
 
 export async function scorePage(jpeg: Buffer): Promise<PageScore> {
   const small = await sharp(jpeg).resize({ width: 900, withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
-  const r = await generateJson<PageScore>({ model: 'quick', system: SCORE_SYSTEM, parts: [imagePart(small)], maxTokens: 200, temperature: 0.1, label: 'page-score', mediaResolution: 'low' });
+  const r = await generateJson<PageScore>({ model: 'pageScore', system: SCORE_SYSTEM, parts: [imagePart(small)], maxTokens: 200, temperature: 0.1, label: 'page-score', mediaResolution: 'low' });
   return { score: Number(r.json.score) || 0, concept: String(r.json.concept ?? '').slice(0, 80), subject: String(r.json.subject ?? 'other'), figure: String(r.json.figure ?? ''), why: String(r.json.why ?? '') };
 }
 
@@ -15,7 +15,7 @@ export type ChapterInfo = { title: string; subject: string; grade: string; langu
 export async function chapterInfo(firstPages: Buffer[]): Promise<ChapterInfo> {
   const parts = await Promise.all(firstPages.slice(0, 2).map(async (b) => imagePart(await sharp(b).resize({ width: 900, withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer())));
   const r = await generateJson<ChapterInfo>({
-    model: 'quick', label: 'chapter-info', maxTokens: 160, temperature: 0.1, mediaResolution: 'low', parts,
+    model: 'pageScore', label: 'chapter-info', maxTokens: 160, temperature: 0.1, mediaResolution: 'low', parts,
     system: 'These are the first pages of a textbook chapter. Return JSON {"title": "<the chapter title as printed, without the chapter number>", "subject": "<Science|Mathematics|Physics|...>", "grade": "<e.g. Class 10, or empty>", "language": "<BCP-47, e.g. en or hi>"}.',
   });
   return { title: String(r.json.title ?? 'This chapter').slice(0, 90), subject: String(r.json.subject ?? ''), grade: String(r.json.grade ?? ''), language: String(r.json.language ?? 'en') };
