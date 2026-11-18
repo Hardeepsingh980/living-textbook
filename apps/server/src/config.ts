@@ -34,10 +34,18 @@ export const config = {
   pageWidth: 1000,
   models: {
     // ---- a lesson from a page (pipeline.ts)
+    // the first feedback and scene v1 stay on the fastest model: Hydrogen's first word is about a second later
     quick: model('QUICK', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'minimal'),
     scene: model('SCENE', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'minimal'),      // scene v1: fast
-    sceneRich: model('SCENE_RICH', 'gemini-3.6-flash', 'gemini-3.8-flash', 'low'),            // scene v2: richer, swapped in at the next loop
+    // scene v2, swapped in at the next loop: Hydrogen LOW scored 3.44 and 3.50 with the visual judge in two runs,
+    // against 3.05-3.22 for 3.6 Flash in three (placement 2.7-3.0 -> 3.3; 4.5 moving elements against 3.7); it arrives
+    // later (34-37 s p50 against 25-28 s), which no target covers, for about $0.01 more per lesson
+    sceneRich: model('SCENE_RICH', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'low'),
+    // the careful read: Hydrogen MEDIUM read every printed number but took twice as long (17 s against 7 s), and the
+    // check waits for it; 3.6 Flash stays, started together with the quick read (config.extractEarly)
     extract: model('EXTRACT', 'gemini-3.6-flash', 'gemini-3.8-flash', 'minimal'),
+    // the check: Hydrogen was slower (6.5 s against 3.8 s) with more false alarms; when this model fails, the
+    // Decisions API grades the lesson instead (verify.ts gradeLesson)
     verify: model('VERIFY', 'gemini-3.8-flash', 'gemini-3.6-flash', 'low'),
     // ---- around a lesson
     // the quiz: Hydrogen wrote 70 of 72 good questions against 65 of 72 for 3.6 Flash (graded by the Decisions API),
@@ -57,11 +65,14 @@ export const config = {
     // preview id we filmed with is the fallback until 1.2 has made a film here (not yet: no test clips were paid for).
     video: model('VIDEO', 'gemini-omni-1.2-flash', 'gemini-omni-1.1-flash-preview'),
     // stories: the plan and the review of each film need the strongest model; it watches whole films
+    // Carbon through the API key stops with RECITATION when it copies a book's sentences (2 of 3 stories), so Argon
+    // stays; Carbon (deep) plans only when Argon's plan comes back broken twice (story/plan.ts)
     storyPlan: model('STORY_PLAN', 'gemini-4-argon', 'gemini-3.8-flash', 'medium'),
     storyReview: model('STORY_REVIEW', 'gemini-4-argon', 'gemini-3.1-pro-preview', 'medium'),
     // the Gemini 4 family (2026-11): Hydrogen is the fast one (first word in about 2.5 s at LOW thinking, measured
     // 2026-11-18, against 1.3 s for 3.1 Flash-Lite), so it reads and reasons where a second more is fine: library
-    // pages, search help. Carbon is the strongest and slow, and only answers through the API key.
+    // pages, search help. Carbon is the strongest and slow, and only answers through the API key (where it stops on
+    // long copied text: RECITATION).
     understand: model('UNDERSTAND', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'low'),
     deep: model('DEEP', 'gemini-4-carbon', 'gemini-4-argon', 'low'),
   },
