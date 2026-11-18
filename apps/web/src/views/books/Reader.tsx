@@ -457,7 +457,7 @@ function FigureCard({ figure, page, busy, onAlive, onClose, z }: { figure: LibFi
 function ChapterDrawer({ book, chapter, onClose, onPick }: { book: BookView; chapter: number; onClose: () => void; onPick: (to: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>('[aria-current="true"], a, button')?.focus();
+    (box.current?.querySelector<HTMLElement>('[aria-current="true"]') ?? box.current?.querySelector<HTMLElement>('a'))?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
       if (e.key !== 'Tab' || !box.current) return;
