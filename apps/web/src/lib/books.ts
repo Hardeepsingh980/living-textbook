@@ -1,0 +1,194 @@
+// The book library in the browser: reading the library API, remembering the reader's class, how each subject looks
+// on a shelf, and bringing a library page alive through the app's normal lesson flow.
+import type { LibBook, LibChapter, LibFigure, LibPage, LibSubject, PipelineEvent } from '@living-book/scene';
+import { ApiError, authHeaders } from './api';
+import { navigate } from './nav';
+import { useStore } from './store';
+
+// ---- what the API sends (see apps/server/src/library/routes.ts)
+
+export type ShelfBook = LibBook & { classLevels?: number[] };
+export type Catalog = { version: string; updatedAt: string; books: ShelfBook[] };
+export type BookView = ShelfBook & { bestFigures: LibFigure[]; lessonCount?: number };
+export type PageRef = { id: string; chapter: number; n: number; printed?: string; thumbUrl: string };
+export type PageView = LibPage & {
+  prev?: PageRef; next?: PageRef; text?: string;
+  book: Pick<LibBook, 'id' | 'title' | 'classLevel' | 'subject' | 'subjectLabel' | 'language' | 'credit' | 'sourceUrl'>;
+  chapterTitle: string; chapterPages: number;
+};
+
+export class NotFound extends Error { constructor(message: string, public code = 'not-found') { super(message); } }
+
+// Answers are kept for the visit. A reader goes back and forth between the shelves, a book and its pages, and none of
+// these change while they read (a new lesson id is the only thing that does, and the lesson route tells us that).
+const kept = new Map<string, Promise<unknown>>();
+async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (res.status === 404) { const j = await res.json().catch(() => ({})); throw new NotFound(j.error || 'We do not have this.', j.code); }
+  if (!res.ok) throw new Error(`The library did not answer (${res.status}).`);
+  return res.json() as Promise<T>;
+}
+function keep<T>(url: string): Promise<T> {
+  let p = kept.get(url) as Promise<T> | undefined;
+  if (!p) {
+    p = getJson<T>(url);
+    kept.set(url, p);
+    p.catch(() => kept.delete(url)); // a failure is asked again next time
+  }
+  return p;
+}
+/** Peek at an answer that is already here, so a view can draw at once without a loading state. */
+const settled = new Map<string, unknown>();
+function keepAndNote<T>(url: string): Promise<T> {
+  const p = keep<T>(url);
+  void p.then((v) => settled.set(url, v), () => {});
+  return p;
+}
+
+export const getCatalog = () => keepAndNote<Catalog>('/api/books');
+export const getBook = (id: string) => keepAndNote<BookView>(`/api/books/${encodeURIComponent(id)}`);
+export const getChapter = (bookId: string, n: number) => keepAndNote<LibChapter>(`/api/books/${encodeURIComponent(bookId)}/chapters/${n}`);
+export const getPage = (pageId: string) => keepAndNote<PageView>(`/api/books/pages/${encodeURIComponent(pageId)}`);
+export const peekCatalog = () => settled.get('/api/books') as Catalog | undefined;
+export const peekBook = (id: string) => settled.get(`/api/books/${encodeURIComponent(id)}`) as BookView | undefined;
+export const peekChapter = (bookId: string, n: number) => settled.get(`/api/books/${encodeURIComponent(bookId)}/chapters/${n}`) as LibChapter | undefined;
+export const peekPage = (pageId: string) => settled.get(`/api/books/pages/${encodeURIComponent(pageId)}`) as PageView | undefined;
+/** After a lesson is made, the page and its chapter carry its id: ask for them again next time. */
+export function forgetPage(pageId: string, bookId: string, chapter: number) {
+  for (const url of [`/api/books/pages/${encodeURIComponent(pageId)}`, `/api/books/${encodeURIComponent(bookId)}/chapters/${chapter}`, `/api/books/${encodeURIComponent(bookId)}`]) { kept.delete(url); settled.delete(url); }
+}
+
+/** Start loading an image now, so it is there when the reader turns to it. */
+const warmed = new Set<string>();
+export function warmImage(url: string | undefined) {
+  if (!url || warmed.has(url)) return;
+  warmed.add(url);
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+}
+
+// ---- URLs (plan 5.2)
+
+export const shelfUrl = (cls?: number) => (cls ? `/books?class=${cls}` : '/books');
+export const bookUrl = (id: string) => `/books/${encodeURIComponent(id)}`;
+export const pageUrl = (bookId: string, chapter: number, n: number, extra = '') => `/books/${encodeURIComponent(bookId)}/${chapter}/${n}${extra}`;
+
+// ---- the reader's class, remembered on this device
+
+const CLASS_KEY = 'lb.books.class';
+export function rememberedClass(): number | null {
+  try { const n = Number(localStorage.getItem(CLASS_KEY)); return Number.isInteger(n) && n >= 1 && n <= 12 ? n : null; } catch { return null; }
+}
+export function rememberClass(n: number) { try { localStorage.setItem(CLASS_KEY, String(n)); } catch { /* private mode: it lasts for this visit */ } }
+
+/** A book stands on the shelf of its own class and, for a few, of other classes too. */
+export const onShelfOf = (b: ShelfBook, cls: number) => b.classLevel === cls || !!b.classLevels?.includes(cls);
+
+// ---- how a subject looks: a shelf it stands on, a paper colour and a pattern (never colour alone), a glyph
+
+export type ShelfGroup = { key: string; label: string; subjects: LibSubject[] };
+export const SHELF_GROUPS: ShelfGroup[] = [
+  { key: 'maths', label: 'Maths', subjects: ['maths'] },
+  { key: 'science', label: 'Science', subjects: ['evs', 'science', 'physics', 'chemistry', 'biology'] },
+  { key: 'social', label: 'Social science', subjects: ['social-science', 'history', 'geography', 'civics', 'economics'] },
+  { key: 'languages', label: 'Languages', subjects: ['english', 'hindi'] },
+];
+
+/** `look` picks the colour and pattern in books.css; `glyph` is a small icon drawn at the top of the spine. */
+export const SUBJECT_LOOK: Record<LibSubject, { look: string; glyph: string; short: string }> = {
+  maths: { look: 'grid', glyph: 'M5 12h14M12 5v14M6 6l12 12', short: 'Maths' },
+  science: { look: 'bands', glyph: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9', short: 'Science' },
+  physics: { look: 'bands', glyph: 'M13 3L5 14h6l-1 7 8-11h-6z', short: 'Physics' },
+  chemistry: { look: 'bubbles', glyph: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3', short: 'Chem.' },
+  biology: { look: 'leaf', glyph: 'M5 19C5 10 10 5 19 5c0 9-5 14-14 14zM5 19l8-8', short: 'Bio.' },
+  evs: { look: 'leaf', glyph: 'M5 19C5 10 10 5 19 5c0 9-5 14-14 14zM5 19l8-8', short: 'EVS' },
+  'social-science': { look: 'stripes', glyph: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z', short: 'Soc. Sci.' },
+  history: { look: 'stripes', glyph: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', short: 'History' },
+  geography: { look: 'stripes', glyph: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', short: 'Geo.' },
+  civics: { look: 'stripes', glyph: 'M4 10h16M6 10v8M10 10v8M14 10v8M18 10v8M3 20h18M12 4l9 5H3z', short: 'Civics' },
+  economics: { look: 'stripes', glyph: 'M5 19V10M12 19V5M19 19v-6M3 19h18', short: 'Econ.' },
+  english: { look: 'dots', glyph: 'M5 6V4h14v2M12 4v16M9 20h6', short: 'English' },
+  hindi: { look: 'waves', glyph: 'M4 6h16M8 6v4a3 3 0 0 0 6 0M14 6v14', short: 'Hindi' },
+};
+
+/** A small number that stays the same for a book, so its height and lean do not change between visits. */
+export function bookHash(id: string, salt = 0): number {
+  let h = 2166136261 ^ salt;
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+/** The first page worth reading: chapter 1, page 1 (the chapter's first page is where its lesson starts). */
+export function firstPageUrl(b: ShelfBook): string | null {
+  const ch = b.chapters.find((c) => c.pageCount > 0);
+  return ch ? pageUrl(b.id, ch.n, 1) : null;
+}
+
+/** The text of a page as a screen reader should hear it: lines the page reader could not read (a stray letter on
+ *  its own) are left out. */
+export function cleanPageText(text: string | undefined): string {
+  if (!text) return '';
+  return text.split('\n').filter((l) => { const t = l.trim(); return t === '' || t.length > 2 || /\d/.test(t); }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// ---- bringing a page alive (plan 5.3): one shared lesson per page
+
+/** Opens the page's lesson. If it already exists the reader goes straight to it; otherwise the lesson is made with the
+ *  same stream and the same loading screen as a scanned page, and plays at /x/<lessonId>. Throws ApiError when the
+ *  reader has used today's allowance (the caller offers sign in). */
+export async function bringPageAlive(page: Pick<LibPage, 'id' | 'bookId' | 'chapter' | 'imageUrl' | 'w' | 'h'>): Promise<void> {
+  const ctrl = new AbortController();
+  const res = await fetch(`/api/books/pages/${encodeURIComponent(page.id)}/lesson`, { method: 'POST', headers: await authHeaders(), signal: ctrl.signal });
+  if (res.status === 429 || res.status === 401 || res.status === 403) { const j = await res.json().catch(() => ({})); throw new ApiError(j.error || 'Please sign in to continue.', j.code || 'signin-required'); }
+  if (res.status === 422 || res.status === 404) { const j = await res.json().catch(() => ({})); throw new NotFound(j.error || 'There is nothing to bring alive on this page.', j.code); }
+  if (!res.ok || !res.body) throw new Error(`The lesson could not start (${res.status}).`);
+  if ((res.headers.get('content-type') ?? '').includes('application/json')) {
+    const { lessonId } = await res.json();
+    navigate(`/x/${encodeURIComponent(lessonId)}`);
+    return;
+  }
+  // made now: hand the stream to the lesson screen, exactly like a photo from the scanner
+  const st = useStore.getState();
+  const signal = st.beginGeneration(page.imageUrl, { w: page.w, h: page.h });
+  signal.addEventListener('abort', () => ctrl.abort());
+  st.setMode('photo');
+  navigate('/x/new');
+  const { applyEvent, fail } = useStore.getState();
+  try {
+    await readEvents(res.body, (e) => {
+      if (signal.aborted) return;
+      applyEvent(e);
+      if (e.type === 'ready' || e.type === 'done') history.replaceState(null, '', `/x/${encodeURIComponent(e.experienceId)}`);
+    });
+    const after = useStore.getState();
+    if (!signal.aborted && !after.scene && after.phase !== 'failed') fail('no scene');
+  } catch (e: any) {
+    if (!signal.aborted) fail(String(e?.message || e));
+  } finally {
+    forgetPage(page.id, page.bookId, page.chapter);
+  }
+}
+
+async function readEvents(body: ReadableStream<Uint8Array>, onEvent: (e: PipelineEvent) => void) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+      const data = chunk.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n');
+      if (!data) continue;
+      try { const e = JSON.parse(data); if (e && typeof e === 'object' && e.type) onEvent(e as PipelineEvent); } catch { /* keep-alive */ }
+    }
+  }
+}
+
+/** Does this reader want things to stay still? (the app's setting, or the system's) */
+export function reducedMotion(): boolean {
+  return document.documentElement.dataset.motion === 'reduced' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}

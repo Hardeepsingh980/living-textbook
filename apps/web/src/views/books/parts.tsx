@@ -1,0 +1,83 @@
+// Small pieces the library's screens share: a book's spine, its cover (the NCERT cover, or one we draw), and the
+// loading and failure notes, all in the hand-drawn language.
+import { useState, type CSSProperties } from 'react';
+import { Icon } from '../../components/Icon';
+import { bookHash, SUBJECT_LOOK, type ShelfBook } from '../../lib/books';
+
+export const lookOf = (b: Pick<ShelfBook, 'subject'>) => SUBJECT_LOOK[b.subject] ?? SUBJECT_LOOK.science;
+/** What a book is called on its spine: the series for a commercial book, else the short title. */
+export const spineTitle = (b: ShelfBook) => b.spineTitle || b.title;
+export const isListed = (b: ShelfBook) => b.source === 'catalogue';
+export const isOpenable = (b: ShelfBook) => b.ready || isListed(b);
+
+/** The spine's size and lean, the same on every visit. Thicker books (more chapters) have wider spines. */
+export function spineShape(b: ShelfBook, i: number, count: number): CSSProperties {
+  const chapters = Math.max(1, b.chapters.length);
+  const width = Math.round(Math.min(78, 46 + chapters * 1.6 + bookHash(b.id, 1) * 8));
+  const tall = 0.8 + bookHash(b.id, 2) * 0.2;
+  // most books stand straight; one now and then leans a little, and the last one on a shelf leans on its neighbour
+  const lean = i === count - 1 && count > 2 ? -5 : bookHash(b.id, 3) > 0.82 ? (bookHash(b.id, 4) > 0.5 ? 1.5 : -1.5) : 0;
+  return { '--w': `${width}px`, '--tall': tall.toFixed(3), '--lean': `${lean}deg` } as CSSProperties;
+}
+
+/** The face of a spine: the subject's colour and pattern, a glyph, the title in marker, the class at the foot. */
+export function SpineFace({ book }: { book: ShelfBook }) {
+  const look = lookOf(book);
+  return (
+    <>
+      <span className="bk-spine-top" aria-hidden="true"><Icon d={look.glyph} size={18} /></span>
+      <span className="bk-spine-title">{spineTitle(book)}</span>
+      <span className="bk-spine-foot" aria-hidden="true">{isListed(book) ? (book.series ? initials(book.series) : 'Book') : 'NCERT'}</span>
+    </>
+  );
+}
+const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
+
+/** A cover we draw ourselves: the subject's paper and pattern, the title and the class. Used for commercial books
+ *  (never their publisher's art) and for NCERT books whose cover is not here yet. */
+export function DrawnCover({ book, small = false }: { book: ShelfBook; small?: boolean }) {
+  const look = lookOf(book);
+  return (
+    <div className={`bk-drawn-cover look-${look.look} ${small ? 'small' : ''}`} role="img" aria-label={`Cover of ${book.title}${book.series ? ` by ${book.series}` : ''}, class ${book.classLevel}, drawn by us`}>
+      <span className="bk-dc-band" aria-hidden="true" />
+      {book.series ? <span className="bk-dc-series">{book.series}</span> : <span className="bk-dc-series">{book.publisher || 'NCERT'}</span>}
+      <span className="bk-dc-title">{book.title}</span>
+      <span className="bk-dc-glyph" aria-hidden="true"><Icon d={look.glyph} size={small ? 40 : 64} /></span>
+      <span className="bk-dc-class" aria-hidden="true"><small>Class</small>{book.classLevel}</span>
+      <span className="bk-dc-subject">{book.subjectLabel}</span>
+    </div>
+  );
+}
+
+/** The book's own cover when we host it (NCERT), else a drawn one. */
+export function Cover({ book, small = false, eager = false }: { book: ShelfBook; small?: boolean; eager?: boolean }) {
+  const [broken, setBroken] = useState(false);
+  if (!book.coverUrl || isListed(book) || broken) return <DrawnCover book={book} small={small} />;
+  return <img className="bk-cover-img" src={book.coverUrl} alt={`Cover of ${book.title}, class ${book.classLevel}`} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} />;
+}
+
+/** A pencil sketch of a book being looked for, with a line saying what is happening. */
+export function Loading({ what }: { what: string }) {
+  return (
+    <div className="bk-state" role="status" aria-live="polite">
+      <svg className="bk-sketch" viewBox="0 0 120 90" aria-hidden="true">
+        <path className="bk-sketch-line" d="M10 70 Q60 60 110 70 M14 70 L14 22 Q36 14 58 22 L58 66 M62 66 L62 22 Q84 14 106 22 L106 70 M60 22 L60 68" />
+      </svg>
+      <p className="bk-state-words">{what}</p>
+    </div>
+  );
+}
+
+export function Failed({ title = 'This did not open', message, retry, children }: { title?: string; message: string; retry?: () => void; children?: React.ReactNode }) {
+  return (
+    <div className="bk-state bk-failed" role="alert">
+      <span className="bk-failed-mark" aria-hidden="true"><Icon name="cross" size={34} /></span>
+      <h2>{title}</h2>
+      <p>{message}</p>
+      <div className="bk-state-actions">
+        {retry ? <button className="secondary" onClick={retry}>Try again</button> : null}
+        {children}
+      </div>
+    </div>
+  );
+}
