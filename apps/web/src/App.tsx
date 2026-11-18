@@ -22,6 +22,7 @@ import { SignInSheet } from './components/SignInSheet';
 import { useStore } from './lib/store';
 import { createExperience, getExperience, getQuota, ApiError } from './lib/api';
 import { getStory, matchStoryPage, scannedStory } from './lib/stories';
+import { bringPageAlive, matchLibraryPage, type LibraryMatch } from './lib/books';
 import { navigate } from './lib/nav';
 import { currentReader, useReader } from './lib/firebase';
 import { GeminiSpark } from './components/GeminiSpark';
@@ -95,10 +96,13 @@ export function App() {
     const back = home();
     const embedded = isEmbed(); // the scanner inside a partner's app: the lesson is made with their publishable key
     // a page of a story someone already brought to life plays that story's film, on the page when the camera is on:
-    // nothing is made again (about a second to find out when it is not one)
+    // nothing is made again (about a second to find out when it is not one). A page of a library book opens that
+    // page's one shared lesson, on the paper when the camera is on (asked at the same time, about a second and a half)
+    let libPage: LibraryMatch | null = null;
     if (!embedded) {
       setReading(true);
       try {
+        const libP = matchLibraryPage(blob);
         const found = await matchStoryPage(blob);
         if (found) {
           const story = await getStory(found.storyId).catch(() => null);
@@ -108,7 +112,18 @@ export function App() {
           navigate(`/story/${encodeURIComponent(found.storyId)}${live ? '?ar=1' : ''}`);
           return;
         }
+        libPage = await libP;
       } finally { setReading(false); }
+    }
+    if (libPage) {
+      const live = !!session && session.tracker.state !== 'idle';
+      if (live) session!.onPage = true; else session?.stop();
+      try { await bringPageAlive({ ...libPage, id: libPage.pageId }, { ar: live }); return; }
+      catch (e: any) {
+        if (e instanceof ApiError && (e.code === 'signin-required' || e.code === 'daily-limit')) { reset(); navigate(back, true); setSigninMessage(e.message); return; }
+        console.warn('[scan] the library lesson did not open; making one from the photo', e);
+        if (session) session.onPage = false;
+      }
     }
     const signal = beginGeneration(preview, size); // a newer capture or leaving the page aborts this request
     useStore.getState().setMode(session && session.tracker.state !== 'idle' ? 'ar' : 'photo');

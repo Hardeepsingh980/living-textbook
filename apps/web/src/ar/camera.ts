@@ -11,6 +11,9 @@ export class CameraSession {
   tracker = new PageTracker();
   vw = 0; vh = 0;
   sim = false;
+  /** The camera looks for a known page (a library page on the reader's own printed book), not for the frame that was
+   *  captured: the lesson's tracking data is the target (lookFor), not just the way back to a lost page. */
+  onPage = false;
   private simStop: (() => void) | null = null;
 
   constructor() {
@@ -35,6 +38,24 @@ export class CameraSession {
 
   prewarmP: Promise<void> | null = null;
   async prewarm() { if (this.tracker.state === 'idle') { this.prewarmP = this.tracker.prewarm(this.video, CANONICAL_WIDTH); await this.prewarmP; } }
+
+  /** The camera for a page whose lesson was made before: it opens now (from the reader's tap, so the browser may ask
+   *  for it) and the tracker warms up while the lesson loads. `sim` and `simPage` as in start(). */
+  static async forPage(opts: { sim?: number; simPage?: string | null } = {}): Promise<CameraSession> {
+    const s = CameraSession.getOrCreate();
+    await s.start(opts);
+    s.onPage = true;
+    s.prewarm().catch((e) => console.warn('[camera] the tracker did not start', e));
+    return s;
+  }
+
+  /** Look for the page of `buffer` (the lesson's server-compiled tracking data) in the live video; `imageUrl`, the
+   *  lesson's page image, gives finer tracking templates. */
+  async lookFor(buffer: ArrayBuffer, imageUrl?: string) {
+    const image = imageUrl ? await new Promise<HTMLImageElement | null>((r) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => r(im); im.onerror = () => r(null); im.src = imageUrl; }) : null;
+    if (this.tracker.state === 'idle' && !this.prewarmP) await this.prewarm(); else await this.prewarmP;
+    await this.tracker.startFromTarget(buffer, image);
+  }
 
   /** Greyscale canonical frame (same pixels the tracker would use) without touching the tracker. */
   captureCanonical(): Uint8Array {

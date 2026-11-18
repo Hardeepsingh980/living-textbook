@@ -52,7 +52,7 @@ export const pageMatcher = new PageMatcher({
   text: async (id) => { const at = readPageId(id); return at ? library.pageText(at.bookId, at.chapter, at.n) : null; },
 });
 /** What the scanner gets for a page it recognised. */
-export type PageMatchView = { pageId: string; bookId: string; chapter: number; n: number; title: string; bookTitle: string; printed?: string; lessonId?: string; score: number; yes: number };
+export type PageMatchView = { pageId: string; bookId: string; chapter: number; n: number; title: string; bookTitle: string; printed?: string; lessonId?: string; imageUrl: string; w: number; h: number; score: number; yes: number };
 const matchHits = new Map<string, number[]>();
 
 // ---- answers a browser may keep: an ETag so an unchanged answer costs a few bytes, and gzip for the large ones
@@ -119,7 +119,7 @@ export function mountLibrary(app: Hono) {
     let match: PageMatchView | null = null;
     if (r?.match && page && !NOTHING_TO_TEACH.has(page.kind)) {
       const known = await pageLessons.ofBook(page.bookId);
-      match = { pageId: page.id, bookId: page.bookId, chapter: page.chapter, n: page.n, title: page.title || page.chapterTitle, bookTitle: page.book.title, ...(page.printed ? { printed: page.printed } : {}), ...(known.get(page.id) ? { lessonId: known.get(page.id) } : {}), score: r.match.score, yes: r.match.yes };
+      match = { pageId: page.id, bookId: page.bookId, chapter: page.chapter, n: page.n, title: page.title || page.chapterTitle, bookTitle: page.book.title, imageUrl: page.imageUrl, w: page.w, h: page.h, ...(page.printed ? { printed: page.printed } : {}), ...(known.get(page.id) ? { lessonId: known.get(page.id) } : {}), score: r.match.score, yes: r.match.yes };
     }
     const t = r?.trace;
     console.log(`[match] ${match ? `${match.pageId} (${match.score}, ${match.yes})` : `no page (${t?.why ?? 'failed'}${t?.top[0] ? `, nearest ${t.top[0].id} ${t.top[0].score.toFixed(3)}` : ''}${t?.yes !== undefined ? `, ${t.yes.toFixed(2)}` : ''})`} in ${r?.ms ?? 0} ms`);

@@ -187,15 +187,30 @@ export class PageTracker {
 
   /** A known page instead of the captured frame: `buffer` is the server-compiled MindAR data of the page image (its
    *  tracking templates and its detection features, at the page's own size). Detection looks for the page in every
-   *  frame; once it is found, tracking follows it as after a capture. Call after prewarm. */
-  async startFromTarget(buffer: ArrayBuffer) {
+   *  frame; once it is found, tracking follows it as after a capture. `image`, the page itself: its finer templates
+   *  are extracted here (the server's set has only a few points at the size the tracker reads, measured 11 and 3 on a
+   *  text page, so tracking kept slipping and leaned on detection every frame). Call after prewarm. */
+  async startFromTarget(buffer: ArrayBuffer, image?: CanvasImageSource | null) {
     const target: any = msgpackDecode(new Uint8Array(buffer));
     const t = target?.dataList?.[0];
     if (!t?.trackingData || !t?.matchingData || !t?.targetImage || !this.mindWorker) throw new Error('this page cannot be tracked');
-    this.epoch++; // a capture seed or a template upgrade still running must not take the tracker back
-    while (this.busy) await new Promise((r) => setTimeout(r, 5));
+    const epoch = ++this.epoch; // a capture seed or a template upgrade still running must not take the tracker back
     this.targetW = t.targetImage.width; this.targetH = t.targetImage.height;
-    this.tracker = new Tracker([[this.targetW, this.targetH]], [t.trackingData], this.K, this.input.width, this.input.height);
+    let trackingData = t.trackingData, points = trackingData.map((l: any) => l.points.length).join('/');
+    if (image) {
+      try {
+        const c = document.createElement('canvas'); c.width = this.targetW; c.height = this.targetH;
+        const ctx = c.getContext('2d', { willReadFrequently: true })!;
+        ctx.drawImage(image, 0, 0, this.targetW, this.targetH);
+        const px = ctx.getImageData(0, 0, this.targetW, this.targetH).data, grey = new Uint8Array(this.targetW * this.targetH);
+        for (let i = 0, j = 0; i < grey.length; i++, j += 4) grey[i] = (px[j]! * 0.299 + px[j + 1]! * 0.587 + px[j + 2]! * 0.114) | 0;
+        const saveKf = this.kf; this.kf = UPGRADE_KF;
+        try { const r = await this.extract(grey); trackingData = r.tracking; points = `${r.points[1]} (kf ${UPGRADE_KF}, ${r.ms} ms)`; } finally { this.kf = saveKf; }
+      } catch (e: any) { this.log(`page templates not extracted: ${e?.message || e}`); }
+    }
+    if (epoch !== this.epoch) return;
+    while (this.busy) await new Promise((r) => setTimeout(r, 5));
+    this.tracker = new Tracker([[this.targetW, this.targetH]], [trackingData], this.K, this.input.width, this.input.height);
     this.mindWorker.postMessage({ type: 'setup', inputWidth: this.input.width, inputHeight: this.input.height, projectionTransform: this.K, debugMode: false, matchingDataList: [t.matchingData] });
     this.hasMatching = true;
     // until the page is found: a guess with the page across the middle of the frame (only a pose search starts there)
@@ -204,7 +219,7 @@ export class PageTracker {
     this.mv = [[1, 0, 0, -this.targetW / 2], [0, 1, 0, -this.targetH / 2], [0, 0, 1, (f / s) * 1.15]];
     this.misses = 0; this.filter.reset(); this.lostAt = performance.now();
     this.state = 'searching';
-    this.log(`looking for the page (${this.targetW}x${this.targetH}, ${t.trackingData.map((l: any) => l.points.length).join('/')} tracking points)`);
+    this.log(`looking for the page (${this.targetW}x${this.targetH}, ${points} tracking points)`);
   }
 
   /** Corners of the page for the capture pose (used by photo mode). */
@@ -270,11 +285,21 @@ export class PageTracker {
     if (d.type === 'trackUpdateDone' && this.pendingTrack) { const r = this.pendingTrack; this.pendingTrack = null; r(d.modelViewTransform); }
     if (d.type === 'matchDone' && this.pendingMatch) { const r = this.pendingMatch; this.pendingMatch = null; r(d); }
   }
+  // an answer the worker never sends (a message lost while it was set up again for a new target) must not stop the
+  // loop for good: after a second the frame counts as not tracked
   private workerTrackUpdate(last: MV, worldCoords: any[], screenCoords: any[]): Promise<MV | null> {
-    return new Promise((resolve) => { this.pendingTrack = resolve; this.mindWorker!.postMessage({ type: 'trackUpdate', modelViewTransform: last, worldCoords, screenCoords }); });
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { if (this.pendingTrack === done) { this.pendingTrack = null; this.log('the tracking worker did not answer'); resolve(null); } }, 1000);
+      const done = (mv: MV | null) => { clearTimeout(t); resolve(mv); };
+      this.pendingTrack = done; this.mindWorker!.postMessage({ type: 'trackUpdate', modelViewTransform: last, worldCoords, screenCoords });
+    });
   }
   private workerMatch(featurePoints: any): Promise<any> {
-    return new Promise((resolve) => { this.pendingMatch = resolve; this.mindWorker!.postMessage({ type: 'match', featurePoints, targetIndexes: [0] }); });
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { if (this.pendingMatch === done) { this.pendingMatch = null; this.log('the matching worker did not answer'); resolve({ targetIndex: -1 }); } }, 1000);
+      const done = (r: any) => { clearTimeout(t); resolve(r); };
+      this.pendingMatch = done; this.mindWorker!.postMessage({ type: 'match', featurePoints, targetIndexes: [0] });
+    });
   }
 
   private async loop() {

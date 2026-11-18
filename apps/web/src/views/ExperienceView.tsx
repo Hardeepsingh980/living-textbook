@@ -26,6 +26,7 @@ import type { LessonMeta } from '../lib/types';
 import { storyFromLesson } from '../lib/stories';
 import { getJob } from '../lib/api';
 import { navigate } from '../lib/nav';
+import { lessonOrigin } from '../lib/books';
 import { getA11y, useA11y, announce } from '../lib/a11y';
 import { A11yButton } from '../components/A11yButton';
 import { CaptionWords, langOf, type SpeechClock } from '../components/a11y/CaptionWords';
@@ -34,6 +35,7 @@ import { CaptionWords, langOf, type SpeechClock } from '../components/a11y/Capti
 type Props = { onBack: () => void; embed?: boolean; fromScanner?: boolean };
 const LOST_TO_PHOTO_MS = 1800;     // a found page that stays lost this long falls back to the frozen capture
 const SEARCH_GIVE_UP_MS = 4000;    // a revealed scene whose page was never found shows on the capture after this
+const BOOK_GIVE_UP_MS = 9000;      // the reader's own book: time to find the page and hold the phone over it
 const REVEAL_TIMEOUT_MS = 75000;   // generation that produces nothing usable in this time is reported, not waited for
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const REVIEW = new URLSearchParams(location.search).has('review'); // chrome-free rendering for screenshots and judging
@@ -141,8 +143,11 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const lostSince = useRef<number | null>(null);
   const knobTimer = useRef<number | null>(null);
   const pausedRef = useRef(false);
+  const [, setCamTick] = useState(0);  // the camera was opened or closed from this screen ("On my book")
+  const [targetAt, setTargetAt] = useState(0); // when the camera began to look for this lesson's page
   const session = CameraSession.current;
   const arAvailable = !!session && session.tracker.state !== 'idle';
+  const onBook = arAvailable && session!.onPage; // looking for a known page on the reader's printed book
   const revealed = revealedVersion > 0;
   const report = (event: string, detail = '') => { const id = useStore.getState().id; if (!id || CONTAIN) return; try { void fetch(`/api/experiences/${id}/metrics`, { method: 'POST', body: JSON.stringify({ at: Date.now(), tutor: event, detail: detail.slice(0, 160), ua: navigator.userAgent.slice(0, 80) }), headers: { 'content-type': 'application/json' }, keepalive: true }); } catch { /* best effort */ } };
 
@@ -537,7 +542,9 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     if (!session || !arAvailable) return;
     const st = stageRef.current!;
     session.attach(st);
-    session.tracker.onCorners = (c: Corners | null, state: TrackerState, lift?: [number, number] | null) => {
+    session.tracker.onCorners = (seen: Corners | null, state: TrackerState, lift?: [number, number] | null) => {
+      // on the reader's own book, the frame captured by the scanner is not the page: wait for the page itself
+      const c = session.onPage && !targetReady.current ? null : seen;
       active()?.setLift(c ? lift ?? null : null);
       setArState((prev) => (prev === state ? prev : state));
       const layer = layerRef.current; if (!layer || !page) return;
@@ -560,12 +567,20 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   }, [session, arAvailable, page, arLive]);
   // a scene revealed before the page has been found shows on the capture right away (and moves to the camera once
   // the page is found); a page that is never found is simply read on the capture
+  // On the reader's own book the camera comes first: the reader is still finding the page, so the photo waits a while
+  // (and the page is still looked for behind it)
   useEffect(() => {
-    if (!revealed || !arAvailable || everFound.current) return;
+    if (!arAvailable || everFound.current) return;
+    if (onBook) {
+      if (!targetAt) return;
+      const id = window.setTimeout(() => { if (!everFound.current) setSearchGaveUp(true); }, BOOK_GIVE_UP_MS);
+      return () => clearTimeout(id);
+    }
+    if (!revealed) return;
     setSearchGaveUp(true);
     const id = window.setTimeout(() => { if (!everFound.current) setSearchGaveUp(true); }, SEARCH_GIVE_UP_MS);
     return () => clearTimeout(id);
-  }, [revealed, arAvailable]);
+  }, [revealed, arAvailable, onBook, targetAt]);
   // AR metrics for evaluation: every 10 s and when leaving, the tracker's counters are stored with the experience
   useEffect(() => {
     if (!session || !arAvailable || !experienceId) return;
@@ -579,10 +594,34 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     document.addEventListener('visibilitychange', onHide);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onHide); send(true); };
   }, [session, arAvailable, experienceId]);
+  // the lesson's tracking data: after a scan it finds the page again when it is lost; on the reader's own book it is
+  // the page to look for (a lesson made before has no capture to start from)
+  const targetFor = useRef<string | null>(null);
+  const targetReady = useRef(false);
   useEffect(() => {
-    if (!session || !trackingInfo?.url || !arAvailable) return;
-    fetch(trackingInfo.url).then((r) => r.arrayBuffer()).then((b) => session.tracker.loadDetectionData(b)).catch(() => {});
-  }, [session, trackingInfo, arAvailable]);
+    if (!session || !trackingInfo?.url || !arAvailable || targetFor.current === `${trackingInfo.url}|${onBook}`) return;
+    targetFor.current = `${trackingInfo.url}|${onBook}`;
+    fetch(trackingInfo.url).then((r) => r.arrayBuffer())
+      .then((b) => (onBook ? session.lookFor(b, useStore.getState().pageImageUrl).then(() => { targetReady.current = true; setTargetAt(performance.now()); }) : session.tracker.loadDetectionData(b)))
+      .catch((e) => { console.warn('[ar] tracking data', e); if (onBook) setSearchGaveUp(true); });
+  }, [session, trackingInfo, arAvailable, onBook]);
+  // a saved lesson without tracking data cannot be found on the paper: it shows on the photo
+  useEffect(() => { if (onBook && status === 'ready' && revealed && !trackingInfo?.url) setSearchGaveUp(true); }, [onBook, status, revealed, trackingInfo]);
+
+  /** "On my book": the camera opens and looks for this lesson's page; pressed again, the lesson goes back to the photo. */
+  const [cameraNote, setCameraNote] = useState('');
+  async function toggleBook() {
+    mixer.unlock();
+    if (onBook) { CameraSession.current?.stop(); setTargetAt(0); targetFor.current = null; targetReady.current = false; setCamTick((n) => n + 1); return; }
+    const q = new URLSearchParams(location.search), sim = Number(q.get('sim')) || 0;
+    try {
+      await CameraSession.forPage({ sim, simPage: q.get('simpage') ?? (sim ? pageImageUrl : null) });
+      everFound.current = false; setArLive(false); setLostLong(false); setSearchGaveUp(false); setCameraNote('');
+      setCamTick((n) => n + 1);
+    } catch (e: any) {
+      setCameraNote(e?.name === 'NotAllowedError' ? 'The camera is not allowed. The lesson stays on the photo.' : 'The camera is not available here. The lesson stays on the photo.');
+    }
+  }
 
   // presentation: the live camera unless there is none, or the page was lost for a while, or it was never found
   const onPhoto = !arAvailable || lostLong || searchGaveUp;
@@ -645,6 +684,11 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   }, [caption, captionBy, muted]);
 
   const r = active();
+  // a saved lesson can be put on the paper of the reader's own book; a lesson that was just scanned is there already
+  const canBook = !embed && !CONTAIN && !!trackingInfo?.url && (!arAvailable || onBook);
+  // a lesson opened from a page of the library goes back to that page
+  const bookPage = embed ? null : lessonOrigin(experienceId);
+  const goBack = () => { if (bookPage) { useStore.getState().reset(); navigate(bookPage); } else onBack(); };
   const sliders = scene?.interactions.filter((i) => i.type === 'slider') ?? [];
   const fitTransform = `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})`;
   const working = !revealed && status !== 'error';
@@ -673,10 +717,11 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         {working && !layerPlaced && !REVIEW && <GenerationOverlay phase={phase} page={page ?? { w: 1000, h: 1400 }} title={title} floating />}
         {status === 'error' && <div className="error-card enter" role="alert"><b>I cannot bring this page to life.</b><div className="muted">{errorText}</div><button className="primary" onClick={onBack}>Try again</button></div>}
         {arAvailable && !arLive && revealed && status !== 'error' && arState !== 'idle' && everFound.current && <div className="ar-hint note-pill" role="status">Point the camera at the page</div>}
+        {onBook && !everFound.current && !searchGaveUp && status !== 'error' && <div className="ar-hint note-pill" role="status">Hold your phone over this page of your book</div>}
       </div>
 
       {!REVIEW && <div ref={topBarRef} className={`top-bar ${PRESENT ? 'present' : ''}`}>
-        {!PRESENT && (!embed || fromScanner) && <button className="round" onClick={onBack} aria-label={fromScanner ? 'Scan another page' : 'Back'} title={fromScanner ? 'Scan another page' : undefined}><Icon name="back" /></button>}
+        {!PRESENT && (!embed || fromScanner) && <button className="round" onClick={goBack} aria-label={fromScanner ? 'Scan another page' : bookPage ? 'Back to the book' : 'Back'} title={fromScanner ? 'Scan another page' : undefined}><Icon name="back" /></button>}
         {phrase || title ? <div className={`title-pill ${phrase ? 'working' : ''}`}>{phrase ? <GeminiSpark state="thinking" size={18} /> : null}{phrase ? <span>{phrase}</span> : <h1 id="lesson-title" lang={langOf(title)}>{title}</h1>}</div> : <div className="spacer" />}
         {!PRESENT && <button className="round small" onClick={() => setMuted(!muted)} aria-label="Sound" aria-pressed={!muted} title={muted ? 'Sound is off' : 'Sound is on'}><Icon name={muted ? 'soundOff' : 'sound'} size={20} /></button>}
         {!PRESENT && !REVIEW && <A11yButton />}
@@ -702,6 +747,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
             ); })}
           </div>
         )}
+        {cameraNote && <p className="caption" role="alert">{cameraNote}</p>}
         {caption && <div key={captionBy + caption.slice(0, 12)} className={`caption ${captionBy === 'you' ? 'you' : ''}`} onClick={nextStep} aria-label={captionBy === 'you' ? 'You said' : 'Caption'} role="region"><div className="caption-clip"><span>{captionParts ? <><span className="who">{captionParts.who}</span><CaptionWords text={captionParts.text} clock={captionClock} /></> : captionBy === 'you' ? <><span className="who">You</span><span lang={langOf(caption)}>{caption}</span></> : <CaptionWords text={caption} clock={captionClock} />}</span></div></div>}
         {typeToAsk && scene && !PRESENT && (
           <form className="ask-form" onSubmit={(e) => { e.preventDefault(); askTyped(typed); setTyped(''); }}>
@@ -717,6 +763,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
             <button className={`pill tutor ${tutor === 'off' || tutor === 'ready' ? '' : tutor}`} onClick={toggleMic} aria-pressed={micOn} disabled={status !== 'ready'} title={tutorNote || (micOn ? 'The tutor is listening' : 'Ask the tutor by voice')}>{micOn ? <Icon name="mic" size={18} /> : <GeminiSpark size={18} state={tutor === 'unavailable' ? 'error' : 'idle'} />}{micLabel}</button>
             {sliders.length > 0 && <button className={`pill ${whatIf ? 'on' : ''}`} onClick={toggleWhatIf} aria-pressed={whatIf}><Icon name="knob" size={18} />What if?</button>}
             {experienceId && <button className={`pill quiz-pill ${lessonDone ? 'ready' : ''}`} onClick={openQuiz}><Icon name="check" size={18} />Quiz</button>}
+            {canBook && <button className={`pill book-pill ${onBook ? 'on' : ''}`} onClick={() => void toggleBook()} aria-pressed={onBook} title={onBook ? 'Show the lesson on the photo again' : 'Point the camera at this page of your printed book'}><Icon name="camera" size={18} />On my book</button>}
             {experienceId && !CONTAIN && reader && (quickKind === 'story' || quickKind === 'picture-book') && <button className="pill film-pill" disabled={filming} onClick={() => void makeFilm()} title="Turn this story page into a film you can play with"><Icon name="film" size={18} />{filming ? 'Starting' : 'Make it a film'}</button>}
             {!reader && signInAvailable && <button className="pill save-pill narrow-only" onClick={() => { void signIn().catch(() => {}); }} title="Sign in with Google to keep this page and your progress"><Icon name="check" size={16} />Save</button>}
             {scene.steps.length > 1 && !tutorLive.current && <button className="round small" onClick={nextStep} aria-label="Next" title="Next"><Icon name="next" size={20} /></button>}

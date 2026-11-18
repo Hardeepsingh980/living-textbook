@@ -3,7 +3,8 @@
 //   - turn with the arrows, the arrow keys, a swipe or the thumbnail strip; zoom with the buttons, +/-, a pinch, a
 //     double tap or ctrl+wheel, and drag to move around a zoomed page
 //   - figures are outlined with a dashed marker; choosing one offers its lesson and its place in the Diagrams gallery
-//   - "Bring this page alive" opens the page's one shared lesson (made now if nobody has asked before) at /x/<id>
+//   - "Bring this page alive" opens the page's one shared lesson (made now if nobody has asked before) at /x/<id>;
+//     "On my book" opens the same lesson with the camera on, sitting on the reader's own printed page
 //   - the text of the page is always there for a screen reader, and can be shown on screen
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { pageIdOf, type LibChapter, type LibFigure, type LibPage } from '@living-book/scene';
@@ -16,6 +17,7 @@ import {
   NotFound, bookUrl, bringPageAlive, cleanPageText, getBook, getChapter, getPage, pageUrl, peekBook, peekChapter, peekPage,
   reducedMotion, warmImage, type BookView, type PageView,
 } from '../../lib/books';
+import { CameraSession } from '../../ar/camera';
 import { Credit } from './BookPage';
 import { Failed, Loading } from './parts';
 
@@ -188,16 +190,29 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
   const drawerBtn = useRef<HTMLButtonElement>(null);
 
   // ---- bringing the page alive
-  const [alive, setAlive] = useState<{ state: 'idle' | 'opening' | 'error'; message?: string; pageId?: string }>({ state: 'idle' });
+  const [alive, setAlive] = useState<{ state: 'idle' | 'opening' | 'error'; message?: string; pageId?: string; onBook?: boolean }>({ state: 'idle' });
   const [signin, setSignin] = useState('');
-  const bring = useCallback(async (p: LibPage) => {
-    setAlive({ state: 'opening', pageId: p.id });
-    try { await bringPageAlive(p); }
+  const bring = useCallback(async (p: LibPage, ar = false) => {
+    setAlive({ state: 'opening', pageId: p.id, onBook: ar });
+    try { await bringPageAlive(p, { ar, from: location.pathname }); }
     catch (e: any) {
+      if (ar) CameraSession.current?.stop();
       if (e instanceof ApiError) { setAlive({ state: 'idle' }); setSignin(e.message); return; }
       setAlive({ state: 'error', pageId: p.id, message: e instanceof NotFound ? e.message : 'The lesson did not start. Please try again.' });
     }
   }, []);
+  /** "On my book": the camera opens now (this tap lets the browser ask for it) and the lesson sits on the printed page.
+   *  `?sim=0.3` on the page URL shows this page to a simulated camera instead (testing on a computer). */
+  const onBook = useCallback(async (p: LibPage) => {
+    setAlive({ state: 'opening', pageId: p.id, onBook: true });
+    const q = new URLSearchParams(location.search), sim = Number(q.get('sim')) || 0;
+    try { await CameraSession.forPage({ sim, simPage: q.get('simpage') ?? (sim ? p.imageUrl : null) }); }
+    catch (e: any) {
+      setAlive({ state: 'error', pageId: p.id, message: e?.name === 'NotAllowedError' ? 'The camera is not allowed. Allow it in the browser settings, or bring the page alive on the screen.' : 'There is no camera here. Bring the page alive on the screen instead.' });
+      return;
+    }
+    await bring(p, true);
+  }, [bring]);
   const askedAlive = useRef(false);
   useEffect(() => {
     if (!cur || askedAlive.current) return;
@@ -309,7 +324,12 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
         <div className="rd-actions">
           {nothing ? <span className="rd-nothing">Nothing to bring alive on this page. Turn to a page of the lesson.</span> : (
             <button className="primary rd-alive" onClick={() => bring(cur)} disabled={alive.state === 'opening'} aria-describedby={alive.state === 'error' ? 'rd-alive-error' : undefined}>
-              {alive.state === 'opening' ? <><GeminiSpark state="thinking" size={22} /> Opening</> : <><Icon name="spark" size={24} /> {lessonId ? <>Open its <span className="rd-long">living </span>lesson</> : <>Bring <span className="rd-long">this page</span><span className="rd-short">it</span> alive</>}</>}
+              {alive.state === 'opening' && !alive.onBook ? <><GeminiSpark state="thinking" size={22} /> Opening</> : <><Icon name="spark" size={24} /> {lessonId ? <>Open its <span className="rd-long">living </span>lesson</> : <>Bring <span className="rd-long">this page</span><span className="rd-short">it</span> alive</>}</>}
+            </button>
+          )}
+          {nothing ? null : (
+            <button className="pill rd-onbook" onClick={() => void onBook(cur)} disabled={alive.state === 'opening'} title="Point your phone at this page of your printed book: the lesson sits on the paper">
+              {alive.state === 'opening' && alive.onBook ? <><GeminiSpark state="thinking" size={18} /> Opening</> : <><Icon name="camera" size={18} /> On my book</>}
             </button>
           )}
           <button className={`pill ${showFigs ? 'on' : ''}`} aria-pressed={showFigs} onClick={() => setShowFigs((v) => !v)} disabled={!shown.some((p) => p.figures.length)}><Icon name="shapes" size={18} /> Figures</button>
