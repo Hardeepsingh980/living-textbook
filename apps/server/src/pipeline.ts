@@ -10,6 +10,7 @@ import { generateJson, generateImage, synthesize, imagePart, type Usage } from '
 import type { Part } from '@google/genai';
 import { QUICK_SYSTEM, QUICK_SCHEMA, sceneSystem, extractRequest, verifyRequest } from './prompts.js';
 import { settleVerdict } from './verify.js';
+import { triagePage, shouldRefuse, triageMessage, SHOW_KIND_AT } from './triage.js';
 import { compileTracking } from './tracking.js';
 import { store } from './store.js';
 import { config } from './config.js';
@@ -98,6 +99,20 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   stage('read', 'start', { detail: 'reading the page', model: config.models.quick.id });
   const tRead = Date.now();
   let partialSent = 0;
+  // ---- triage beside the quick read: a photo that cannot be a lesson is refused as soon as the triage is sure, and a
+  // sure kind is shown before the quick read's first words. A slow or failed triage changes nothing.
+  let refuse!: (e: Error) => void;
+  const refused = new Promise<never>((_, rej) => { refuse = rej; });
+  refused.catch(() => {});
+  let quickDone = false;
+  if (config.triage) {
+    triagePage(quickJpeg).then((t) => {
+      console.log(`[triage] ${t.ms} ms: page ${t.page.toFixed(2)}, ${t.problem ?? 'ok'}, ${t.kind} (${t.kindP.toFixed(2)})`);
+      if (quickDone) return;
+      if (shouldRefuse(t)) { refuse(new Error(triageMessage(t))); return; }
+      if (partialSent === 0 && t.problem === null && t.kindP >= SHOW_KIND_AT) { partialSent = 1; send({ type: 'quick-partial', data: { kind: t.kind }, t: T() }); }
+    }, (e) => console.warn('[triage] no answer:', String(e?.message || e).slice(0, 120)));
+  }
   const quickRead = (nudge: string, temperature: number) => withTimeout(generateJson<any>({
     model: 'quick', system: QUICK_SYSTEM, schema: QUICK_SCHEMA, parts: [imagePart(quickJpeg), { text: `Read this page.${nudge}` }],
     maxTokens: 700, mediaResolution: 'low', temperature, label: 'quick', // 768 px + low: first token ≈1.4 s, done ≈2 s (measured 2026-10-10)
@@ -112,8 +127,9 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
     },
   }), 20000, 'quick read');
   let quickRes: Awaited<ReturnType<typeof quickRead>>;
-  try { quickRes = await quickRead('', 0.2); }
-  catch (e: any) { if (!/JSON/i.test(String(e?.message))) throw e; console.warn('[read] malformed JSON, retrying once:', String(e?.message).slice(0, 120)); quickRes = await quickRead(' Answer with strictly valid JSON only: escape every quotation mark inside strings and never break a string across lines.', 0.1); }
+  try { quickRes = await Promise.race([quickRead('', 0.2), refused]); }
+  catch (e: any) { if (!/JSON/i.test(String(e?.message))) throw e; console.warn('[read] malformed JSON, retrying once:', String(e?.message).slice(0, 120)); quickRes = await Promise.race([quickRead(' Answer with strictly valid JSON only: escape every quotation mark inside strings and never break a string across lines.', 0.1), refused]); }
+  quickDone = true;
   usages.push(quickRes.usage);
   const q = quickRes.json;
   const quick: QuickRead = {

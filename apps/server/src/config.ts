@@ -60,6 +60,9 @@ export const config = {
   /** models that only answer through the Gemini Developer API key, not through Vertex */
   apiKeyModels: ['gemini-4-carbon'],
   decisionModel: 'gemini-decision-1',
+  /** capture triage (triage.ts) beside the quick read: refuses a dark, blurred, cut-off or non-page photo in about a
+   *  second, and shows the page's kind sooner. CAPTURE_TRIAGE=0 turns it off. */
+  triage: process.env.CAPTURE_TRIAGE !== '0',
   embedModel: process.env.EMBED_MODEL || 'gemini-embedding-2',
   // USD per 1M tokens (standard paid tier, read from the pricing page on 2026-11-18); used for the cost line of each
   // lesson and for the spend ledger. Carbon and Argon double on 2026-12-01; 3.6 and 3.8 Flash double on 2027-01-01.

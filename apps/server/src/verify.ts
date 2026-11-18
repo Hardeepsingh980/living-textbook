@@ -5,9 +5,10 @@
 // 2. gradeLesson: every text a reader sees or hears, graded against the page by the Decisions API in one pass
 //    ("does the page support this?"), with the probability kept on each check.
 import {
-  SceneRuntime, formatDecimals,
+  SceneRuntime, formatDecimals, renderTemplate,
   type Scene, type Extraction, type Verification, type VerificationCheck, type NormalizeResult,
 } from '@living-book/scene';
+import { decide, type DecideBlock, type Question } from './decide.js';
 
 export type Normalize = (raw: unknown) => NormalizeResult;
 export type Verdict = {
@@ -179,6 +180,69 @@ export function settleVerdict(json: any, ex: Extraction, sc: Scene, normalize: N
   else if (!all.some((c) => c.method === 'faithfulness')) all.push({ name: 'faithfulness', method: 'faithfulness', pass: true, detail: 'the labels, dialogue and narration all come from the page' });
   const v: Verification = { status: statusOf(all), checks: all, repaired, summary: String(r.json.summary ?? (all.some((c) => !c.pass) ? `${all.filter((c) => !c.pass).length} check(s) failed` : 'All checks passed')) };
   return { v, scene, revoice };
+}
+
+// ------------------------------------------------------------------------------------------- graded by Decisions
+
+/** One thing a reader sees or hears: a narration sentence, a label or bubble as first shown, a character line. */
+export type GradeItem = { key: string; unit: string; kind: 'narration' | 'label' | 'line'; text: string };
+
+const sentences = (s: string) => s.split(/(?<=[.!?।])\s+/).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]{2,}/u.test(x));
+
+/** Every text of a scene that states something, split into short items. `unit` names where it lives (`step:<id>`,
+ *  `el:<id>`, `line:<id>`), so a doubt about one sentence can be traced to the step or label it came from. Labels are
+ *  read as the reader first sees them: templates filled with the starting values. */
+export function gradeItems(scene: Scene): GradeItem[] {
+  const out: GradeItem[] = [];
+  let scope: Record<string, number> = {};
+  try { scope = new SceneRuntime(scene).values() as any; } catch { /* a label then keeps its template marks */ }
+  for (const st of scene.steps) sentences(st.narration ?? '').forEach((t, i) => out.push({ key: `n_${st.id}_${i}`, unit: `step:${st.id}`, kind: 'narration', text: t }));
+  for (const el of scene.elements) {
+    if (el.type !== 'label' && el.type !== 'bubble') continue;
+    let t = el.text;
+    try { t = renderTemplate(el.text, scope as any); } catch { t = el.text.replace(/\{[^}]*\}/g, '…'); }
+    if (/[\p{L}]{3,}|\d/u.test(t)) out.push({ key: `e_${el.id}`, unit: `el:${el.id}`, kind: 'label', text: t.slice(0, 300) });
+  }
+  for (const l of scene.audio.lines) out.push({ key: `l_${l.id}`, unit: `line:${l.id}`, kind: 'line', text: `${l.speaker}: ${l.text}`.slice(0, 300) });
+  for (const st of scene.steps) (st.say ?? []).forEach((l, i) => out.push({ key: `s_${st.id}_${i}`, unit: `step:${st.id}`, kind: 'line', text: `${l.speaker}: ${l.text}`.slice(0, 300) }));
+  // keys go to the API as question ids: [A-Za-z0-9_-]{1,64}
+  return out.map((it, i) => ({ ...it, key: `${it.key.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 56)}_${i}` })).slice(0, 400);
+}
+
+/** The question asked of every item. Kept in one place so the bench and the app ask the same thing. */
+export function gradeQuestion(it: GradeItem): string {
+  const what = it.kind === 'narration' ? 'sentence the narrator says' : it.kind === 'label' ? 'label shown on the page' : 'line a character speaks';
+  return `A lesson was made from this book page. Is this ${what} supported by the page? Supported: every fact, name, event and number in it is printed on the page or follows directly from what is printed (a paraphrase, a simple explanation, a question to the reader or an instruction like "watch the ball" is fine; a live value that a formula on the page gives is fine). Not supported: a number, fact, event, character or line of dialogue that the page does not have, or that contradicts it. The text: "${it.text}"`;
+}
+
+export type Grade = { item: GradeItem; supported: number };
+export type GradeResult = { grades: Grade[]; ms: number; via: 'decisions' | 'fallback'; usd: number };
+
+/** Grade every item of a scene against the page in one Decisions call. `page` is what the grader is shown: the page
+ *  image, the text the careful read found, or both. */
+export async function gradeLesson(scene: Scene, page: { image?: Buffer; text?: string }, opts: { timeoutMs?: number; label?: string; noFallback?: boolean } = {}): Promise<GradeResult> {
+  const items = gradeItems(scene);
+  const t0 = Date.now();
+  if (!items.length) return { grades: [], ms: 0, via: 'decisions', usd: 0 };
+  const blocks: DecideBlock[] = [];
+  if (page.image) blocks.push({ image: page.image, resolution: 'high' });
+  if (page.text) blocks.push({ text: `\nTEXT OF THE PAGE, as read by a careful reader:\n${page.text.slice(0, 12000)}\n` });
+  if (!blocks.length) throw new Error('gradeLesson: no page given');
+  const questions: Record<string, Question> = Object.fromEntries(items.map((it) => [it.key, { type: 'yesno', ask: gradeQuestion(it), yes: 'The page supports it.', no: 'The page does not support it, or contradicts it.' } as Question]));
+  const d = await decide(blocks, questions, { label: opts.label ?? 'verify-grade', timeoutMs: opts.timeoutMs ?? 15_000, noFallback: opts.noFallback });
+  return { grades: items.map((item) => ({ item, supported: (d.answers as any)[item.key].yes as number })), ms: Date.now() - t0, via: d.via, usd: d.usd };
+}
+
+/** The units (`step:s2`, `el:lbl1`) with at least one item below the threshold, with their weakest item. */
+export function doubtedUnits(grades: Grade[], threshold: number): Map<string, Grade> {
+  const out = new Map<string, Grade>();
+  for (const g of grades) if (g.supported < threshold && (!out.has(g.item.unit) || out.get(g.item.unit)!.supported > g.supported)) out.set(g.item.unit, g);
+  return out;
+}
+
+/** Grades as verification checks, each with its probability, for the seal's detail sheet. */
+export function gradeChecks(grades: Grade[], threshold: number): VerificationCheck[] {
+  return grades.map((g) => ({ name: `${g.item.kind}: "${g.item.text.slice(0, 60)}${g.item.text.length > 60 ? '…' : ''}"`, method: 'faithfulness' as const, pass: g.supported >= threshold, detail: g.supported >= threshold ? 'the page supports this' : 'the page does not seem to support this', confidence: Math.round(g.supported * 1000) / 1000 }));
 }
 
 /** What the seal says, from the checks: any failure fails; else the strongest kind of check that was made. */
