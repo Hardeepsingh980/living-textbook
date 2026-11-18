@@ -54,6 +54,7 @@ export function applyA11y(p: A11yProfile) {
   root.dataset.spacing = p.spacing;
   root.dataset.motion = p.motion;
   root.dataset.ruler = p.readingRuler ? 'on' : 'off';
+  root.dataset.captions = p.captions ? 'on' : 'off';
   root.style.setProperty('--text-scale', String(p.textScale));
   // how text is really sized: see scaleText() below
   const fit = FONT_FIT[p.font] ?? 1;

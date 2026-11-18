@@ -155,3 +155,30 @@ describe('moving a scene to colours the reader can tell apart', () => {
     expect(cool.b).toBeGreaterThan(cool.r);
   });
 });
+
+// The app's own colours (apps/web/src/index.css): for each colour vision, the inks that mark states must stay apart as
+// that reader sees them. Read from the stylesheet itself, so a change there that breaks this fails here.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+describe('the app colour sets in index.css', () => {
+  const css = readFileSync(fileURLToPath(new URL('../../../apps/web/src/index.css', import.meta.url)), 'utf8');
+  const block = (selector: string) => { const i = css.indexOf(`${selector} {`); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+  const tokens = (text: string) => Object.fromEntries([...text.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{3,8})/gi)].map((m) => [m[1]!, m[2]!]));
+  const base = tokens(block(':root'));
+  const STATES = ['pencil', 'marker', 'pen', 'warn', 'white'] as const;
+  for (const type of ['default', ...CVD_TYPES] as const) {
+    it(`keeps marker, pen, warning and pencil apart for ${type}`, () => {
+      const set = { ...base, ...(type === 'default' ? {} : tokens(block(`:root[data-cvd="${type}"]`))) };
+      let least = 1;
+      for (let i = 0; i < STATES.length; i++) for (let j = i + 1; j < STATES.length; j++) least = Math.min(least, seenDistance(c(set[STATES[i]]!), c(set[STATES[j]]!), type));
+      expect(least).toBeGreaterThan(type === 'achromatopsia' ? 0.09 : 0.15);
+      // the post-it (an "on" state) stands out from white paper
+      expect(seenDistance(c(set.postit!), c('#ffffff'), type)).toBeGreaterThan(type === 'default' ? 0.06 : 0.1);
+      // the pen is used for text: it stays readable on white
+      expect(contrastRatio(c(set.pen!), c('#ffffff'))).toBeGreaterThan(4.5);
+    });
+  }
+  it('the default set is the brand set, so a reader who changes nothing sees nothing new', () => {
+    expect(base).toMatchObject({ paper: '#fdfbf7', pencil: '#2d2d2d', marker: '#ff4d4d', pen: '#2d5da1', postit: '#fff9c4' });
+  });
+});

@@ -4,7 +4,11 @@
   color-scheme: light;
   --paper: #fdfbf7; --paper-deep: #e5e0d8; --pencil: #2d2d2d; --pencil-soft: rgba(45, 45, 45, 0.62); --pencil-faint: rgba(45, 45, 45, 0.4);
   --marker: #ff4d4d; --pen: #2d5da1; --postit: #fff9c4; --white: #ffffff;
-  --stage: #141210;
+  --stage: #141210; --ink: #000000;
+  /* the same three inks, lighter or deeper, for stripes, washes behind a right or wrong answer, and error text */
+  --marker-soft: #ff7373; --marker-wash: #ffe1e1; --marker-deep: #c62828;
+  --pen-soft: #4b78bd; --pen-wash: #dbe7f7; --ok-wash: #e2f5e3; --warn: #b97924;
+  --code-paper: #fbfaf5; --code-ink: #232323;
   --font-head: "Kalam", "Patrick Hand", system-ui, sans-serif;
   --font-body: "Patrick Hand", "Kalam", system-ui, sans-serif;
   --wobbly: 255px 15px 225px 15px / 15px 225px 15px 255px;
@@ -17,6 +21,30 @@
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
   --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
+/* Colour vision (set in lib/a11y.ts). Each set keeps marker, pen, post-it, warning and pencil apart for that reader;
+   the values were chosen with packages/scene/src/colour.ts, and colour.test.ts checks them against this file. Shapes,
+   labels and icons still carry every state as well: colour is never the only cue. */
+:root[data-cvd="protanopia"] {
+  --marker: #c94a00; --marker-soft: #e07a3a; --marker-wash: #fbe3d2; --marker-deep: #a83c00;
+  --pen: #1f4e9a; --pen-soft: #5a80c0; --pen-wash: #dbe5f5; --ok-wash: #dbe5f5; --postit: #fff3a3; --warn: #cc79a7;
+}
+:root[data-cvd="deuteranopia"] {
+  --postit: #fff3a3; --warn: #8a5a00; --ok-wash: var(--pen-wash);
+}
+:root[data-cvd="tritanopia"] {
+  --postit: #f5d76e; --warn: #9a6fb0; --ok-wash: var(--pen-wash); --pen-soft: #6d8fc4;
+}
+:root[data-cvd="achromatopsia"] {
+  /* lightness is the only difference left: pen dark, marker light, warning in between */
+  --pen: #1f4e9a; --pen-soft: #7f9ccc; --marker: #ff4d4d; --postit: #f7d44c; --warn: #6b6b6b;
+  --marker-wash: #f2f2f2; --pen-wash: #d6d6d6; --ok-wash: #d6d6d6;
+}
+/* high contrast: pure black on white, darker inks, no paper grain; with a colour-vision set, its inks stay */
+:root[data-contrast="high"] {
+  --paper: #ffffff; --paper-deep: #dedad2; --pencil: #000000; --pencil-soft: #1a1a1a; --pencil-faint: #4d4d4d; --code-paper: #ffffff; --code-ink: #000000;
+  --shadow-faint: 3px 3px 0 0 var(--pencil);
+}
+:root[data-contrast="high"][data-cvd="default"] { --marker: #c8102e; --marker-soft: #e04a5f; --marker-deep: #a00d25; --pen: #0b3d91; --pen-soft: #3d64ad; --postit: #fff3a3; --warn: #7a4d00; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { margin: 0; height: 100%; background: var(--paper); color: var(--pencil); font: 400 18px/1.45 var(--font-body); overflow: hidden; }
 .paper { background-color: var(--paper); background-image: radial-gradient(var(--paper-deep) 1px, transparent 1px); background-size: 24px 24px; }
@@ -80,7 +108,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 .capture-intro .lede { font-size: 21px; color: var(--pencil-soft); }
 .capture-intro .actions { display: grid; gap: var(--space-3); justify-items: center; margin-top: var(--space-2); }
 .guide { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center; }
-.guide-frame { position: relative; width: min(86vw, 62vh); aspect-ratio: 3 / 4.2; box-shadow: 0 0 0 100vmax rgba(20, 18, 16, 0.36); border-radius: 18px; }
+.guide-frame { position: relative; width: min(86vw, 62vh); aspect-ratio: 3 / 4.2; box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--stage) 36%, transparent); border-radius: 18px; }
 .guide-frame svg { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); overflow: visible; }
 .guide-frame svg path { fill: none; stroke: var(--white); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 14 10; animation: march 1.2s linear infinite; }
 .guide-frame.ready svg path { stroke: var(--postit); stroke-dasharray: none; animation: none; }
@@ -97,8 +125,8 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 .page-photo { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: opacity var(--standard); z-index: 0; }
 .page-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; z-index: 1; }
 .page-layer.hidden { visibility: hidden; }
-.page-layer::after { content: ''; position: absolute; inset: -8px; border-radius: 22px 10px 18px 12px / 12px 18px 10px 22px; border: 3px dashed rgba(255, 77, 77, 0); pointer-events: none; transition: border-color var(--standard) var(--ease-out); }
-.experience.on-camera.found .page-layer::after { border-color: rgba(255, 77, 77, 0.85); animation: found 1.8s var(--ease-inout) 3; }
+.page-layer::after { content: ''; position: absolute; inset: -8px; border-radius: 22px 10px 18px 12px / 12px 18px 10px 22px; border: 3px dashed transparent; pointer-events: none; transition: border-color var(--standard) var(--ease-out); }
+.experience.on-camera.found .page-layer::after { border-color: color-mix(in srgb, var(--marker) 85%, transparent); animation: found 1.8s var(--ease-inout) 3; }
 @keyframes found { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
 .page-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; opacity: 0; clip-path: inset(0 100% 0 0); transition: opacity var(--slow) var(--ease-inout), clip-path 900ms var(--ease-inout); }
 .page-canvas.active { opacity: 1; clip-path: inset(0 0 0 0); }
@@ -115,7 +143,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 .title-pill span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title-pill.working { background: var(--white); font-weight: 400; font-family: var(--font-body); font-size: 19px; }
 .seal { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; background: var(--white); color: var(--pencil-soft); border: 2.5px solid var(--pencil); border-radius: var(--rough-circle); box-shadow: var(--shadow-sm); }
-.seal.ok { color: var(--pen); } .seal.warn { color: #b97924; } .seal.bad { color: var(--marker); } .seal.pending { color: var(--pencil-faint); }
+.seal.ok { color: var(--pen); } .seal.warn { color: var(--warn); } .seal.bad { color: var(--marker); } .seal.pending { color: var(--pencil-faint); }
 .seal-dot { width: 9px; height: 9px; border-radius: var(--rough-circle); background: var(--pencil-faint); animation: pulse 1.2s infinite; }
 .debug { position: absolute; left: var(--space-3); top: calc(66px + var(--safe-top)); z-index: 5; font: 12px ui-monospace, monospace; background: var(--white); border: 1px solid var(--pencil); padding: 4px 8px; }
 
@@ -180,7 +208,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 .enter { animation: rise var(--standard) var(--ease-out) 1; }
 
 /* the photo of the page lies whole on the desk, a sheet with a soft shadow */
-.experience.on-photo .page-photo { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06); border-radius: 6px; }
+.experience.on-photo .page-photo { box-shadow: 0 24px 60px color-mix(in srgb, var(--ink) 50%, transparent), 0 0 0 1px color-mix(in srgb, var(--white) 6%, transparent); border-radius: 6px; }
 /* beyond a phone, the bars are as wide as their content, not the window */
 @media (min-width: 600px) {
   .top-bar:not(.present) .title-pill { flex: 0 1 auto; max-width: min(640px, 55vw); margin-right: auto; }
@@ -205,12 +233,12 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 
 /* bringing a page to life: pencil sketching around the figure, a note saying what is happening, a soft light sweep */
 .gen-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.gen-sweep { position: absolute; inset: -20%; background: linear-gradient(115deg, rgba(255, 249, 196, 0) 38%, rgba(255, 249, 196, 0.35) 50%, rgba(255, 255, 255, 0.3) 52%, rgba(255, 249, 196, 0) 64%); animation: sweep 2.6s var(--ease-inout) infinite; }
+.gen-sweep { position: absolute; inset: -20%; background: linear-gradient(115deg, transparent 38%, color-mix(in srgb, var(--postit) 35%, transparent) 50%, color-mix(in srgb, var(--white) 30%, transparent) 52%, transparent 64%); animation: sweep 2.6s var(--ease-inout) infinite; }
 @keyframes sweep { from { transform: translateX(-45%); } to { transform: translateX(45%); } }
 .gen-contour { position: absolute; left: 0; top: 0; overflow: visible; }
-.gen-contour .outline { fill: rgba(255, 249, 196, 0.12); stroke: var(--pencil); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: contour 1.6s var(--ease-out) forwards; }
+.gen-contour .outline { fill: color-mix(in srgb, var(--postit) 12%, transparent); stroke: var(--pencil); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: contour 1.6s var(--ease-out) forwards; }
 .gen-contour .outline.second { stroke: var(--marker); stroke-width: 3; stroke-dasharray: 100; stroke-dashoffset: 100; animation: contour 1.6s var(--ease-out) 0.5s forwards, breathe 2.4s var(--ease-inout) 2.1s infinite; }
-.gen-contour .skeleton { fill: rgba(255, 255, 255, 0.5); stroke: var(--pencil-faint); stroke-width: 3; stroke-dasharray: 10 8; opacity: 0; animation: appear 0.5s var(--ease-out) forwards; }
+.gen-contour .skeleton { fill: color-mix(in srgb, var(--white) 50%, transparent); stroke: var(--pencil-faint); stroke-width: 3; stroke-dasharray: 10 8; opacity: 0; animation: appear 0.5s var(--ease-out) forwards; }
 .gen-contour .skeleton.a { animation-delay: 1.2s; } .gen-contour .skeleton.b { animation-delay: 1.7s; } .gen-contour .skeleton.c { animation-delay: 2.2s; }
 .gen-contour .pencil { fill: var(--pencil); opacity: 0; animation: appear 0.3s linear 0.1s forwards, pencil-travel 1.6s var(--ease-out) forwards; }
 @keyframes contour { to { stroke-dashoffset: 0; } }
@@ -225,7 +253,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 @keyframes fade-out { to { opacity: 0; } }
 
 /* sheet: a page of notes */
-.sheet { position: fixed; inset: 0; background: rgba(45, 45, 45, 0.45); z-index: 20; display: grid; align-items: end; }
+.sheet { position: fixed; inset: 0; background: color-mix(in srgb, var(--pencil) 45%, transparent); z-index: 20; display: grid; align-items: end; }
 .sheet-body { background: var(--paper); color: var(--pencil); border: 3px solid var(--pencil); border-bottom: 0; border-radius: 28px 60px 0 0 / 40px 28px 0 0; padding: var(--space-5) var(--space-4) calc(var(--space-4) + var(--safe-bottom)); max-height: 80vh; overflow: auto; display: grid; gap: var(--space-3); animation: rise var(--standard) var(--ease-out) 1; }
 .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); font-size: 16px; }
 .checks li { padding: 10px 12px; background: var(--white); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: var(--shadow-faint); }
@@ -241,14 +269,14 @@ code { background: var(--paper-deep); padding: 1px 6px; border-radius: 6px 2px 6
 .card { position: relative; display: grid; gap: var(--space-1); padding: 0; background: var(--white); border: 2px solid var(--pencil); border-radius: var(--wobbly-md); overflow: visible; text-align: left; box-shadow: var(--shadow-sm); transform: rotate(-1deg); }
 .card:nth-child(even) { transform: rotate(1deg); }
 .card:hover { transform: rotate(0deg) translate(1px, 1px); box-shadow: 2px 2px 0 0 var(--pencil); }
-.card::before { content: ''; position: absolute; left: 50%; top: -10px; width: 64px; height: 20px; transform: translateX(-50%) rotate(-3deg); background: rgba(45, 45, 45, 0.18); border: 1px solid rgba(45, 45, 45, 0.25); }
+.card::before { content: ''; position: absolute; left: 50%; top: -10px; width: 64px; height: 20px; transform: translateX(-50%) rotate(-3deg); background: color-mix(in srgb, var(--pencil) 18%, transparent); border: 1px solid color-mix(in srgb, var(--pencil) 25%, transparent); }
 .card img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-bottom: 2px solid var(--pencil); border-radius: 12px 6px 0 0; }
 .card-title { padding: var(--space-2) var(--space-3) 0; font-family: var(--font-head); font-weight: 700; font-size: 16px; }
 .card-sub { padding: 0 var(--space-3) var(--space-3); color: var(--pencil-soft); font-size: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  .experience.on-camera.found .page-layer::after { border-color: rgba(255, 77, 77, 0.85); }
+  .experience.on-camera.found .page-layer::after { border-color: color-mix(in srgb, var(--marker) 85%, transparent); }
   .page-canvas { clip-path: none; }
 }
 
