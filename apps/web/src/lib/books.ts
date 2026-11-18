@@ -97,7 +97,7 @@ export const SHELF_GROUPS: ShelfGroup[] = [
 
 /** `look` picks the colour and pattern in books.css; `glyph` is a small icon drawn at the top of the spine. */
 export const SUBJECT_LOOK: Record<LibSubject, { look: string; glyph: string; short: string }> = {
-  maths: { look: 'grid', glyph: 'M5 12h14M12 5v14M6 6l12 12', short: 'Maths' },
+  maths: { look: 'grid', glyph: 'M4 7c2-1.5 4-2 16-1M9 6.5c0 5-1 9.5-3 13M15 6.5c-.5 5 0 9.5 2.5 12.5', short: 'Maths' },
   science: { look: 'bands', glyph: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9', short: 'Science' },
   physics: { look: 'bands', glyph: 'M13 3L5 14h6l-1 7 8-11h-6z', short: 'Physics' },
   chemistry: { look: 'bubbles', glyph: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3', short: 'Chem.' },

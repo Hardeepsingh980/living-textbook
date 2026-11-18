@@ -1,11 +1,11 @@
 // The shelves: the reader picks a class (remembered on this device and kept in the URL as ?class=N), and that class's
 // books stand on drawn wooden shelves, one shelf per group of subjects. Books we host open; books not processed yet
 // are pencilled in and do not open; famous commercial books stand on a shelf of their own, marked "listed only".
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Icon } from '../../components/Icon';
 import { Link } from '../../lib/nav';
 import { bookUrl, getCatalog, onShelfOf, peekCatalog, rememberClass, rememberedClass, SHELF_GROUPS, type Catalog, type ShelfBook } from '../../lib/books';
-import { Failed, Loading, SpineFace, isListed, isOpenable, lookOf, spineShape } from './parts';
+import { Failed, Loading, NARROW, SpineFace, isListed, isOpenable, lookOf, spineShape, spineWidth, useMedia } from './parts';
 
 const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
@@ -71,10 +71,39 @@ function ClassPicker({ cls, counts, onPick }: { cls: number | null; counts: Map<
   );
 }
 
+// on a shelf: books that open first, then the rest; inside each, the order of the NCERT codes (the publisher's order)
+const order = (a: ShelfBook, b: ShelfBook) => Number(isOpenable(b)) - Number(isOpenable(a)) || a.subject.localeCompare(b.subject) || a.id.localeCompare(b.id);
+
+/** What stands on a shelf: a bookend with the subject's name, or a book. */
+type Item = { kind: 'end'; key: string; label: string; count: number } | { kind: 'book'; key: string; book: ShelfBook; last: boolean; i: number };
+type Group = { key: string; label: string; books: ShelfBook[] };
+
+const GAP = 6, END_W = 46, ROW_PAD = 24;
+/** Puts the books on shelves the way a person would: subject after subject, a bookend before each, a new shelf when
+ *  one is full. A bookend never stands alone at the end of a shelf. */
+function pack(groups: Group[], width: number, narrow: boolean): Item[][] {
+  const k = narrow ? NARROW : 1;
+  const room = Math.max(160, width - ROW_PAD);
+  const rows: Item[][] = [[]];
+  let used = 0, i = 0;
+  const put = (item: Item, w: number) => {
+    if (used > 0 && used + w > room) { rows.push([]); used = 0; }
+    rows[rows.length - 1]!.push(item); used += w + GAP;
+  };
+  for (const g of groups) {
+    const first = g.books[0];
+    const endW = (narrow ? END_W - 8 : END_W) + GAP + (first ? spineWidth(first) * k : 0);
+    if (used > 0 && used + endW > room) { rows.push([]); used = 0; }
+    put({ kind: 'end', key: `end-${g.key}`, label: g.label, count: g.books.length }, narrow ? END_W - 8 : END_W);
+    g.books.forEach((b, j) => put({ kind: 'book', key: b.id, book: b, last: j === g.books.length - 1 && g.books.length > 2, i: i++ }, spineWidth(b) * k));
+  }
+  return rows.filter((r) => r.length);
+}
+
 function Bookcase({ books, cls, onTake, taking }: { books: ShelfBook[]; cls: number; onTake: (b: ShelfBook, el: HTMLElement) => void; taking?: string }) {
   const ncert = books.filter((b) => !isListed(b));
-  const listed = books.filter(isListed);
-  const shelves = SHELF_GROUPS.map((g) => ({ ...g, books: ncert.filter((b) => g.subjects.includes(b.subject)).sort(order) })).filter((g) => g.books.length);
+  const listed = books.filter(isListed).sort(order);
+  const groups: Group[] = SHELF_GROUPS.map((g) => ({ key: g.key, label: g.label, books: ncert.filter((b) => g.subjects.includes(b.subject)).sort(order) })).filter((g) => g.books.length);
   const ready = ncert.filter((b) => b.ready).length;
   if (!books.length) return <Failed title="This shelf is empty" message={`We do not have books for class ${cls} yet.`} />;
   return (
@@ -82,47 +111,47 @@ function Bookcase({ books, cls, onTake, taking }: { books: ShelfBook[]; cls: num
       <p className="bk-case-note">
         <b>{ready}</b> of {ncert.length} NCERT books for class {cls} open here. <span className="bk-key-soon">Pencilled-in books</span> are coming soon.
       </p>
-      {shelves.map((g, gi) => <Shelf key={g.key} label={g.label} books={g.books} onTake={onTake} taking={taking} tilt={gi % 2 ? 1 : -1} />)}
+      {groups.length ? <Case label={`Class ${cls} NCERT books`} groups={groups} onTake={onTake} taking={taking} /> : null}
       {listed.length ? (
-        <section className="bk-shelf-wrap bk-listed-wrap" aria-labelledby="bk-listed-label">
+        <section className="bk-listed-wrap" aria-labelledby="bk-listed-label">
           <div className="bk-shelf-label">
             <h2 id="bk-listed-label">Famous books</h2>
             <span className="bk-tag-listed"><Icon name="bookmark" size={16} /> Listed only</span>
           </div>
           <p className="bk-listed-note">We list these books with their chapters, so you can find lessons on the same topics. We never show their pages. Have your own copy? Scan a page and it comes alive.</p>
-          <ShelfRow books={listed.sort(order)} onTake={onTake} taking={taking} listed />
+          <Case label="Famous books, listed only" groups={[{ key: 'listed', label: 'Listed only', books: listed }]} onTake={onTake} taking={taking} listed />
         </section>
       ) : null}
     </div>
   );
 }
 
-// on a shelf: books that open first, then the rest; inside each, the order of the NCERT codes (the publisher's order)
-const order = (a: ShelfBook, b: ShelfBook) => Number(isOpenable(b)) - Number(isOpenable(a)) || a.subject.localeCompare(b.subject) || a.id.localeCompare(b.id);
-
-function Shelf({ label, books, onTake, taking, tilt }: { label: string; books: ShelfBook[]; onTake: (b: ShelfBook, el: HTMLElement) => void; taking?: string; tilt: number }) {
-  const id = `bk-shelf-${label.replace(/\W+/g, '-').toLowerCase()}`;
+function Case({ label, groups, onTake, taking, listed = false }: { label: string; groups: Group[]; onTake: (b: ShelfBook, el: HTMLElement) => void; taking?: string; listed?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const narrow = useMedia('(max-width: 600px)');
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const rows = useMemo(() => (width ? pack(groups, width, narrow) : []), [groups, width, narrow]);
   return (
-    <section className="bk-shelf-wrap" aria-labelledby={id}>
-      <div className="bk-shelf-label" style={{ transform: `rotate(${tilt}deg)` }}>
-        <h2 id={id}>{label}</h2>
-        <span className="bk-shelf-count">{books.length} {books.length === 1 ? 'book' : 'books'}</span>
-      </div>
-      <ShelfRow books={books} onTake={onTake} taking={taking} />
-    </section>
-  );
-}
-
-function ShelfRow({ books, onTake, taking, listed = false }: { books: ShelfBook[]; onTake: (b: ShelfBook, el: HTMLElement) => void; taking?: string; listed?: boolean }) {
-  const row = useRef<HTMLUListElement>(null);
-  return (
-    <div className={`bk-shelf ${listed ? 'is-listed' : ''}`}>
-      <span className="bk-bracket left" aria-hidden="true" />
-      <span className="bk-bracket right" aria-hidden="true" />
-      <ul ref={row} className="bk-row">
-        {books.map((b, i) => <li key={b.id} className="bk-slot" style={spineShape(b, i, books.length)}><Spine book={b} onTake={onTake} gone={taking === b.id} i={i} /></li>)}
-      </ul>
-      <span className="bk-board" aria-hidden="true" />
+    <div ref={box} className={`bk-bookcase ${listed ? 'is-listed' : ''}`} role="group" aria-label={label}>
+      <span className="bk-crown" aria-hidden="true" />
+      {rows.map((row, r) => (
+        <div key={r} className="bk-shelf">
+          <ul className="bk-row">
+            {row.map((it) => it.kind === 'end'
+              ? (listed ? null : <li key={it.key} className="bk-slot bk-end-slot"><h2 className="bk-end"><span>{it.label}</span><span className="bk-sr">, {it.count} {it.count === 1 ? 'book' : 'books'}</span></h2></li>)
+              : <li key={it.key} className="bk-slot" style={spineShape(it.book, it.last)}><Spine book={it.book} onTake={onTake} gone={taking === it.book.id} i={it.i} /></li>)}
+          </ul>
+          <span className="bk-board" aria-hidden="true" />
+        </div>
+      ))}
     </div>
   );
 }

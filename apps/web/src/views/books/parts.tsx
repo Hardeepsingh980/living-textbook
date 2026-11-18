@@ -1,6 +1,6 @@
 // Small pieces the library's screens share: a book's spine, its cover (the NCERT cover, or one we draw), and the
 // loading and failure notes, all in the hand-drawn language.
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
 import { bookHash, SUBJECT_LOOK, type ShelfBook } from '../../lib/books';
 
@@ -10,23 +10,34 @@ export const spineTitle = (b: ShelfBook) => b.spineTitle || b.title;
 export const isListed = (b: ShelfBook) => b.source === 'catalogue';
 export const isOpenable = (b: ShelfBook) => b.ready || isListed(b);
 
-/** The spine's size and lean, the same on every visit. Thicker books (more chapters) have wider spines. */
-export function spineShape(b: ShelfBook, i: number, count: number): CSSProperties {
-  const chapters = Math.max(1, b.chapters.length);
-  const width = Math.round(Math.min(78, 46 + chapters * 1.6 + bookHash(b.id, 1) * 8));
+/** A spine's width in pixels on a wide screen (books.css narrows every spine by NARROW on a phone). Thicker books
+ *  (more chapters) have wider spines. */
+export const spineWidth = (b: ShelfBook) => Math.round(Math.min(78, 46 + Math.max(1, b.chapters.length) * 1.6 + bookHash(b.id, 1) * 8));
+export const NARROW = 0.86;
+
+/** The spine's size and lean, the same on every visit. */
+export function spineShape(b: ShelfBook, lastInGroup: boolean): CSSProperties {
   const tall = 0.8 + bookHash(b.id, 2) * 0.2;
-  // most books stand straight; one now and then leans a little, and the last one on a shelf leans on its neighbour
-  const lean = i === count - 1 && count > 2 ? -5 : bookHash(b.id, 3) > 0.82 ? (bookHash(b.id, 4) > 0.5 ? 1.5 : -1.5) : 0;
-  return { '--w': `${width}px`, '--tall': tall.toFixed(3), '--lean': `${lean}deg` } as CSSProperties;
+  // most books stand straight; one now and then leans a little, and the last of a subject leans on its neighbour
+  const lean = lastInGroup ? -4 : bookHash(b.id, 3) > 0.82 ? (bookHash(b.id, 4) > 0.5 ? 1.5 : -1.5) : 0;
+  return { '--w': `${spineWidth(b)}px`, '--tall': tall.toFixed(3), '--lean': `${lean}deg` } as CSSProperties;
+}
+
+export function useMedia(q: string) {
+  const [on, setOn] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => { const m = window.matchMedia(q); const f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [q]);
+  return on;
 }
 
 /** The face of a spine: the subject's colour and pattern, a glyph, the title in marker, the class at the foot. */
 export function SpineFace({ book }: { book: ShelfBook }) {
-  const look = lookOf(book);
+  const look = lookOf(book), title = spineTitle(book);
+  // long titles get a smaller marker and may take two lines, so a spine never cuts a title short
+  const fs = title.length <= 9 ? 19 : title.length <= 14 ? 17 : 15;
   return (
     <>
       <span className="bk-spine-top" aria-hidden="true"><Icon d={look.glyph} size={18} /></span>
-      <span className="bk-spine-title">{spineTitle(book)}</span>
+      <span className="bk-spine-title" style={{ '--fs': `${fs}px` } as CSSProperties}>{title}</span>
       <span className="bk-spine-foot" aria-hidden="true">{isListed(book) ? (book.series ? initials(book.series) : 'Book') : 'NCERT'}</span>
     </>
   );

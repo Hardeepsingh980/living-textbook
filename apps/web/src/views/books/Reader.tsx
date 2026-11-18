@@ -286,7 +286,7 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
           </div>
           <button className="rd-edge prev" onClick={() => go(-1)} disabled={!prevUrl} aria-label="Previous page"><Icon name="back" size={26} /></button>
           <button className="rd-edge next" onClick={() => go(1)} disabled={!nextUrl} aria-label="Next page"><Icon name="next" size={26} /></button>
-          {figure ? <FigureCard figure={figure} page={shown.find((p) => p.id === figure.pageId)!} busy={alive.state === 'opening'} onAlive={bring} onClose={() => setFig(null)} /> : null}
+          {figure ? <FigureCard figure={figure} page={shown.find((p) => p.id === figure.pageId)!} busy={alive.state === 'opening'} onAlive={bring} onClose={() => setFig(null)} z={z} /> : null}
         </div>
 
         <section className={`rd-text ${textOpen ? 'is-open' : 'bk-sr'}`} aria-label={`Text of ${shown.map(pageName).join(' and ')}`}>
@@ -309,7 +309,7 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
         <div className="rd-actions">
           {nothing ? <span className="rd-nothing">Nothing to bring alive on this page. Turn to a page of the lesson.</span> : (
             <button className="primary rd-alive" onClick={() => bring(cur)} disabled={alive.state === 'opening'} aria-describedby={alive.state === 'error' ? 'rd-alive-error' : undefined}>
-              {alive.state === 'opening' ? <><GeminiSpark state="thinking" size={22} /> Opening</> : <><Icon name="spark" size={24} /> {lessonId ? 'Open its living lesson' : 'Bring this page alive'}</>}
+              {alive.state === 'opening' ? <><GeminiSpark state="thinking" size={22} /> Opening</> : <><Icon name="spark" size={24} /> {lessonId ? <>Open its <span className="rd-long">living </span>lesson</> : <>Bring <span className="rd-long">this page</span><span className="rd-short">it</span> alive</>}</>}
             </button>
           )}
           <button className={`pill ${showFigs ? 'on' : ''}`} aria-pressed={showFigs} onClick={() => setShowFigs((v) => !v)} disabled={!shown.some((p) => p.figures.length)}><Icon name="shapes" size={18} /> Figures</button>
@@ -317,6 +317,8 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
         </div>
         {alive.state === 'error' ? <p id="rd-alive-error" className="rd-alive-error" role="alert">{alive.message}</p> : null}
         <Credit book={{ ...book, credit: view?.book.credit ?? book.credit, sourceUrl: view?.book.sourceUrl ?? book.sourceUrl }} />
+      </div>
+
         <ol ref={strip} className="rd-strip" aria-label={`Pages of chapter ${chapter}`}>
           {pages.map((p) => {
             const on = shown.some((s) => s.id === p.id);
@@ -331,7 +333,6 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
             );
           })}
         </ol>
-      </div>
 
       {drawer ? <ChapterDrawer book={book} chapter={chapter} onClose={() => { setDrawer(false); drawerBtn.current?.focus(); }} onPick={(to) => { setDrawer(false); jump(to); }} /> : null}
       {signin ? <SignInSheet message={signin} onClose={() => setSignin('')} /> : null}
@@ -409,11 +410,32 @@ function TurnLayer({ turn, now, wide, onDone }: { turn: Turn; now: LibPage[]; wi
   );
 }
 
-function FigureCard({ figure, page, busy, onAlive, onClose }: { figure: LibFigure; page: LibPage; busy: boolean; onAlive: (p: LibPage) => void; onClose: () => void }) {
+/** Where the card of a chosen figure goes: beside the pages when there is room on the figure's side (so it does not
+ *  cover the figure), else pinned at the foot of the desk. */
+function useCardPlace(card: React.RefObject<HTMLDivElement | null>, key: string, z: unknown) {
+  const [place, setPlace] = useState<{ side: 'left' | 'right' | 'foot'; top: number }>({ side: 'foot', top: 0 });
+  useLayoutEffect(() => {
+    const el = card.current, stage = el?.closest('.rd-stage');
+    const spread = stage?.querySelector('.rd-spread'), mark = stage?.querySelector('.rd-fig.on');
+    if (!el || !stage || !spread) return;
+    const s = stage.getBoundingClientRect(), p = spread.getBoundingClientRect(), m = mark?.getBoundingClientRect();
+    const need = Math.min(340, el.offsetWidth) + 80;
+    const left = p.left - s.left, right = s.right - p.right;
+    const prefer: 'left' | 'right' = m && m.left + m.width / 2 < p.left + p.width / 2 ? 'left' : 'right';
+    const side = (prefer === 'left' ? left : right) >= need ? prefer : Math.max(left, right) >= need ? (left > right ? 'left' : 'right') : 'foot';
+    const top = m ? Math.max(12, Math.min(m.top - s.top, s.height - el.offsetHeight - 12)) : 12;
+    setPlace({ side, top });
+  }, [key, z]); // eslint-disable-line react-hooks/exhaustive-deps
+  return place;
+}
+
+function FigureCard({ figure, page, busy, onAlive, onClose, z }: { figure: LibFigure; page: LibPage; busy: boolean; onAlive: (p: LibPage) => void; onClose: () => void; z: unknown }) {
   const first = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const place = useCardPlace(box, figure.id, z);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, [figure.id]);
   return (
-    <div className="rd-figcard" role="dialog" aria-label={figure.label || 'Figure'} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={box} className={`rd-figcard at-${place.side}`} style={place.side === 'foot' ? undefined : { top: place.top }} role="dialog" aria-label={figure.label || 'Figure'} onPointerDown={(e) => e.stopPropagation()}>
       <span className="bk-tack" aria-hidden="true" />
       <div className="rd-figcard-head">
         <b>{figure.label || 'Figure'}</b>
