@@ -39,7 +39,7 @@ const chapterSchema = {
   required: ['title', 'summary', 'topics', 'pages'],
 };
 
-const SYSTEM = `You index one chapter of an Indian school textbook (NCERT) for a library. Students will search this index for a concept, a diagram or a graph, and open a lesson on the page they find. Read the pages you are given and describe them.
+const SYSTEM = `You index one chapter of a textbook (an Indian school book, or an open textbook) for a library. Students will search this index for a concept, a diagram or a graph, and open a lesson on the page they find. Read the pages you are given and describe them.
 
 You get the pages in order. Each page comes as a line "PAGE n" followed by the picture of that page (and sometimes the page's text as extracted from the file, which can contain mistakes; the picture is the truth).
 
@@ -78,6 +78,8 @@ For each figure:
 
 export type ChapterInput = {
   bookTitle: string; classLevel: number; subjectLabel: string; language: LibLanguage;
+  /** who published the book ('NCERT', 'OpenStax'); the level of a book without a class ('College') */
+  publisher?: string; level?: string;
   /** the chapter number in the book */
   chapter: number;
   /** total pages of the chapter, and which part of it this call covers */
@@ -97,7 +99,7 @@ export async function understandPages(input: ChapterInput, opts: UnderstandOptio
   const first = input.pages[0]!.n, last = input.pages[input.pages.length - 1]!.n;
   const whole = first === 1 && last === input.totalPages;
   const parts: Part[] = [{
-    text: `Book: ${input.bookTitle} (NCERT, class ${input.classLevel}, ${input.subjectLabel}, written in ${input.language === 'hi' ? 'Hindi' : 'English'}). Chapter ${input.chapter}. `
+    text: `Book: ${input.bookTitle} (${[input.publisher ?? 'NCERT', input.classLevel ? `class ${input.classLevel}` : input.level].filter(Boolean).join(', ')}, ${input.subjectLabel}, written in ${input.language === 'hi' ? 'Hindi' : 'English'}). Chapter ${input.chapter}. `
       + (whole ? `These are all ${input.totalPages} pages of the chapter.` : `The chapter has ${input.totalPages} pages; these are pages ${first} to ${last}. Give the title, summary and topics for what you can see of the chapter.`),
   }];
   for (const p of input.pages) {

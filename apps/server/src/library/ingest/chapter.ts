@@ -102,6 +102,7 @@ export async function processChapter(book: ScopeBook, n: number, pdf: string): P
       const parts = await Promise.all(chunks.map((chunk) => limits.understand.run(async () => {
         const input = {
           bookTitle: titleOf(book), classLevel: book.classLevel, subjectLabel: book.subjectLabel, language: book.language,
+          publisher: book.publisher ?? 'NCERT', level: book.level,
           chapter: n, totalPages: pages.length,
           pages: await Promise.all(chunk.map(async (p) => ({ n: p.n, jpeg: await jpegOf(p.n), text: checks[p.n - 1]!.ok ? p.text.slice(0, 3000) : undefined }))),
         };
@@ -249,10 +250,10 @@ export async function processChapter(book: ScopeBook, n: number, pdf: string): P
       });
     }
     const chapter: LibChapter = {
-      bookId: book.id, n, title: chapterTitle(raw.title, n), pageCount: pages.length,
+      bookId: book.id, n, title: clean(book.chapterTitles?.[n]) || chapterTitle(raw.title, n), pageCount: pages.length,
       ...(clean(raw.summary) ? { summary: clean(raw.summary) } : {}),
       topics: concepts(raw.topics, 10),
-      pages: libPages, pdfUrl: chapterPdfUrl(book.id, n),
+      pages: libPages, pdfUrl: book.pdfUrl ?? chapterPdfUrl(book.id, n),
     };
     await stage('write', () => libFiles.write(rel.chapter(book.id, n), JSON.stringify(chapter)));
     st.figures = libPages.reduce((s, p) => s + p.figures.length, 0);

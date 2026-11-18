@@ -1,7 +1,7 @@
 // From a document of the index to what the app shows: a hit with its title, where it comes from and where it opens.
 // URLs follow section 5.2 of docs/V2_PLAN.md.
 import { pageIdOf, parsePageId, type LibFigureKind, type LibSource, type LibSubject, type SearchHit } from '@living-book/scene';
-import type { IxBook, IxFigure } from './ixfile.js';
+import { gradeOf, subjectAndGrade, type IxBook, type IxFigure } from './ixfile.js';
 import type { SearchIndex } from './memory.js';
 
 export const urls = {
@@ -15,7 +15,8 @@ export const urls = {
   search: (q: string) => `/search?q=${encodeURIComponent(q)}`,
 };
 
-export type Place = { bookId: string; bookTitle: string; classLevel: number; subject: LibSubject; chapter: number; chapterTitle: string; url: string };
+/** `grade` is 'Class 10', or the level of a book without a class ('College'). */
+export type Place = { bookId: string; bookTitle: string; classLevel: number; grade: string; subject: LibSubject; chapter: number; chapterTitle: string; url: string };
 /** A hit with the extra fields the search screens use. Everything beyond SearchHit is optional. */
 export type RichHit = SearchHit & {
   aliveUrl?: string;      // starts the lesson: /x/<lessonId> or the page with ?alive=1
@@ -26,7 +27,11 @@ export type RichHit = SearchHit & {
   source?: LibSource;
   series?: string;
   ready?: boolean;        // the book's pages can be read here
-  credit?: string;
+  credit?: string;        // the book's own credit line ('© NCERT', '© OpenStax, CC BY 4.0')
+  sourceUrl?: string;     // the book's own page at its publisher
+  licence?: string;       // an open licence, when the book has one
+  licenceUrl?: string;
+  grade?: string;         // 'Class 10', or the level of a book without a class ('College')
   places?: Place[];       // a concept: where it is taught
   pages?: number;         // a chapter: how many pages
   figures?: number;       // a concept or page: how many figures
@@ -43,7 +48,7 @@ export function placesOf(ix: SearchIndex, doc: number, max = 4): Place[] {
   for (const [bookId, ch, n] of d.occ) {
     const b = ix.books.get(bookId);
     if (!b) continue;
-    out.push({ bookId, bookTitle: bookTitle(b), classLevel: b.classLevel, subject: b.subject, chapter: ch, chapterTitle: chapterTitle(b, ch) ?? `Chapter ${ch}`, url: n > 0 && b.ready ? urls.page(bookId, ch, n) : urls.chapter(b, bookId, ch) });
+    out.push({ bookId, bookTitle: bookTitle(b), classLevel: b.classLevel, grade: gradeOf(b, true), subject: b.subject, chapter: ch, chapterTitle: chapterTitle(b, ch) ?? `Chapter ${ch}`, url: n > 0 && b.ready ? urls.page(bookId, ch, n) : urls.chapter(b, bookId, ch) });
     if (out.length >= max) break;
   }
   return out;
@@ -61,15 +66,16 @@ export function toHit(ix: SearchIndex, doc: number, score: number, matched?: str
     const more = d.occ.length - 1;
     return {
       type: 'concept', id: d.id, score: round, title: d.title, url: p?.url ?? urls.search(d.title),
-      snippet: p ? `Taught in ${p.bookTitle}, Class ${p.classLevel}: ${p.chapterTitle}${more > 0 ? `, and ${more} more ${more === 1 ? 'place' : 'places'}` : ''}` : undefined,
+      snippet: p ? `Taught in ${[p.bookTitle, p.grade].filter(Boolean).join(', ')}: ${p.chapterTitle}${more > 0 ? `, and ${more} more ${more === 1 ? 'place' : 'places'}` : ''}` : undefined,
       thumbUrl: page?.t === 'page' ? page.th : undefined, bookId: first?.[0], bookTitle: b ? bookTitle(b) : undefined, classLevel: b?.classLevel, subject: b?.subject, chapter: first?.[1], chapterTitle: p?.chapterTitle,
       pageId: page?.t === 'page' ? page.id : undefined, lessonId: page?.t === 'page' ? page.les : undefined,
       aliveUrl: page?.t === 'page' && first ? urls.alive(first[0], first[1], first[2], page.les) : undefined, places, figures: d.figs, source: b?.source, ready: b?.ready, matched,
     };
   }
   const b = ix.books.get(d.b);
-  const base = { id: d.id, score: round, title: d.title, bookId: d.b, bookTitle: b ? bookTitle(b) : undefined, classLevel: b?.classLevel, subject: b?.subject, source: b?.source, series: b?.series, ready: b?.ready, credit: b?.credit };
-  if (d.t === 'book') return { ...base, type: 'book', url: urls.book(d.b), snippet: b ? `${b.subjectLabel}, Class ${b.classLevel} · ${b.source === 'ncert' ? 'NCERT' : b.publisher}` : d.snip, thumbUrl: b?.coverUrl, pages: b?.chapters.length };
+  const base = { id: d.id, score: round, title: d.title, bookId: d.b, bookTitle: b ? bookTitle(b) : undefined, classLevel: b?.classLevel, subject: b?.subject, source: b?.source, series: b?.series, ready: b?.ready,
+    credit: b?.credit, sourceUrl: b?.sourceUrl, licence: b?.licence, licenceUrl: b?.licenceUrl, grade: b ? gradeOf(b, true) || undefined : undefined };
+  if (d.t === 'book') return { ...base, type: 'book', url: urls.book(d.b), snippet: b ? [subjectAndGrade(b, true), b.publisher].filter(Boolean).join(' · ') : d.snip, thumbUrl: b?.coverUrl, pages: b?.chapters.length };
   if (d.t === 'chapter') return { ...base, type: 'chapter', url: urls.chapter(b, d.b, d.ch), snippet: d.snip, chapter: d.ch, chapterTitle: d.title, pages: d.pages };
   const at = parsePageId(d.t === 'page' ? d.id : d.pg);
   const n = at?.n ?? 1;
@@ -81,14 +87,16 @@ export function toHit(ix: SearchIndex, doc: number, score: number, matched?: str
 /** What the gallery and a figure's own page show about a figure. */
 export type FigureCard = {
   id: string; title: string; kind: LibFigureKind; simScore: number; label?: string; thumbUrl: string; imageUrl: string; w: number; h: number;
-  bookId: string; bookTitle?: string; classLevel?: number; subject?: LibSubject; chapter: number; chapterTitle?: string; pageId: string; lessonId?: string;
+  bookId: string; bookTitle?: string; classLevel?: number; grade?: string; subject?: LibSubject; chapter: number; chapterTitle?: string; pageId: string; lessonId?: string;
   url: string; aliveUrl: string; pageUrl: string;
+  credit?: string;           // the book's own credit line, shown under every picture from it
 };
 export function toFigureCard(ix: SearchIndex, d: IxFigure): FigureCard {
   const b = ix.books.get(d.b);
   const n = parsePageId(d.pg)?.n ?? 1;
   return {
     id: d.id, title: d.title, kind: d.kind, simScore: d.sim, label: d.label, thumbUrl: d.th ?? d.img, imageUrl: d.img, w: d.w, h: d.h, bookId: d.b, bookTitle: b ? bookTitle(b) : undefined, classLevel: b?.classLevel, subject: b?.subject,
+    ...(b && gradeOf(b, true) ? { grade: gradeOf(b, true) } : {}), ...(b?.credit ? { credit: b.credit } : {}),
     chapter: d.ch, chapterTitle: chapterTitle(b, d.ch), pageId: d.pg, lessonId: d.les, url: urls.figure(d.id), aliveUrl: urls.alive(d.b, d.ch, n, d.les), pageUrl: urls.page(d.b, d.ch, n),
   };
 }

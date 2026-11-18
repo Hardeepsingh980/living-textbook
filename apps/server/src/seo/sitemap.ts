@@ -5,7 +5,7 @@ import type { Facts } from './data.js';
 import { listFigureIds } from './data.js';
 import { escXml } from './escape.js';
 import { TtlCache } from './cache.js';
-import { canonicalOrigin, indexNcertPages } from './meta.js';
+import { canonicalOrigin, pagesIndexable } from './meta.js';
 import { SHOWCASE_LESSONS, showcaseStories } from './showcase-ids.js';
 
 export const PER_FILE = 40_000;
@@ -56,7 +56,7 @@ async function build(facts: Facts): Promise<Plan> {
     ...[...SHOWCASE_LESSONS].map((id) => `/x/${id}`), ...[...showcaseStories()].map((id) => `/story/${id}`)];
   const bookPaths = books.map((b) => `/books/${encodeURIComponent(b.id)}`);
   const chapters = books.flatMap((b) => b.chapters.map((c) => `/books/${encodeURIComponent(b.id)}/${c.n}`));
-  const pages = indexNcertPages() ? books.filter((b) => b.source === 'ncert' && b.ready).flatMap((b) => b.chapters.flatMap((c) => Array.from({ length: c.pageCount }, (_, i) => `/books/${encodeURIComponent(b.id)}/${c.n}/${i + 1}`))) : [];
+  const pages = books.filter((b) => b.ready && pagesIndexable(b)).flatMap((b) => b.chapters.flatMap((c) => Array.from({ length: c.pageCount }, (_, i) => `/books/${encodeURIComponent(b.id)}/${c.n}/${i + 1}`)));
   const figs = await listFigureIds(books, (id, n) => (facts.chapterUncached ? facts.chapterUncached(id, n) : facts.chapter(id, n)));
   const figures = figs.flatMap((f) => f.ids.map((id) => `/diagrams/${encodeURIComponent(id)}`));
   return { at: Date.now(), n: ++builds, lastmod: day(cat.updatedAt), staticPaths, books: bookPaths, chapters, figures, pages };

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { LibFigureKind } from '@living-book/scene';
 import { Icon } from '../../components/Icon';
 import { Link } from '../../lib/nav';
-import { KIND_ICON, KIND_LABEL, SUBJECT_LABEL, movesWell, type FigureCard } from '../../lib/search';
+import { KIND_ICON, KIND_LABEL, SUBJECT_LABEL, movesWell, type BookCredit, type FigureCard } from '../../lib/search';
 
 export function KindTag({ kind, small }: { kind: LibFigureKind; small?: boolean }) {
   const ic = KIND_ICON[kind] ?? KIND_ICON.other;
@@ -17,8 +17,9 @@ export function MovesWell({ simScore }: { simScore: number }) {
   return <span className="sr-moves" title="Something in this figure can be changed and watched"><Icon name="star" size={15} />Moves well</span>;
 }
 
-export const fromLine = (f: { bookTitle?: string; classLevel?: number; subject?: string; chapter?: number; chapterTitle?: string }, withChapter = false) =>
-  [f.subject ? SUBJECT_LABEL[f.subject as keyof typeof SUBJECT_LABEL] ?? f.bookTitle : f.bookTitle, f.classLevel ? `Class ${f.classLevel}` : '', withChapter && f.chapterTitle ? `Ch. ${f.chapter}: ${f.chapterTitle}` : ''].filter(Boolean).join(' · ');
+/** 'Science · Class 10 · Ch. 4: ...'. A book without a class shows its level ('College') from `grade`. */
+export const fromLine = (f: { bookTitle?: string; classLevel?: number; grade?: string; subject?: string; chapter?: number; chapterTitle?: string }, withChapter = false) =>
+  [f.subject ? SUBJECT_LABEL[f.subject as keyof typeof SUBJECT_LABEL] ?? f.bookTitle : f.bookTitle, f.grade ?? (f.classLevel ? `Class ${f.classLevel}` : ''), withChapter && f.chapterTitle ? `Ch. ${f.chapter}: ${f.chapterTitle}` : ''].filter(Boolean).join(' · ');
 
 export function FigureTile({ f, headingLevel = 3 }: { f: FigureCard; headingLevel?: 2 | 3 }) {
   const H = `h${headingLevel}` as 'h2' | 'h3';
@@ -30,7 +31,7 @@ export function FigureTile({ f, headingLevel = 3 }: { f: FigureCard; headingLeve
         </span>
         <span className="sr-tile-tags"><KindTag kind={f.kind} small /><MovesWell simScore={f.simScore} /></span>
         <H className="sr-tile-title">{f.title}</H>
-        <span className="sr-tile-from">{fromLine(f)}</span>
+        <span className="sr-tile-from">{[fromLine(f), f.credit].filter(Boolean).join(' · ')}</span>
       </Link>
     </li>
   );
@@ -74,7 +75,17 @@ export function Working({ text }: { text: string }) {
   );
 }
 
-export function Credit({ credit, sourceUrl }: { credit?: string; sourceUrl?: string }) {
-  if (!credit) return null;
-  return <span className="sr-credit">{credit}{sourceUrl && <> · <a href={sourceUrl} target="_blank" rel="noreferrer">source</a></>}</span>;
+/** The book's own credit line, its open licence (linked) when it has one, and a link to the original. Every book
+ *  brings its own: nothing here assumes which publisher it is. */
+export function Credit({ credit, sourceUrl, licence, licenceUrl }: BookCredit) {
+  if (!credit && !licence) return null;
+  const licenceShown = licence && credit?.includes(licence);
+  return (
+    <span className="sr-credit">
+      {credit}
+      {licence && licenceUrl && <> · <a href={licenceUrl} target="_blank" rel="noreferrer license">{licenceShown ? 'licence' : licence}</a></>}
+      {licence && !licenceUrl && !licenceShown && <> · {licence}</>}
+      {sourceUrl && <> · <a href={sourceUrl} target="_blank" rel="noreferrer">source</a></>}
+    </span>
+  );
 }

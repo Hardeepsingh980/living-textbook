@@ -37,7 +37,7 @@ export function FigureView({ id }: { id: string }) {
           <img src={f.imageUrl} alt={f.shows || f.title} width={f.w} height={f.h} />
           <figcaption>
             {printed ? <span className="sr-fig-printed">{printed}</span> : <span className="sr-fig-printed muted">No printed caption</span>}
-            <Credit credit={f.credit ?? '© NCERT'} sourceUrl={f.sourceUrl} />
+            <Credit credit={f.credit ?? (f.publisher ? `© ${f.publisher}` : undefined)} sourceUrl={f.sourceUrl} licence={f.licence} licenceUrl={f.licenceUrl} />
           </figcaption>
         </figure>
         <div className="sr-fig-side">
