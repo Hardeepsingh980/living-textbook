@@ -8,20 +8,20 @@ import { MarkerUnderline, MarkerRing, ArrowNote, Scribbles } from './Doodles';
 import { useMotionOK } from './motion';
 import type { Audience } from './data';
 
-const COPY: Record<Audience, { first: string; lede: string; main: string; mainIcon: string; second: string; note: string }> = {
+const COPY: Record<Audience, { first: string; lede: string; main: string; mainIcon: string; second: string; secondTo: string; note: string }> = {
   student: {
     first: 'Your textbook,',
-    lede: 'Point your phone at a page of your book. The picture on the paper starts to move. A tutor explains it out loud and answers your questions.',
+    lede: 'Point your phone at a page. The picture on the paper starts to move, and a tutor explains it out loud. Ask it anything about the page.',
     main: 'Scan a page', mainIcon: 'camera',
-    second: 'Browse the books',
+    second: 'Browse the books', secondTo: '/books',
     note: '',
   },
   teacher: {
     first: 'Any chapter,',
-    lede: 'Turn a chapter into a film for the whole class. Then each student points a phone at the same page: the picture moves and a tutor explains it.',
+    lede: 'Turn a chapter into a short film for your class. Then every student points a phone at the same page: the picture moves and a tutor explains it.',
     main: 'Make a class film', mainIcon: 'film',
-    second: 'Browse the books',
-    note: 'Making films needs a Google account. It is free.',
+    second: 'Books by class', secondTo: '/books',
+    note: 'You sign in with Google to make films. Students can scan pages without an account.',
   },
 };
 
@@ -29,15 +29,16 @@ type Props = {
   audience: Audience;
   onAudience: (a: Audience) => void;
   onMain: () => void;
+  onScan: () => void;   // teachers get the scanner as a second way in
   onPhoto: (file: File) => void;
   tryNote: string;      // how many pages are left today, for a visitor who is not signed in
 };
 
-export function Hero({ audience, onAudience, onMain, onPhoto, tryNote }: Props) {
+export function Hero({ audience, onAudience, onMain, onScan, onPhoto, tryNote }: Props) {
   const copy = COPY[audience];
   const fileRef = useRef<HTMLInputElement>(null);
   return (
-    <section className="hm-hero" aria-labelledby="hm-hero-title">
+    <section className="hm-hero" id="start" aria-labelledby="hm-hero-title">
       <Scribbles />
       <div className="hm-hero-words">
         <AudienceSwitch value={audience} onChange={onAudience} />
@@ -46,10 +47,11 @@ export function Hero({ audience, onAudience, onMain, onPhoto, tryNote }: Props) 
           <span className="hm-alive">alive<MarkerUnderline /></span><span className="hm-bang">!</span>
         </h1>
         <p key={audience} className="hm-lede hm-swap">{copy.lede}</p>
+        <p className="hm-for"><Icon name="school" size={18} /> For classes 1 to 12: NCERT books, and any printed page you have.</p>
       </div>
       <div className="hm-hero-actions">
         <button type="button" className="primary big" onClick={onMain}><Icon name={copy.mainIcon} size={26} /> {copy.main}</button>
-        <Link to="/books" className="secondary"><Icon name="library" size={20} /> {copy.second}</Link>
+        <Link to={copy.secondTo} className="secondary"><Icon name="library" size={20} /> {copy.second}</Link>
         <p className="hm-hero-note">
           {audience === 'student' ? (
             <>
@@ -57,7 +59,12 @@ export function Hero({ audience, onAudience, onMain, onPhoto, tryNote }: Props) 
               <input ref={fileRef} type="file" accept="image/*" hidden tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; if (f) onPhoto(f); e.target.value = ''; }} />
               <span className="muted">{tryNote}</span>
             </>
-          ) : <span className="muted">{copy.note}</span>}
+          ) : (
+            <>
+              <button type="button" className="link" onClick={onScan}><Icon name="camera" size={18} /> Scan a page</button>
+              <span className="muted">{copy.note}</span>
+            </>
+          )}
         </p>
       </div>
       <div className="hm-hero-stage-wrap">

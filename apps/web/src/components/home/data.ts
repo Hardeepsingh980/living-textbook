@@ -46,3 +46,26 @@ export const SHORT_TITLE: Record<string, string> = {
 export const CHECKED_LESSON = { id: SERIES, title: 'Resistors in Series' };
 
 export type Audience = 'student' | 'teacher';
+
+/** A few books from each class's NCERT shelf (titles as NCERT prints them), for the drawn shelf on the homepage.
+ *  The full list, with every book and chapter, is on /books. */
+export type ShelfBook = { subject: string; title: string };
+export const SHELVES: Record<number, ShelfBook[]> = {
+  1: [{ subject: 'Maths', title: 'Joyful Mathematics' }, { subject: 'English', title: 'Mridang' }, { subject: 'Hindi', title: 'Sarangi' }],
+  2: [{ subject: 'Maths', title: 'Joyful Mathematics' }, { subject: 'English', title: 'Mridang' }, { subject: 'Hindi', title: 'Sarangi' }],
+  3: [{ subject: 'Maths', title: 'Maths Mela' }, { subject: 'World Around Us', title: 'Our Wondrous World' }, { subject: 'English', title: 'Santoor' }, { subject: 'Hindi', title: 'Veena' }],
+  4: [{ subject: 'Maths', title: 'Maths Mela' }, { subject: 'EVS', title: 'Looking Around' }, { subject: 'World Around Us', title: 'Our Wondrous World' }, { subject: 'English', title: 'Santoor' }, { subject: 'Hindi', title: 'Veena' }],
+  5: [{ subject: 'Maths', title: 'Maths Mela' }, { subject: 'EVS', title: 'Looking Around' }, { subject: 'World Around Us', title: 'Our Wondrous World' }, { subject: 'English', title: 'Santoor' }, { subject: 'Hindi', title: 'Rimjhim' }],
+  6: [{ subject: 'Science', title: 'Curiosity' }, { subject: 'Maths', title: 'Ganita Prakash' }, { subject: 'Social Science', title: 'Exploring Society' }, { subject: 'English', title: 'Poorvi' }, { subject: 'Hindi', title: 'Malhar' }],
+  7: [{ subject: 'Science', title: 'Curiosity' }, { subject: 'Maths', title: 'Ganita Prakash' }, { subject: 'Social Science', title: 'Exploring Society' }, { subject: 'English', title: 'Poorvi' }, { subject: 'Hindi', title: 'Malhar' }],
+  8: [{ subject: 'Science', title: 'Curiosity' }, { subject: 'Maths', title: 'Ganita Prakash' }, { subject: 'Social Science', title: 'Exploring Society' }, { subject: 'English', title: 'Honeydew' }, { subject: 'Hindi', title: 'Vasant' }, { subject: 'Geography', title: 'Resources and Development' }],
+  9: [{ subject: 'Science', title: 'Exploration' }, { subject: 'Maths', title: 'Ganita Manjari' }, { subject: 'Social Science', title: 'Understanding Society' }, { subject: 'English', title: 'Kaveri' }, { subject: 'Hindi', title: 'Ganga' }],
+  10: [{ subject: 'Science', title: 'Science' }, { subject: 'Maths', title: 'Mathematics' }, { subject: 'Geography', title: 'Contemporary India' }, { subject: 'Politics', title: 'Democratic Politics' }, { subject: 'English', title: 'First Flight' }, { subject: 'Hindi', title: 'Kshitij' }],
+  11: [{ subject: 'Physics', title: 'Physics' }, { subject: 'Chemistry', title: 'Chemistry' }, { subject: 'Biology', title: 'Biology' }, { subject: 'Maths', title: 'Mathematics' }, { subject: 'English', title: 'Hornbill' }, { subject: 'Hindi', title: 'Aroh' }],
+  12: [{ subject: 'Physics', title: 'Physics' }, { subject: 'Chemistry', title: 'Chemistry' }, { subject: 'Biology', title: 'Biology' }, { subject: 'Maths', title: 'Mathematics' }, { subject: 'English', title: 'Flamingo' }, { subject: 'History', title: 'Themes in Indian History' }],
+};
+/** How many NCERT books each class has in the library (from the NCERT list we take in). */
+export const SHELF_COUNT: Record<number, number> = { 1: 3, 2: 3, 3: 4, 4: 5, 5: 8, 6: 5, 7: 7, 8: 18, 9: 7, 10: 13, 11: 21, 12: 24 };
+
+/** What the search box types by itself: English, Hinglish and a question, the way students really search. */
+export const SEARCH_EXAMPLES = ['hawa ka diagram', 'distance-time graph', 'why does a pendulum swing', 'series circuit', 'prakash ka paravartan', 'parts of a flower'];

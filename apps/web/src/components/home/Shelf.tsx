@@ -1,0 +1,62 @@
+// The library, small: pick a class and that class's NCERT books slide onto a drawn shelf. The shelf leads to /books,
+// where every book opens and any page can come alive. Drawn here in CSS; the real shelves live in views/books.
+import { useRef, useState, type CSSProperties } from 'react';
+import { Link } from '../../lib/nav';
+import { Icon } from '../Icon';
+import { useInView } from './motion';
+import { SHELVES, SHELF_COUNT, type Audience } from './data';
+
+const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+// a spine's look comes from its subject: a paper colour and a pattern, so two books never differ by colour alone
+const LOOK: Record<string, string> = { Science: 'a', Physics: 'a', Chemistry: 'b', Biology: 'c', Maths: 'd', English: 'e', Hindi: 'f', EVS: 'c', 'World Around Us': 'c', 'Social Science': 'b', Geography: 'b', Politics: 'f', History: 'e' };
+
+export function Shelf({ audience }: { audience: Audience }) {
+  const [cls, setCls] = useState(audience === 'teacher' ? 10 : 8);
+  const ref = useRef<HTMLDivElement>(null);
+  const seen = useInView(ref, { once: true, threshold: 0.3 });
+  const books = SHELVES[cls] ?? [];
+  const more = (SHELF_COUNT[cls] ?? books.length) - books.length;
+  return (
+    <section className="hm-section hm-library" id="library" aria-labelledby="hm-library-title">
+      <header className="hm-head">
+        <span className="postit hm-kicker">The library</span>
+        <h2 id="hm-library-title">{audience === 'teacher' ? 'Every NCERT book, by class' : 'Your books are already here'}<span className="marker-dot">.</span></h2>
+        <p className="hm-head-line">{audience === 'teacher'
+          ? 'Pick your class. Open the chapter you teach today and bring any page to life on the board or on a phone.'
+          : 'NCERT books for classes 1 to 12. Pick your class, take a book off the shelf and start from any page. No book at home? You can still learn from the page here.'}</p>
+      </header>
+
+      <div ref={ref} className={`hm-shelf-card ${seen ? 'is-in' : ''}`}>
+        <fieldset className="hm-classes">
+          <legend>Class</legend>
+          <div className="hm-classes-row">
+            {CLASSES.map((c) => (
+              <label key={c} className={`hm-class ${c === cls ? 'is-on' : ''}`}>
+                <input type="radio" name="hm-class" value={c} checked={c === cls} onChange={() => setCls(c)} />
+                <span>{c}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="hm-shelf">
+          <ul key={cls} className="hm-books" aria-label={`Some class ${cls} books`}>
+            {books.map((b, i) => (
+              <li key={b.subject + b.title} className={`hm-book look-${LOOK[b.subject] ?? 'a'}`} style={{ '--i': i, '--tall': 0.82 + ((b.title.length * 7 + i * 3) % 18) / 100, '--tilt': i === books.length - 1 ? '-7deg' : '0deg' } as CSSProperties}>
+                <span className="hm-book-subject">{b.subject}</span>
+                <span className="hm-book-title">{b.title}</span>
+              </li>
+            ))}
+          </ul>
+          <span className="hm-shelf-board" aria-hidden="true" />
+          {more > 0 && <span className="postit hm-shelf-more" aria-hidden="true">+{more} more</span>}
+        </div>
+
+        <div className="hm-shelf-foot">
+          <Link to={`/books?class=${cls}`} className="primary"><Icon name="bookOpen" size={22} /> Open the class {cls} shelf</Link>
+          <p className="muted">{SHELF_COUNT[cls]} NCERT books for class {cls}. Pages are © NCERT and shown with credit.</p>
+        </div>
+      </div>
+    </section>
+  );
+}
