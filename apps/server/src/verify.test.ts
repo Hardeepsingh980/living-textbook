@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 process.env.GEMINI_API_KEY = 'test-key-not-real';
 delete process.env.SPEND_LEDGER;
-const { gradeItems, gradeLesson, gradeChecks, doubtedUnits, statusOf, GRADE_AT, answerTolerance, sameAnswer, settleVerdict, refreshVerdict } = await import('./verify.js');
+const { gradeItems, gradeLesson, gradeChecks, doubtedUnits, statusOf, GRADE_AT, answerTolerance, sameAnswer, settleVerdict, refreshVerdict, isForTheReader, isReadout, sentences } = await import('./verify.js');
 
 // a small scene: enough of the shape for the grading helpers (the runtime is not needed: labels have no templates)
 const scene: any = {
@@ -38,6 +38,30 @@ describe('gradeItems', () => {
     // keys are valid question ids for the Decisions API, and unique
     for (const i of items) expect(i.key).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
     expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
+  });
+
+  it('leaves out what is only for the reader: what to do with the lesson, and questions', () => {
+    for (const t of ['Use the slider to change the number of cells and watch the flow.', 'Try the sliders!', 'Watch it spin slowly.', 'Notice the faster flow.',
+      'Now watch the blue dot travel along its direction.', 'Use the Weight slider to see how far the pointer moves for different loads.', 'Can you count all of them?', 'स्लाइडर से सेलों की संख्या बदलो।', 'अब देखो।']) expect(isForTheReader(t), t).toBe(true);
+    // a number is a fact, and so is a sentence that says what is so, however it starts
+    for (const t of ['Use 4 cells to get 6 V.', 'Notice that light bends towards the normal.', 'Watch the ball fall faster because it is heavier than the feather.',
+      'Plants make most of their food at night, using nitrogen from the air.', 'Then a shark chased the little boat into a storm.', 'Can you see all 10 of them?', 'The current doubles.',
+      'See how the current through the nichrome wire rises as more cells are added to the circuit.']) expect(isForTheReader(t), t).toBe(false);
+  });
+
+  it('leaves out a label that is only a live readout, and keeps a label with a number of its own', () => {
+    for (const t of ['Spin speed = {w:0.1} rev/s', 'Work = {W:0.1} J', 'ab={a*b:0}  an={a*n:0}\nmb={m*b:0}  mn={m*n:0}', '{T:0} K']) expect(isReadout(t), t).toBe(true);
+    for (const t of ['Cells = {cells:0} (1.5 V each)', 'Current I = 3 A', 'Heat flows from the hot end to the cold end at {H:0.1} J/s', 'Resistor']) expect(isReadout(t), t).toBe(false);
+    const sc: any = { page: { w: 1000, h: 1300 }, vars: [{ id: 'w', init: 1, min: 0, max: 5, role: 'param' }], derived: [], audio: { lines: [], speakers: {} },
+      elements: [{ id: 'r', type: 'label', text: 'Spin speed = {w:0.1} rev/s' }, { id: 'hint', type: 'label', text: 'Try the slider' }, { id: 'f', type: 'label', text: 'One day = 24 hours' }],
+      steps: [{ id: 's1', narration: 'The Earth spins once in 24 hours. Use the slider to change the spin speed.' }] };
+    expect(gradeItems(sc).map((i) => i.text)).toEqual(['The Earth spins once in 24 hours.', 'One day = 24 hours']);
+  });
+
+  it('does not end a sentence after an initial, and does after a unit', () => {
+    expect(sentences('The words P. tigris name only the tiger. It lives in Asia.')).toEqual(['The words P. tigris name only the tiger.', 'It lives in Asia.']);
+    expect(sentences('The battery gives 12 V. The resistor is 4 ohms!')).toEqual(['The battery gives 12 V.', 'The resistor is 4 ohms!']);
+    expect(sentences('गेंद गिरती है। समय 2 s है।')).toEqual(['गेंद गिरती है।', 'समय 2 s है।']);
   });
 });
 

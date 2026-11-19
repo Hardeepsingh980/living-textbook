@@ -191,7 +191,41 @@ export function settleVerdict(json: any, ex: Extraction, sc: Scene, normalize: N
 /** One thing a reader sees or hears: a narration sentence, a label or bubble as first shown, a character line. */
 export type GradeItem = { key: string; unit: string; kind: 'narration' | 'label' | 'line'; text: string };
 
-const sentences = (s: string) => s.split(/(?<=[.!?।])\s+/).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]{2,}/u.test(x));
+/** A text cut into sentences. A full stop after an initial ("P. tigris") does not end one; after a unit ("12 V.") it does. */
+export const sentences = (s: string): string[] => {
+  const out: string[] = [];
+  for (const part of s.split(/(?<=[.!?।])\s+/)) {
+    if (out.length && /(?:^|\p{L}\s)\p{Lu}\.$/u.test(out[out.length - 1]!)) out[out.length - 1] += ` ${part}`;
+    else out.push(part);
+  }
+  return out.map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]{2,}/u.test(x));
+};
+
+const TO_THE_READER = /^(?:(?:now|next|then|finally|first)[, ]+)?(?:use|try|move|drag|slide|tap|press|watch|notice|look|see|observe)\b/i;
+const TO_THE_READER_HI = /^(?:अब\s+)?(?:देखो|देखिए|देखें|ध्यान\s+(?:से\s+)?(?:दो|दें|दीजिए|देखो|देखिए))/;
+const CONTROL = /\bsliders?\b|स्लाइडर/i;
+
+/** Is this text only for the reader: it tells them what to do with the lesson (its sliders, its motion) or asks them
+ *  something, and states no fact of the page? Such a text is not graded against the page. Anything with a number
+ *  in it is a fact and is graded. (Measured 2026-11-19 on 40 lessons the main check had passed: the grader doubted
+ *  34 of 342 texts, and 16 of them were lines like "Use the slider to change the spin speed." or "Watch it spin
+ *  slowly.") */
+export function isForTheReader(text: string): boolean {
+  const t = text.trim();
+  if (/[\d०-९]/.test(t)) return false;
+  if (CONTROL.test(t) || /[?？]$/.test(t)) return true;
+  // "Watch the blue dot travel." is an instruction; "Notice that light bends towards the normal." states a fact
+  const words = t.split(/\s+/).length;
+  return (TO_THE_READER.test(t) || TO_THE_READER_HI.test(t)) && words <= 10 && !/\b(that|because)\b|\sकि\s/i.test(t);
+}
+
+/** Is this label only a live readout ("Spin speed = {w:0.1} rev/s"): a calculated value with its name and unit, and
+ *  no number of its own? Its value is not printed on the page, so there is nothing to grade (the main check also
+ *  treats a value inside a template as calculated, not as a claim). */
+export function isReadout(text: string): boolean {
+  const plain = text.replace(/\{[^}]*\}/g, ' ');
+  return plain !== text && !/[\d०-९]/.test(plain) && (plain.match(/\p{L}{2,}/gu) ?? []).length <= 4;
+}
 
 /** Every text of a scene that states something, split into short items. `unit` names where it lives (`step:<id>`,
  *  `el:<id>`, `line:<id>`), so a doubt about one sentence can be traced to the step or label it came from. Labels are
@@ -200,9 +234,10 @@ export function gradeItems(scene: Scene): GradeItem[] {
   const out: GradeItem[] = [];
   let scope: Record<string, number> = {};
   try { scope = new SceneRuntime(scene).values() as any; } catch { /* a label then keeps its template marks */ }
-  for (const st of scene.steps) sentences(st.narration ?? '').forEach((t, i) => out.push({ key: `n_${st.id}_${i}`, unit: `step:${st.id}`, kind: 'narration', text: t }));
+  for (const st of scene.steps) sentences(st.narration ?? '').forEach((t, i) => { if (!isForTheReader(t)) out.push({ key: `n_${st.id}_${i}`, unit: `step:${st.id}`, kind: 'narration', text: t }); });
   for (const el of scene.elements) {
     if (el.type !== 'label' && el.type !== 'bubble') continue;
+    if (el.type === 'label' && (isReadout(el.text) || isForTheReader(el.text.replace(/\{[^}]*\}/g, '0')))) continue;
     let t = el.text;
     try { t = renderTemplate(el.text, scope as any); } catch { t = el.text.replace(/\{[^}]*\}/g, '…'); }
     if (/[\p{L}]{3,}|\d/u.test(t)) out.push({ key: `e_${el.id}`, unit: `el:${el.id}`, kind: 'label', text: t.slice(0, 300) });
