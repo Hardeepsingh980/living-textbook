@@ -3,7 +3,7 @@
 // subject, a bookend before each), and where every book stands. The 3D library and the plain shelves are both drawn
 // from this plan, so they always hold the same books in the same order. Nothing here draws anything.
 import type { LibCollection } from '@living-book/scene';
-import { isListed, type Catalog, type ShelfBook } from '../../lib/books';
+import type { Catalog, ShelfBook } from '../../lib/books';
 import { SHELF_GROUPS, SUBJECT_LOOK, bookHash, onShelfOf } from './subjects';
 
 export type Wing = LibCollection & { places: Place[] };
@@ -20,6 +20,8 @@ export type Place = {
   opens: number;        // how many of them open here (their pages, or their chapter list)
 };
 
+/** A book we would only list (lib/books.ts isListed; kept here so the plan stays free of the API code). */
+const isListed = (b: ShelfBook) => b.source === 'catalogue';
 const opens = (b: ShelfBook) => b.ready || isListed(b);
 
 // ---- wings
