@@ -100,6 +100,30 @@ describe('a calculated value against the answer the page prints', () => {
   });
 });
 
+describe('a worked example mapped onto the lesson', () => {
+  const lesson = (derived: any[]): any => ({
+    page: { w: 1000, h: 1400 }, anchors: {}, elements: [], steps: [], audio: { lines: [], speakers: {}, sfx: [] },
+    vars: [{ id: 'a', init: 6, min: 1, max: 10, unit: 'units', role: 'param' }], derived,
+  });
+  const ex: any = { text: 'A page.', values: [], worked: [{ question: 'find the side', inputs: [], answer: 6, unit: null }], claims: [], equations: [] };
+  const settle = (sc: any, mapping: any[]) => settleVerdict({ checks: [], mapping, summary: 'ok' }, ex, sc, (x: any) => ({ scene: x, issues: [] }) as any).v;
+
+  it('is compared with the value the lesson calculates', () => {
+    const right = settle(lesson([{ id: 'c2', expr: '2*a^2' }]), [{ worked: 0, assign: { a: 6 }, derived: 'c2', answer: 72 }]);
+    expect(right.status).toBe('verified-page');
+    const wrong = settle(lesson([{ id: 'c2', expr: '3*a^2' }]), [{ worked: 0, assign: { a: 6 }, derived: 'c2', answer: 72 }]);
+    expect(wrong.status).toBe('failed');
+  });
+
+  it('is a note, not a failure, when the verifier maps it onto a slider or a name the lesson does not have', () => {
+    for (const name of ['a', 'side']) {
+      const v = settle(lesson([{ id: 'c2', expr: '2*a^2' }]), [{ worked: 0, assign: {}, derived: name, answer: 6 }]);
+      expect(v.status, name).toBe('faithful'); // nothing was compared, so the seal is not the stronger "verified-page"
+      expect(v.checks.find((c) => c.name === 'worked example 1')).toMatchObject({ pass: true, method: 'faithfulness' });
+    }
+  });
+});
+
 describe("the verifier's own checks", () => {
   it('are not failures when what was expected is what was got', () => {
     expect(sameAnswer('True', 'True')).toBe(true);

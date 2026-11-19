@@ -36,7 +36,11 @@ export function settleVerdict(json: any, ex: Extraction, sc: Scene, normalize: N
     for (const m of Array.isArray(r.json.mapping) ? r.json.mapping : []) {
       const w = ex.worked[m.worked];
       if (!w || !m.derived || typeof m.answer !== 'number') continue;
-      if (!sc.derived.some((d) => d.id === m.derived)) { out.push({ name: `worked example ${m.worked + 1}`, method: 'page-answer', expected: `${m.answer} ${m.unit ?? w.unit ?? ''}`.trim(), got: 'not computed', pass: false, detail: `the lesson does not calculate "${m.derived}", so there is nothing to compare` }); continue; }
+      // The verifier is told to map a worked example only onto a value the lesson calculates, and to leave the example
+      // out otherwise. When it maps onto something else (a slider, a name the lesson does not have), nothing can be
+      // compared. That says nothing against the lesson, so it is a note and not a failure. (It used to fail: a lesson
+      // whose slider "a" started at the page's answer, 6, was marked as failed for not calculating "a".)
+      if (!sc.derived.some((d) => d.id === m.derived)) { out.push({ name: `worked example ${m.worked + 1}`, method: 'faithfulness', expected: `${m.answer} ${m.unit ?? w.unit ?? ''}`.trim(), got: 'not calculated', pass: true, detail: `the lesson does not calculate "${m.derived}", so this answer was not compared` }); continue; }
       const vals = rt.evaluateWith(m.assign ?? {});
       const got = vals[m.derived];
       if (got === undefined) { out.push({ name: `worked example ${m.worked + 1}`, method: 'page-answer', expected: m.answer, got: 'n/a', pass: false, detail: `the lesson has no value "${m.derived}"` }); continue; }
