@@ -29,11 +29,15 @@ const zodErr = (where: string, e: any) => { for (const i of e.issues.slice(0, 5)
 
 const DEVA_ALL = /\p{Script=Devanagari}/gu;
 /** what we write ourselves: English, our own words, short */
-function ours(where: string, s: string | undefined, max: number) {
+/** `hindi`: the book is a Hindi reader. `tag`: a concept or topic name, not a sentence. */
+function ours(where: string, s: string | undefined, max: number, hindi = false, tag = false) {
   if (!s) return;
-  // a Hindi word quoted in an English sentence is fine; a sentence in Hindi is not
+  // a Hindi word quoted in an English sentence is fine; a sentence in Hindi is not. In a Hindi reader a concept is
+  // often a Hindi word or letter ("कारक", "झ"), and a description lists the letters and words on the page, so more
+  // Hindi is right there; a description must still be an English sentence.
   const deva = (s.match(DEVA_ALL) ?? []).length, latin = (s.match(/[A-Za-z]/g) ?? []).length;
-  if (deva > 0.3 * (deva + latin)) err(where, `not English: "${s.slice(0, 60)}"`);
+  const most = hindi ? (tag ? 1 : 0.6) : 0.3;
+  if (deva > most * (deva + latin)) err(where, `not English: "${s.slice(0, 60)}"`);
   if (s.length > max) warn(where, `long (${s.length} characters): "${s.slice(0, 60)}..."`);
 }
 
@@ -104,11 +108,12 @@ for (const { id, sb, entry, file } of jobs) {
   if (book.coverThumbUrl && !book.coverUrl) err(where, 'a cover thumbnail without a cover');
   await fileOk(`${where} cover`, book.coverUrl);
   await fileOk(`${where} cover thumbnail`, book.coverThumbUrl);
+  const hindi = book.language === 'hi';
   const c = counts[id] = { ready: book.ready, chapters: 0, pages: 0, figures: 0, kinds: {} as Record<string, number>, pageKinds: {} as Record<string, number>, sim3: 0 };
   let pageSum = 0;
   for (const ref of book.chapters) {
     const cw = `${where}/ch${String(ref.n).padStart(2, '0')}`;
-    ours(`${cw} summary`, ref.summary, 400);
+    ours(`${cw} summary`, ref.summary, 400, hindi);
     const ch = await libFiles.readJson<LibChapter>(rel.chapter(id, ref.n));
     if (!ch) { if (book.ready) err(cw, 'missing chapter file of a ready book'); continue; }
     c.chapters++;
@@ -119,16 +124,16 @@ for (const { id, sb, entry, file } of jobs) {
     if (sb ? ch.pdfUrl !== chapterPdfUrl(id, ref.n) : !ch.pdfUrl?.startsWith('https://')) err(cw, `pdfUrl ${ch.pdfUrl}`);
     if (ch.pageCount !== ch.pages.length) err(cw, `pageCount ${ch.pageCount} but ${ch.pages.length} pages`);
     pageSum += ch.pageCount;
-    ours(`${cw} summary`, ch.summary, 400);
-    for (const t of ch.topics ?? []) ours(`${cw} topic`, t, 80);
+    ours(`${cw} summary`, ch.summary, 400, hindi);
+    for (const t of ch.topics ?? []) ours(`${cw} topic`, t, 80, hindi, true);
     for (const [i, p] of ch.pages.entries()) {
       const pw = `${cw} p${p.n}`;
       if (p.n !== i + 1 || p.id !== pageIdOf(id, ref.n, p.n) || p.chapter !== ref.n || p.bookId !== id) err(pw, `bad id or number (${p.id})`);
       await fileOk(pw, p.imageUrl, { w: p.w, h: p.h });
       await fileOk(pw, p.thumbUrl);
       if (!(await libFiles.exists(rel.pageText(id, ref.n, p.n)))) err(pw, 'missing text file');
-      ours(`${pw} summary`, p.summary, 400);
-      for (const t of p.concepts) ours(`${pw} concept`, t, 80);
+      ours(`${pw} summary`, p.summary, 400, hindi);
+      for (const t of p.concepts) ours(`${pw} concept`, t, 80, hindi, true);
       c.pages++;
       c.pageKinds[p.kind] = (c.pageKinds[p.kind] ?? 0) + 1;
       for (const [k, f] of p.figures.entries()) {
@@ -137,13 +142,16 @@ for (const { id, sb, entry, file } of jobs) {
         if (f.box.x + f.box.w > 1.0001 || f.box.y + f.box.h > 1.0001 || f.box.x < 0 || f.box.y < 0) err(fw, 'box outside the page');
         // a crop is cut from the page drawn at 1400 px or larger (hires.ts): at least the box's size on the page image,
         // and of the box's shape
-        const bw = f.box.w * p.w, bh = f.box.h * p.h, s = f.w / bw;
-        if (f.w < bw - 2 || f.h < bh - 2 || Math.abs(f.h - s * bh) > 1.5 + 1.5 * s) err(fw, `box ${bw.toFixed(0)}x${bh.toFixed(0)} px but crop ${f.w}x${f.h}`);
+        // (the scale is read off the longer side: on a very tall or very wide crop the shorter side is a few dozen
+        // pixels, and its rounding would look like another shape)
+        const bw = f.box.w * p.w, bh = f.box.h * p.h, wide = f.w >= f.h, s = wide ? f.w / bw : f.h / bh;
+        const off = wide ? Math.abs(f.h - s * bh) : Math.abs(f.w - s * bw);
+        if (f.w < bw - 2 || f.h < bh - 2 || off > 1.5 + 1.5 * s) err(fw, `box ${bw.toFixed(0)}x${bh.toFixed(0)} px but crop ${f.w}x${f.h}`);
         await fileOk(fw, f.imageUrl, { w: f.w, h: f.h });
         await fileOk(fw, f.thumbUrl);
-        ours(`${fw} shows`, f.shows, 400);
-        ours(`${fw} simIdea`, f.simIdea, 300);
-        for (const t of f.concepts) ours(`${fw} concept`, t, 80);
+        ours(`${fw} shows`, f.shows, 400, hindi);
+        ours(`${fw} simIdea`, f.simIdea, 300, hindi);
+        for (const t of f.concepts) ours(`${fw} concept`, t, 80, hindi, true);
         if ((f.caption?.length ?? 0) > 300) warn(fw, 'caption over 300 characters');
         c.figures++;
         c.kinds[f.kind] = (c.kinds[f.kind] ?? 0) + 1;
