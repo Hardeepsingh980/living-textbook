@@ -98,7 +98,9 @@ export function App() {
     const lessonId = route.name === 'experience' || route.name === 'embedLesson' ? route.id : undefined;
     if (lessonId === 'new' && status === 'idle') { navigate(route.name === 'embedLesson' ? embedScanPath() : home(), true); return; }
     if (lessonId && lessonId !== 'new' && lessonId !== currentId && status !== 'generating') {
-      getExperience(lessonId).then(loadRecord).catch((e) => { fail(String(e?.message || e)); if (route.name === 'embedLesson') postToHost('error', { code: 'lesson_not_found', message: 'We cannot find this lesson.' }); });
+      getExperience(lessonId).then(loadRecord).catch((e) => {
+        // a saved lesson that did not load says why (no connection, or no such lesson), not what a bad photo would
+        fail(`load:${e instanceof TypeError ? e.message : /\((404|403)\)/.test(String(e?.message)) ? 'We cannot find this lesson. The link may be wrong, or the lesson was deleted.' : 'Something went wrong on our side. Please try again in a moment.'}`); if (route.name === 'embedLesson') postToHost('error', { code: 'lesson_not_found', message: 'We cannot find this lesson.' }); });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);

@@ -65,3 +65,6 @@
 .nf h1 { font-size: 36px; }
 .nf-ways { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); }
 .nf-ways a { text-decoration: none; }
+
+/* a phone on its side: the frame stays clear of the notch (zero everywhere else) */
+.site { padding-left: var(--safe-left); padding-right: var(--safe-right); }

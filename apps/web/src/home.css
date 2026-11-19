@@ -514,3 +514,6 @@
   .reveal { opacity: 1; transform: none; transition: none; }
   .live-dot, .caret { animation: none; }
 }
+
+/* a phone on its side: the page stays clear of the notch (zero everywhere else) */
+.hm { padding-left: var(--safe-left); padding-right: var(--safe-right); }

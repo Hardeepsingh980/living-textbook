@@ -123,4 +123,4 @@
 }
 
 /* a finger, not a mouse: the contents list and the small buttons are 44 px */
-@media (pointer: coarse) { .docs-toc a { display: flex; align-items: center; min-height: 44px; } .small-btn { min-height: 44px; } }
+@media (pointer: coarse) { .docs-toc a { display: flex; align-items: center; min-height: 44px; } .small-btn, .copy-btn { min-height: 44px; } }

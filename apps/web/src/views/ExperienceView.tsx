@@ -25,6 +25,7 @@ import { track } from '../lib/progress';
 import type { LessonMeta } from '../lib/types';
 import { storyFromLesson } from '../lib/stories';
 import { getJob } from '../lib/api';
+import { OFFLINE, UNREACHABLE } from '../lib/net';
 import { navigate } from '../lib/nav';
 import { lessonOrigin } from '../lib/books';
 import { getA11y, useA11y, announce } from '../lib/a11y';
@@ -728,7 +729,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const micLabel = tutor === 'unavailable' && rest ? 'Ask' : tutor === 'unavailable' ? (tutorNote === 'microphone not allowed' ? 'Mic off' : 'Voice off') : tutor === 'reconnecting' ? 'Reconnecting' : tutor === 'connecting' ? 'One moment' : tutor === 'acting' ? 'Changing it' : tutor === 'thinking' ? 'Thinking' : micOn ? (tutor === 'speaking' ? 'Interrupt' : 'Listening') : 'Ask';
   const title = quick?.title || quick?.subject || '';
   const mainFigure = quick?.figures?.[0]?.box as [number, number, number, number] | undefined;
-  const errorText = error?.startsWith('msg:') ? error.slice(4) : /^(camera|network|fetch|server)/i.test(error ?? '') ? 'The connection stopped while the lesson was being made.' : error === 'timeout' || error === 'no scene' || error === 'renderer' ? "I cannot make a good lesson from this page. Try again, or point the camera at the main picture or diagram." : "I cannot read this page clearly. Move closer, and keep the whole page in the frame.";
+  const errorText = error?.startsWith('msg:') ? error.slice(4) : /^(camera|network|fetch|server)/i.test(error ?? '') || error === OFFLINE || error === UNREACHABLE ? 'The connection stopped while the lesson was being made.' : error === 'timeout' || error === 'no scene' || error === 'renderer' ? "I cannot make a good lesson from this page. Try again, or point the camera at the main picture or diagram." : "I cannot read this page clearly. Move closer, and keep the whole page in the frame.";
   const step = scene?.steps[stepIndex];
   const pageDescription = `${title || 'The page'}${scene && scene.steps.length ? `, step ${stepIndex + 1} of ${scene.steps.length}${step?.title ? `: ${step.title}` : ''}` : ''}. ${step?.narration ?? quick?.gist ?? ''}`.trim();
   const captionParts = captionBy === 'line' && /^([^:]{1,24}): (.+)$/s.test(caption) ? { who: caption.split(': ')[0]!, text: caption.slice(caption.indexOf(': ') + 2) } : null;
@@ -743,7 +744,9 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
           {working && page && layerPlaced && !REVIEW && <GenerationOverlay phase={phase} page={page} figure={mainFigure} />}
         </div>
         {working && !layerPlaced && !REVIEW && <GenerationOverlay phase={phase} page={page ?? { w: 1000, h: 1400 }} title={title} floating />}
-        {status === 'error' && <div className="error-card enter" role="alert"><b>I cannot bring this page to life.</b><div className="muted">{errorText}</div><button className="primary" onClick={onBack}>Try again</button></div>}
+        {status === 'error' && (error?.startsWith('load:')
+          ? <div className="error-card enter" role="alert"><b>This lesson did not open.</b><div className="muted">{error.slice(5)}</div><button className="primary" onClick={() => location.reload()}>Try again</button><button className="link" onClick={onBack}>Go back</button></div>
+          : <div className="error-card enter" role="alert"><b>I cannot bring this page to life.</b><div className="muted">{errorText}</div><button className="primary" onClick={onBack}>Try again</button></div>)}
         {arAvailable && !arLive && revealed && status !== 'error' && arState !== 'idle' && everFound.current && <div className="ar-hint note-pill" role="status">Point the camera at the page</div>}
         {onBook && !everFound.current && !searchGaveUp && status !== 'error' && <div className="ar-hint note-pill" role="status">Hold your phone over this page of your book</div>}
       </div>
