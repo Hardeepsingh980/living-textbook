@@ -20,6 +20,7 @@ import { boxProblem, cropFigure, fitBox, inkMap, iou, locateFigures, refineBox, 
 import { readPageText } from './ocr.js';
 import { bookWorkDir, chKey, rel, urlOf, WORK } from './paths.js';
 import type { PdfInfo } from './pdf.js';
+import { hiCrops } from './hires.js';
 import { renderChapter } from './render.js';
 import { chapterPdfUrl, titleOf, type ScopeBook } from './scope.js';
 import { log, readJson, writeJsonAtomic, type ChapterStatus, type StageName } from './status.js';
@@ -68,7 +69,7 @@ export async function processChapter(book: ScopeBook, n: number, pdf: string, sr
   const st: ChapterStatus = { n, state: 'pending', pages: 0, figures: 0, dropped: 0, ocrPages: 0, usd: 0, ms: 0, attempts: 0 };
   try {
     // 1. render
-    const { pages } = await stage('render', () => limits.render.run(() => renderChapter({
+    const { pages, info } = await stage('render', () => limits.render.run(() => renderChapter({
       pdf, tmpDir: path.join(WORK, 'tmp', `${book.id}-${n}`),
       relPage: (p) => rel.page(book.id, n, p), relThumb: (p) => rel.pageThumb(book.id, n, p),
       ...(src ? { range: src.range, info: src.info } : {}),
@@ -219,12 +220,19 @@ export async function processChapter(book: ScopeBook, n: number, pdf: string, sr
         kept.push({ k, c });
       }
       const out: LibFigure[] = [];
+      // the crops that are kept are cut again from the page drawn about twice as large, straight from the PDF (the
+      // checks above judged the 1400 px crop; the box is the same). A figure the PDF holds no sharper keeps its crop.
+      const off = src ? src.range.first - 1 : 0;
+      const sharpCrops = kept.length
+        ? await limits.render.run(() => hiCrops(pdf, p + off, info.boxes[p + off - 1]!, kept.map(({ c }) => c.box)))
+        : [];
       for (const [i, { k, c }] of kept.entries()) {
         const f = figs[k - 1]!;
         const id = `${pageIdOf(book.id, n, p)}-f${i + 1}`;
-        await libFiles.write(rel.figure(book.id, n, p, i + 1), c.crop.jpeg);
-        await libFiles.write(rel.figureThumb(book.id, n, p, i + 1), c.crop.thumb);
-        out.push(toFigure(book.id, n, p, i + 1, id, f, c.box, c.crop.w, c.crop.h, c.tags));
+        const crop = sharpCrops[i] ?? c.crop;
+        await libFiles.write(rel.figure(book.id, n, p, i + 1), crop.jpeg);
+        await libFiles.write(rel.figureThumb(book.id, n, p, i + 1), crop.thumb);
+        out.push(toFigure(book.id, n, p, i + 1, id, f, c.box, crop.w, crop.h, c.tags));
       }
       // crops of an earlier run that are no longer used
       for (let i = kept.length + 1; i <= 8; i++) {
