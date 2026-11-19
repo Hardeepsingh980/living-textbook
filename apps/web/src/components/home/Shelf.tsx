@@ -1,10 +1,15 @@
-// The library, small: pick a class and that class's NCERT books slide onto a drawn shelf. The shelf leads to /books,
-// where every book opens and any page can come alive. Drawn here in CSS; the real shelves live in views/books.
-import { useRef, useState, type CSSProperties } from 'react';
+// The library, small: pick a class and its bookcase comes to you. Where the device can draw it, this is a window on
+// the real 3D library (views/books, through ShelfWorld): real covers, a sideways drag to the next class, a book that
+// leads to the class's shelves. For less motion, no WebGL or a weak device, the class's books slide onto a shelf
+// drawn in CSS. Both lead to /books, where every book opens and any page can come alive.
+import { Suspense, lazy, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Link } from '../../lib/nav';
 import { Icon } from '../Icon';
 import { useInView } from './motion';
 import { SHELVES, SHELF_COUNT, type Audience } from './data';
+import { useHome3d, useNear } from './use3d';
+
+const ShelfWorld = lazy(() => import('./ShelfWorld'));
 
 const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // on a phone the spines are narrow: a few subjects get a shorter name there
@@ -12,10 +17,14 @@ const SHORT: Record<string, string> = { Science: 'Sci.', 'Social Science': 'Soc.
 // a spine's look comes from its subject: a paper colour and a pattern, so two books never differ by colour alone
 const LOOK: Record<string, string> = { Science: 'a', Physics: 'a', Chemistry: 'b', Biology: 'c', Maths: 'd', English: 'e', Hindi: 'f', EVS: 'c', 'World Around Us': 'c', 'Social Science': 'b', Geography: 'b', Politics: 'f', History: 'e' };
 
-export function Shelf({ audience }: { audience: Audience }) {
+export function Shelf({ audience, scroller }: { audience: Audience; scroller: RefObject<HTMLElement | null> }) {
   const [cls, setCls] = useState(audience === 'teacher' ? 10 : 8);
   const ref = useRef<HTMLDivElement>(null);
   const seen = useInView(ref, { once: true, threshold: 0.3 });
+  const [tier, fail] = useHome3d();
+  const [ready, setReady] = useState(false);
+  const live = tier !== 'plain' && tier !== 'deciding';
+  const near = useNear(ref, scroller, live);
   const books = SHELVES[cls] ?? [];
   const more = (SHELF_COUNT[cls] ?? books.length) - books.length;
   return (
@@ -41,6 +50,17 @@ export function Shelf({ audience }: { audience: Audience }) {
           </div>
         </fieldset>
 
+        {live ? (
+          <div className={`hm-shelf3d ${ready ? 'is-ready' : ''}`}>
+            {near ? (
+              <Suspense fallback={null}>
+                <ShelfWorld cls={cls} tier={tier} onClass={setCls} onReady={() => setReady(true)} onFail={fail} />
+              </Suspense>
+            ) : null}
+            <p className="hm-shelf3d-hint" aria-hidden="true"><Icon name="motion" size={16} /> Drag sideways for another class. Tap a book.</p>
+            <ul className="hm-sr" aria-label={`Some class ${cls} books`}>{books.map((b) => <li key={b.subject + b.title}>{b.title}, {b.subject}</li>)}</ul>
+          </div>
+        ) : (
         <div className="hm-shelf">
           <ul key={cls} className="hm-books" aria-label={`Some class ${cls} books`}>
             {books.map((b, i) => (
@@ -53,6 +73,7 @@ export function Shelf({ audience }: { audience: Audience }) {
           </ul>
           <span className="hm-shelf-board" aria-hidden="true" />
         </div>
+        )}
 
         <div className="hm-shelf-foot">
           <Link to={`/books?class=${cls}`} className="primary"><Icon name="bookOpen" size={22} /> Open the class {cls} shelf</Link>
