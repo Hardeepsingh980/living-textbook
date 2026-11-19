@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getCatalog, peekCatalog, type Catalog } from '../../lib/books';
 import { navigate } from '../../lib/nav';
-import type { Tier } from '../../three/support';
+import { rememberTier, type Tier } from '../../three/support';
 import { planOf, type Wing } from '../../views/books/plan';
 import { World } from '../../views/books/world/World';
 
@@ -25,7 +25,7 @@ export default function ShelfWorld({ cls, tier, onClass, onReady, onFail }: Prop
     const el = host.current;
     if (!el || !wing) return;
     const keyOf = (n: number) => wing.places.find((p) => p.cls === n)?.key ?? wing.places[0]?.key ?? null;
-    let w: World;
+    let w: World, lighter = tier !== 'full';
     try {
       w = new World(el, {
         tier, wings: [wing], start: keyOf(latest.current.cls), insets: { top: 0, right: 0, bottom: 0, left: 0 }, calm: false, intro: true, inPage: true,
@@ -33,7 +33,9 @@ export default function ShelfWorld({ cls, tier, onClass, onReady, onFail }: Prop
         onPress: (p) => navigate(`/books?class=${p.place.cls ?? latest.current.cls}`),
         onReady: () => latest.current.onReady(),
         onLost: () => latest.current.onFail(),
-        onSlow: () => latest.current.onFail(),
+        // slow frames do not take the live window away (a visitor would see it turn into a drawing): it gives up
+        // pixels once, and stays
+        onSlow: () => { if (!lighter) { lighter = true; rememberTier('light'); w.setTier('light'); } },
       });
     } catch (e) { console.warn('[home] the library window did not start; showing the drawn shelf', e); latest.current.onFail(); return; }
     world.current = w;

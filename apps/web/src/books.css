@@ -57,6 +57,10 @@
 .bk-why { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-2); font-size: 17px; color: var(--pencil-soft); background: var(--white); border: 2px dashed var(--pencil-faint); border-radius: var(--wobbly-sm); padding: 6px 14px; justify-self: start; }
 .bk-why svg { flex: none; color: var(--pen); }
 .bk-why .link { padding: 4px 6px; min-height: 36px; }
+/* the hall is slow on this device: said once, over the stage, and the reader decides (the hall is never taken away) */
+.bk-slow { position: absolute; left: 50%; bottom: calc(var(--dock, 120px) + 6px); z-index: 5; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--space-2); width: max-content; max-width: min(calc(100vw - 2 * var(--space-3)), 600px); margin: 0; font-size: 17px; line-height: 1.3; color: var(--pencil); background: var(--white); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: 3px 3px 0 var(--pencil-faint); padding: 4px 14px; }
+.bk-slow svg { flex: none; color: var(--pen); }
+.bk-slow .link { padding: 4px 8px; min-height: 44px; }
 
 .bk-dock { display: grid; gap: var(--space-3); min-width: 0; }
 .bk-wings, .bk-places { border: 0; margin: 0; padding: 0; min-width: 0; }

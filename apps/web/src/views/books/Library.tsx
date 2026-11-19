@@ -43,6 +43,8 @@ export type LibraryProps = {
 export function Library({ active, returning, onOpen, onTake, taking }: LibraryProps) {
   const view = useLibraryView();
   const is3d = view.mode === '3d';
+  // the hall is made anew when the device took its graphics context away (see view.ts)
+  const restart = useViewStore((s) => s.restart);
   const [catalog, setCatalog] = useState<Catalog | undefined>(peekCatalog);
   const [error, setError] = useState('');
   const load = useCallback(() => { setError(''); getCatalog().then(setCatalog, (e) => setError(String(e?.message || e))); }, []);
@@ -103,6 +105,8 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
     return () => ro.disconnect();
   }, [is3d, !!place, wings.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!is3d) setReady(false); }, [is3d]);
+  // the hall is being made anew: the pencil bookcase stands in until it is drawn again
+  useEffect(() => { if (restart) setReady(false); }, [restart]);
 
   // the reader comes back from a book: it goes back to its shelf (as soon as the hall is there)
   const pendingReturn = useRef<{ bookId: string; at: number } | null>(null);
@@ -215,9 +219,10 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
         <Sketch words={error ? '' : catalog ? '' : ''} hidden={ready} />
         {error ? <div className="bk-stage-note"><Failed message="We could not reach the library. Check the connection and try again." retry={load} /></div> : null}
         {catalog && wings.length ? (
-          <StageGuard onFail={() => useViewStore.getState().lost()}>
+          <StageGuard onFail={() => useViewStore.getState().failed()}>
             <Suspense fallback={null}>
               <Stage3D
+                key={restart}
                 wings={wings} place={place} active={active} around={around || !place} tier={view.tier} calm={view.calm} insets={insets} handle={stage}
                 onPlace={(key) => { const p = findPlace(wings, key); if (p) stand(p); }}
                 onAround={(on) => setAround(on && !!place)}
@@ -229,7 +234,14 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
         ) : null}
         {ready && place && !around && before ? <button type="button" className="bk-edge prev" onClick={() => { gesture(); stand(before); }} aria-label={`Go to ${before.label}`}><Icon name="back" size={24} /></button> : null}
         {ready && place && !around && after ? <button type="button" className="bk-edge next" onClick={() => { gesture(); stand(after); }} aria-label={`Go to ${after.label}`}><Icon name="next" size={24} /></button> : null}
-        {ready && hint ? <p className="bk-hint" aria-hidden="true"><Icon name="motion" size={18} /> Drag to look around. Tap a book to take it.</p> : null}
+        {ready && hint && !view.slow ? <p className="bk-hint" aria-hidden="true"><Icon name="motion" size={18} /> Drag to look around. Tap a book to take it.</p> : null}
+        {ready && view.slow ? (
+          <p className="bk-slow" role="status">
+            <Icon name="info" size={18} /><span>The 3D library is slow on this device.</span>
+            <button type="button" className="link" onClick={() => useViewStore.getState().choose('simple')}>Use the simple shelves</button>
+            <button type="button" className="link" onClick={() => useViewStore.getState().keepHall()}>Stay here</button>
+          </p>
+        ) : null}
       </div>
       {header}
       {picker}
@@ -242,7 +254,6 @@ function WhyNote({ why, can3d }: { why: ViewWhy; can3d: boolean }) {
   if (!why || why === 'choice') return null;
   const words = why === 'calm' ? 'Calm mode is on, so these are the plain shelves: nothing moves.'
     : why === 'lost' ? 'The 3D library stopped on this device. These are the same shelves, with the same books.'
-    : why === 'slow' ? 'The 3D library was slow on this device. These are the same shelves, with the same books.'
     : 'This device shows the plain shelves. They hold the same books.';
   return (
     <p className="bk-why" role="status">

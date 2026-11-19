@@ -2,8 +2,10 @@
 // decides to load the 3D code at all.
 //
 // Three steps: 'full' (everything), 'light' (fewer pixels, smaller pictures, no extras) and 'plain' (no 3D: the screen
-// shows its plain version). A device starts on the step its hardware suggests and steps down by itself when frames
-// take too long (FrameGovernor); the step it ended on is remembered, so the next visit starts there.
+// shows its plain version). A device starts on the step its hardware suggests. When frames really take too long
+// (FrameGovernor) it goes from 'full' to 'light' by itself, and that is remembered for the next visit. It never goes to
+// 'plain' by itself because frames are slow: 'plain' is for a device that cannot draw 3D at all. A reader who was
+// looking at the 3D library must not find it replaced by the plain one; they are told it is slow and they decide.
 
 export type Tier = 'full' | 'light' | 'plain';
 export type GlSupport = { ok: boolean; software: boolean; renderer: string; maxTexture: number };
@@ -26,7 +28,11 @@ export function glSupport(): GlSupport {
   return probed;
 }
 
-const TIER_KEY = 'lb.3d.tier';
+// The key was 'lb.3d.tier'. What was kept under it is not read any more: it was written by a watch that took 30 frames
+// a second for a weak device, and it put devices on the plain version for good.
+const TIER_KEY = 'lb.3d.step';
+/** a step down is trusted for this long, then the device gets another try on its own step (it may have been busy) */
+const REMEMBER_MS = 7 * 24 * 3600 * 1000;
 const ORDER: Tier[] = ['plain', 'light', 'full'];
 const lower = (a: Tier, b: Tier): Tier => (ORDER.indexOf(a) <= ORDER.indexOf(b) ? a : b);
 
@@ -34,11 +40,16 @@ const lower = (a: Tier, b: Tier): Tier => (ORDER.indexOf(a) <= ORDER.indexOf(b) 
 export function forcedTier(): Tier | null {
   try { const t = new URLSearchParams(location.search).get('3d'); return t === 'full' || t === 'light' || t === 'plain' ? t : null; } catch { return null; }
 }
-export function rememberedTier(): Tier | null {
-  try { const t = localStorage.getItem(TIER_KEY); return t === 'full' || t === 'light' || t === 'plain' ? t : null; } catch { return null; }
+/** The step this device stepped down to on a recent visit. Only ever 'light': slow frames never put a device on the
+ *  plain version (that is for a device that cannot draw 3D at all, and it is found out anew on every visit). */
+export function rememberedTier(now = Date.now()): Tier | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(TIER_KEY) ?? 'null') as { t?: string; at?: number } | null;
+    return kept?.t === 'light' && typeof kept.at === 'number' && now - kept.at < REMEMBER_MS ? 'light' : null;
+  } catch { return null; }
 }
-export function rememberTier(t: Tier | null) {
-  try { if (t) localStorage.setItem(TIER_KEY, t); else localStorage.removeItem(TIER_KEY); } catch { /* private mode: it lasts for this visit */ }
+export function rememberTier(t: 'light' | null, now = Date.now()) {
+  try { if (t) localStorage.setItem(TIER_KEY, JSON.stringify({ t, at: now })); else localStorage.removeItem(TIER_KEY); } catch { /* private mode: it lasts for this visit */ }
 }
 
 /** The step this device starts on. */
@@ -64,22 +75,32 @@ export function prefersStill(): boolean {
   return document.documentElement.dataset.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Watches how long frames take while something moves, and says when the device cannot keep up.
- *  Feed it every animated frame; it ignores the first frames after a pause (they include start-up work). */
+/** Watches how long frames take while something moves, and says when the device really cannot keep up.
+ *  Feed it every animated frame.
+ *
+ *  Slow means: the middle frame time of a window of frames is over `budgetMs`, `runs` windows in a row. With the
+ *  defaults that is fewer than 22 frames a second for about eight seconds of movement.
+ *   - 30 frames a second is not slow. A phone that saves battery, and some screens, never draw more (33 ms a frame),
+ *     and the 3D runs well on them.
+ *   - The middle frame time is used, not the average: a few long frames while pictures arrive or memory is tidied do
+ *     not make a device slow.
+ *   - The first seconds are not counted (start-up work), nor the first frames after a pause, nor a frame after the
+ *     tab was away. */
 export class FrameGovernor {
-  private sum = 0; private n = 0; private skip = 8; private slowRuns = 0;
-  /** `budgetMs`: the average frame time above which a run of frames counts as slow (33 ms is 30 frames a second). */
-  constructor(private onSlow: () => void, private budgetMs = 30, private window = 40) {}
+  private times: number[] = []; private skip = 8; private slowRuns = 0; private born: number | null = null;
+  constructor(private onSlow: () => void, private budgetMs = 45, private window = 60, private runs = 3, private warmupMs = 4000, private clock: () => number = () => performance.now()) {}
   /** Something starts moving after a pause: the next few frames are not counted. */
-  rest() { this.skip = 6; this.sum = 0; this.n = 0; }
+  rest() { this.skip = 6; } // what was measured so far is kept: a library is moved in short bursts
   frame(dtMs: number) {
+    const now = this.clock();
+    this.born ??= now;
+    if (now - this.born < this.warmupMs) return;
     if (this.skip > 0) { this.skip--; return; }
     if (dtMs > 250) return; // the tab was away
-    this.sum += dtMs; this.n++;
-    if (this.n < this.window) return;
-    const avg = this.sum / this.n;
-    this.sum = 0; this.n = 0;
-    // two slow windows, not one: a single hitch (a texture upload, a garbage collection) is not a weak device
-    if (avg > this.budgetMs) { if (++this.slowRuns >= 2) { this.slowRuns = 0; this.onSlow(); } } else this.slowRuns = 0;
+    this.times.push(dtMs);
+    if (this.times.length < this.window) return;
+    const middle = this.times.sort((a, b) => a - b)[this.times.length >> 1]!;
+    this.times = [];
+    if (middle > this.budgetMs) { if (++this.slowRuns >= this.runs) { this.slowRuns = 0; this.onSlow(); } } else this.slowRuns = 0;
   }
 }
