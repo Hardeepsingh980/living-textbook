@@ -1,3 +1,4 @@
+import { LIBRARY_OWNER } from '../library/lessons.js';
 import { describe as group, it, expect, beforeEach, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import sharp from 'sharp';
@@ -103,7 +104,7 @@ group('addresses', () => {
 
 group('tags for each kind of address', () => {
   const f = fakeFacts({
-    lessons: { 'mine-1': lesson('mine-1', { ownerId: 'reader-uid' }), 'lib-1': lesson('lib-1', { ownerId: 'library' }), '9aee2e9b-606b-4086-bb15-1f872b687149': lesson('9aee2e9b-606b-4086-bb15-1f872b687149') },
+    lessons: { 'mine-1': lesson('mine-1', { ownerId: 'reader-uid' }), 'lib-1': lesson('lib-1', { ownerId: LIBRARY_OWNER }), '9aee2e9b-606b-4086-bb15-1f872b687149': lesson('9aee2e9b-606b-4086-bb15-1f872b687149') },
     stories: { 's-1': { id: 's-1', title: 'A fox', summary: 'A fox.', status: 'ready' }, '1c80f669-d6ff-470f-8a9d-8843b57ad02c': { id: '1c80f669-d6ff-470f-8a9d-8843b57ad02c', title: 'The Ashes', summary: 'Trees bloom.', status: 'ready' } },
   });
   const d = (p: string) => describe(p, ORIGIN, f);
@@ -164,7 +165,7 @@ group('tags for each kind of address', () => {
 
 group('what may be indexed', () => {
   const f = fakeFacts({
-    lessons: { 'mine-1': lesson('mine-1', { ownerId: 'reader-uid' }), 'nobody-1': lesson('nobody-1'), 'lib-1': lesson('lib-1', { ownerId: 'library' }), '9aee2e9b-606b-4086-bb15-1f872b687149': lesson('9aee2e9b-606b-4086-bb15-1f872b687149') },
+    lessons: { 'mine-1': lesson('mine-1', { ownerId: 'reader-uid' }), 'nobody-1': lesson('nobody-1'), 'lib-1': lesson('lib-1', { ownerId: LIBRARY_OWNER }), '9aee2e9b-606b-4086-bb15-1f872b687149': lesson('9aee2e9b-606b-4086-bb15-1f872b687149') },
     stories: { 's-1': { id: 's-1', title: 'A fox', summary: 'A fox.', status: 'ready' }, '1c80f669-d6ff-470f-8a9d-8843b57ad02c': { id: '1c80f669-d6ff-470f-8a9d-8843b57ad02c', title: 'The Ashes', summary: '', status: 'ready' } },
   });
   const cases: [string, boolean][] = [
@@ -213,7 +214,7 @@ group('pageHtml', () => {
     const f = fakeFacts({
       books: [book({ title: EVIL, subjectLabel: EVIL, chapters: [{ n: 1, title: EVIL, pageCount: 2, topics: [EVIL] }] })],
       chapterTitle: EVIL,
-      lessons: { 'lib-1': lesson('lib-1', { title: EVIL, gist: EVIL, subject: EVIL, ownerId: 'library' }) },
+      lessons: { 'lib-1': lesson('lib-1', { title: EVIL, gist: EVIL, subject: EVIL, ownerId: LIBRARY_OWNER }) },
       stories: { 's-1': { id: 's-1', title: EVIL, summary: EVIL, status: 'ready' } },
     });
     for (const p of ['/books/jesc1', '/books/jesc1/1', '/books/jesc1/1/1', '/diagrams/jesc1-01-001-f1', '/x/lib-1', '/story/s-1', `/search?q=${encodeURIComponent(EVIL)}`]) {

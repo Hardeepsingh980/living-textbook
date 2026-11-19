@@ -18,4 +18,4 @@ export const showcaseStories = () => new Set((process.env.SHOWCASE_STORIES || [
 ].join(',')).split(',').filter(Boolean));
 
 /** Lessons made for a page of the library are shared by everyone and contain no reader's photo. */
-export const LIBRARY_OWNER = 'library';
+export { LIBRARY_OWNER } from '../library/lessons.js';
