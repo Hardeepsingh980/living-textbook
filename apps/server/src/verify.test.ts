@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 process.env.GEMINI_API_KEY = 'test-key-not-real';
 delete process.env.SPEND_LEDGER;
-const { gradeItems, gradeLesson, gradeChecks, doubtedUnits, statusOf, GRADE_AT, answerTolerance, sameAnswer, settleVerdict } = await import('./verify.js');
+const { gradeItems, gradeLesson, gradeChecks, doubtedUnits, statusOf, GRADE_AT, answerTolerance, sameAnswer, settleVerdict, refreshVerdict } = await import('./verify.js');
 
 // a small scene: enough of the shape for the grading helpers (the runtime is not needed: labels have no templates)
 const scene: any = {
@@ -121,6 +121,52 @@ describe('a worked example mapped onto the lesson', () => {
       expect(v.status, name).toBe('faithful'); // nothing was compared, so the seal is not the stronger "verified-page"
       expect(v.checks.find((c) => c.name === 'worked example 1')).toMatchObject({ pass: true, method: 'faithfulness' });
     }
+  });
+});
+
+describe("a stored verdict judged again by today's rules", () => {
+  const lesson = (vars: any[], derived: any[]): any => ({ page: { w: 1000, h: 1294 }, anchors: {}, elements: [], steps: [], audio: { lines: [], speakers: {}, sfx: [] }, vars, derived });
+  const v = (checks: any[]): any => ({ status: 'failed', checks, repaired: false, summary: 'as stored' });
+  const ok = { name: 'faithfulness', method: 'faithfulness', pass: true, detail: 'the labels, dialogue and narration all come from the page' };
+  const plain = lesson([], []);
+
+  it('passes a check whose expected and got are the same', () => {
+    const r = refreshVerdict(v([{ name: 'faithfulness-s1', method: 'faithfulness', expected: true, got: true, pass: false, detail: 'Each garland has 10 flowers matches text.' }, ok]), plain)!;
+    expect(r.status).toBe('faithful');
+    expect(r.checks[0]).toMatchObject({ pass: true });
+    expect(r.summary).toBe('as stored');
+  });
+
+  it('turns a worked example that was mapped onto a slider into a note', () => {
+    const r = refreshVerdict(v([{ name: 'worked example 1', method: 'page-answer', expected: '6', got: 'not computed', pass: false, detail: 'the lesson does not calculate "a", so there is nothing to compare' }, ok]), plain)!;
+    expect(r.status).toBe('faithful');
+    expect(r.checks[0]).toMatchObject({ pass: true, method: 'faithfulness', detail: 'the lesson does not calculate "a", so this answer was not compared' });
+  });
+
+  it("calculates a worked answer again with today's player and today's rounding", () => {
+    // the old player replaced the lesson's "dt" by its own zero: 5 / 0 was shown as 0 A
+    const current = lesson([{ id: 't', init: 0, min: 0, max: 3, role: 'time' }, { id: 'dQ', init: 5, min: 1, max: 10, role: 'param' }, { id: 'dt', init: 1, min: 0.5, max: 5, role: 'param' }], [{ id: 'I', expr: 'dQ / dt' }]);
+    const r = refreshVerdict(v([{ name: 'worked example 1: I', method: 'page-answer', expected: '5 A', got: '0 A', pass: false, detail: 'calculated with the lesson\'s formula and the page\'s numbers {"dQ":5,"dt":1}. Difference: 100.0%' }, ok]), current)!;
+    expect(r.status).toBe('verified-page');
+    expect(r.checks[0]).toMatchObject({ pass: true, got: '5 A' });
+    // the page prints 0.08 for 0.0756
+    const lift = lesson([{ id: 'A', init: 500, min: 1, max: 1000, role: 'param' }], [{ id: 'frac', expr: '0.0756 * A / 500' }]);
+    expect(refreshVerdict(v([{ name: 'worked example 2: frac', method: 'page-answer', expected: '0.08', got: '0.0756', pass: false, detail: 'calculated with the lesson\'s formula and the page\'s numbers {"A":500}. Difference: 5.5%' }]), lift)!.status).toBe('verified-page');
+  });
+
+  it('leaves a real failure as it is', () => {
+    const wrong = lesson([{ id: 'm2', init: 352, min: 1, max: 400, role: 'param' }], [{ id: 'diff', expr: '0.4289 * m2 / 352' }]);
+    expect(refreshVerdict(v([{ name: 'worked example 1: diff', method: 'page-answer', expected: '0.44 %', got: '0.4289 %', pass: false, detail: 'calculated with the lesson\'s formula and the page\'s numbers {"m2":352}. Difference: 2.5%' }]), wrong)).toBeNull();
+    expect(refreshVerdict(v([{ name: 'Saturday book count', method: 'independent', expected: 7, got: 8, pass: false, detail: 'the scene uses 8' }]), plain)).toBeNull();
+    expect(refreshVerdict(v([{ name: 'faithfulness', method: 'faithfulness', pass: false, detail: 'not on the page: Found: Dog & Cat' }]), plain)).toBeNull();
+    // one healed, one real: the lesson is still failed, but the healed check is recorded
+    const mixed = refreshVerdict(v([{ name: 'a', method: 'faithfulness', expected: 'True', got: 'True', pass: false, detail: '' }, { name: 'b', method: 'independent', expected: 7, got: 8, pass: false, detail: '' }]), plain)!;
+    expect(mixed.status).toBe('failed');
+    expect(mixed.checks.map((c) => c.pass)).toEqual([true, false]);
+  });
+
+  it('changes nothing in a verdict that has no failed check', () => {
+    expect(refreshVerdict({ status: 'faithful', checks: [ok], repaired: false, summary: '' } as any, plain)).toBeNull();
   });
 });
 

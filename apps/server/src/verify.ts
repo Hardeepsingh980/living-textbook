@@ -280,6 +280,42 @@ export function sameAnswer(expected: unknown, got: unknown): boolean {
   return a !== '' && a === b;
 }
 
+/** A stored verdict, judged again by today's rules, without asking a model. The rules for settling a verdict were
+ *  corrected after many lessons had been made (2026-11-19: a check whose expected and got are the same is not a
+ *  failure; a worked example mapped onto a slider is a note; a page answer agrees at the precision the page prints;
+ *  the player no longer replaces a lesson's own W, H or dt). A failed check that today's rules would pass is passed,
+ *  and a worked answer is calculated again with today's player. Null when nothing changes. Nothing that needs a
+ *  model's judgement is touched: a check that failed for what the lesson says stays failed. */
+export function refreshVerdict(v: Verification, scene: Scene): Verification | null {
+  let changed = false;
+  let rt: SceneRuntime | null = null;
+  try { rt = new SceneRuntime(structuredClone(scene)); } catch { /* the worked answers are then left as they are */ }
+  const checks = v.checks.map((c): VerificationCheck => {
+    if (c.pass) return c;
+    if (sameAnswer(c.expected, c.got)) { changed = true; return { ...c, pass: true, detail: `${c.detail} (what was expected is what was got)`.trim() }; }
+    const m = c.method === 'page-answer' ? /^worked example \d+(?:: (.+))?$/.exec(c.name) : null;
+    if (!m) return c;
+    if (!m[1]) {
+      if (c.got !== 'not computed') return c;
+      changed = true;
+      return { ...c, method: 'faithfulness', got: 'not calculated', pass: true, detail: c.detail.replace(/, so there is nothing to compare$/, ', so this answer was not compared') };
+    }
+    const answer = parseFloat(String(c.expected));
+    const numbers = /the page's numbers (\{.*\})\. Difference/.exec(c.detail)?.[1];
+    if (!rt || !Number.isFinite(answer) || !numbers || !scene.derived.some((d) => d.id === m[1])) return c;
+    let assign: Record<string, number>;
+    try { assign = JSON.parse(numbers); } catch { return c; }
+    const got = rt.evaluateWith(assign)[m[1]!];
+    if (got === undefined) return c;
+    const rel = Math.abs(got - answer) / Math.max(Math.abs(answer), 1e-9);
+    if (rel > answerTolerance(answer) + 1e-9) return c;
+    changed = true;
+    const unit = String(c.expected).replace(/^[-+0-9.eE]+\s*/, '');
+    return { ...c, pass: true, got: `${Number(got.toFixed(4))} ${unit}`.trim(), detail: `calculated with the lesson's formula and the page's numbers ${numbers}. Difference: ${(rel * 100).toFixed(1)}%` };
+  });
+  return changed ? { ...v, status: statusOf(checks), checks } : null;
+}
+
 /** What the seal says, from the checks: any failure fails; else the strongest kind of check that was made. */
 export function statusOf(all: VerificationCheck[]): Verification['status'] {
   if (all.some((c) => !c.pass)) return 'failed';
