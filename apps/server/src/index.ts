@@ -30,8 +30,8 @@ import { createJob, runJob, heal, retryJob } from './jobs.js';
 import { createStoryJob } from './story/job.js';
 import { matchPage } from './story/pages.js';
 import { mountDeveloperPlatform } from './devapi.js';
-import { mountLibrary } from './library/routes.js';
-import { mountSearch } from './search/routes.js';
+import { library, mountLibrary } from './library/routes.js';
+import { engine as searchEngine, mountSearch } from './search/routes.js';
 import { mountSeo, pageHtml } from './seo.js';
 import { mountProfile } from './profile.js'; // onboarding: the reader's class and role
 import { clientIp, istDay, ipKey, FREE_LESSONS, MEMBER_LESSONS, exempt, lessonKey } from './quota.js';
@@ -424,6 +424,18 @@ mountAccount(app, {
 // The book library and the search (see library/routes.ts and search/routes.ts)
 mountLibrary(app);
 mountSearch(app);
+
+// ---- warm-up. A server that has just started loads the search index and the catalogue in the background, and Cloud
+// Run gives a server almost no processor between requests. Measured on 2026-11-19: the index took 6 to 25 seconds to
+// load on a new server, and minutes when nobody asked for anything, so the first search after a quiet time waited.
+// This request stays open until they are loaded (45 seconds at most), which keeps the processor on; a new server asks
+// its own service for it once (below, after it starts to listen). Asking again later costs nothing.
+app.get('/api/warm', async (c) => {
+  const t0 = Date.now();
+  const loaded = Promise.all([searchEngine.ready().catch(() => null), library.catalog().catch(() => null), warmTracking().catch(() => null)]);
+  await Promise.race([loaded, new Promise((r) => setTimeout(r, 45_000).unref())]);
+  return c.json({ ok: true, search: !!searchEngine.ix, ms: Date.now() - t0 }, 200, { 'Cache-Control': 'no-store' });
+});
 // The reader's profile from onboarding (see profile.ts)
 mountProfile(app, { store, user: userFromRequest });
 // robots.txt, the sitemap and share cards (see seo.ts)
@@ -493,6 +505,15 @@ if (fs.existsSync(webDist)) {
 
 warmTracking().then(() => console.log('[tracking] worker pool warm')).catch((e) => console.warn('[tracking] pool failed', e));
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => console.log(`[server] listening on http://localhost:${info.port} (project ${config.project}, ${config.location})`));
+// on Cloud Run: one request to this service's own address, so the processor stays on while the index loads (see
+// /api/warm). The request may reach another server of the service; that one is then warm too, or was already.
+if (process.env.K_REVISION && process.env.PUBLIC_ORIGIN) {
+  setTimeout(() => {
+    fetch(`${process.env.PUBLIC_ORIGIN!.replace(/\/+$/, '')}/api/warm`, { signal: AbortSignal.timeout(60_000) })
+      .then((r) => r.text())
+      .then((t) => console.log(`[warm] ${t.slice(0, 120)}`), (e) => console.warn(`[warm] no answer: ${String(e?.message || e).slice(0, 120)}`));
+  }, 200).unref();
+}
 // Voice Q&A: WebSocket proxy to the Gemini Live API at /api/live
 // ---- trust and safety: sessions open at once per address and in total, new sessions per address per hour, an idle
 // timeout and a longest session (numbers and env names in live.ts, readLiveLimits). A refused session gets a kind
