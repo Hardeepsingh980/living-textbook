@@ -67,32 +67,20 @@ export async function renderPages(file: string, first: number, last: number, wid
   return out;
 }
 
-/** Pages first..last of a PDF as a PDF of their own (a chapter of a book that is one file). pdfseparate writes one
- *  file per page into tmpDir, pdfunite joins them. Nothing in the PDF is run. */
-export async function extractPages(file: string, first: number, last: number, out: string, tmpDir: string): Promise<void> {
-  await fs.promises.rm(tmpDir, { recursive: true, force: true });
-  await fs.promises.mkdir(tmpDir, { recursive: true });
-  await run('pdfseparate', ['-f', String(first), '-l', String(last), file, path.join(tmpDir, 'p-%d.pdf')], 60_000 + 2_000 * (last - first + 1));
-  const parts = Array.from({ length: last - first + 1 }, (_, i) => path.join(tmpDir, `p-${first + i}.pdf`));
-  for (const p of parts) if (!fs.existsSync(p)) throw new Error(`pdfseparate made no page ${path.basename(p)}`);
-  await fs.promises.mkdir(path.dirname(out), { recursive: true });
-  if (parts.length === 1) await fs.promises.copyFile(parts[0]!, out);
-  else await run('pdfunite', [...parts, out], 60_000 + 1_000 * parts.length);
-  await fs.promises.rm(tmpDir, { recursive: true, force: true });
-}
-
-/** The text of every page, in reading order, limited to the visible page (the crop box). Printer's notes outside the
- *  crop box (file name, date stamps) are left out this way. One string per page. */
-export async function pageTexts(file: string, info: PdfInfo): Promise<string[]> {
-  const texts: string[] = new Array(info.pages).fill('');
+/** The text of every page (or of pages first..last only), in reading order, limited to the visible page (the crop
+ *  box). Printer's notes outside the crop box (file name, date stamps) are left out this way. One string per page,
+ *  the first for page `first`. Read straight from the PDF with -f/-l: no copy of any page is ever written. */
+export async function pageTexts(file: string, info: PdfInfo, range?: { first: number; last: number }): Promise<string[]> {
+  const boxes = info.boxes.slice((range?.first ?? 1) - 1, range?.last ?? info.pages);
+  const texts: string[] = new Array(boxes.length).fill('');
   // pages that share the same boxes are read in one go
   let i = 0;
-  while (i < info.boxes.length) {
+  while (i < boxes.length) {
     let j = i;
     const key = (b: PageBox) => `${b.rot}|${b.media.join(',')}|${b.crop.join(',')}`;
-    while (j + 1 < info.boxes.length && key(info.boxes[j + 1]!) === key(info.boxes[i]!)) j++;
-    const b = info.boxes[i]!;
-    const args = ['-enc', 'UTF-8', '-f', String(b.n), '-l', String(info.boxes[j]!.n)];
+    while (j + 1 < boxes.length && key(boxes[j + 1]!) === key(boxes[i]!)) j++;
+    const b = boxes[i]!;
+    const args = ['-enc', 'UTF-8', '-f', String(b.n), '-l', String(boxes[j]!.n)];
     if (b.rot === 0) {
       // pdftotext measures the window from the top left of the media box, in points
       const x = Math.floor(b.crop[0] - b.media[0]), y = Math.floor(b.media[3] - b.crop[3]);

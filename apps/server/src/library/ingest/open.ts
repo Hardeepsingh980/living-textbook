@@ -4,8 +4,13 @@
 //   the PDF       downloaded once into _raw/open/<id>/<id>.pdf (alone in its folder; never run, only read by poppler)
 //   chapters      the manifest's page ranges, or the PDF's outline, or a quick model reading the first lines of pages
 //                 (kept in _work/books/<id>/chapters.json, so a re-run finds the same chapters without paying again)
-//   each chapter  its pages cut out of the PDF into _work/unpack/<id>/, then the same steps as an NCERT chapter
-//                 (chapter.ts: render, read, boxes, checks, write), with the same resume and budget rules
+//   each chapter  the same steps as an NCERT chapter (chapter.ts: render, read, boxes, checks, write), with the same
+//                 resume and budget rules. Its pages are drawn and read straight from the one PDF with page ranges
+//                 (pdftoppm -f/-l, pdftotext -f/-l), a few at a time; the models get the page pictures. No copy of the
+//                 PDF, of a chapter or of a page is ever written: a page cut out of a big book carries the whole
+//                 book's fonts and images, and 200 of them filled the disk once.
+//   disk          no chapter starts with less than 4 GB free; the temporary folders _work/tmp/<id>-* are removed
+//                 after each chapter and when the run ends
 //   the book      books/<id>/book.json, its cover, and its line in catalogs/<collection>.json
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,26 +19,44 @@ import type { LibBook, LibCatalog, LibChapter, LibChapterRef } from '@living-boo
 import { collectionCatalogFile } from '../catalog.js';
 import { writeCoverExtras, type CoverExtras } from '../covers.js';
 import { libFiles } from '../files.js';
-import { mapLimit } from './ai.js';
+import { mapLimit, StopError } from './ai.js';
 import { processChapter } from './chapter.js';
 import { rangeProblems, type ChapterRange, type OpenManifest } from './manifest.js';
 import { chaptersByModel, chaptersFromOutline, readOutline } from './outline.js';
 import { RAW, WORK, bookWorkDir, rel, urlOf } from './paths.js';
-import { extractPages, pageTexts, pdfInfo, type PdfInfo } from './pdf.js';
+import { pageTexts, pdfInfo, type PdfInfo } from './pdf.js';
 import { renderCover } from './render.js';
 import type { ScopeBook } from './scope.js';
-import { log, readBookStatus, readJson, writeBookStatus, writeJsonAtomic, type BookStatus, type ChapterStatus } from './status.js';
+import { freeGb, log, readBookStatus, readJson, writeBookStatus, writeJsonAtomic, type BookStatus, type ChapterStatus } from './status.js';
 import { cleanText } from './text.js';
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
 export const openPaths = {
   /** each download alone in its own folder */
   dir: (id: string) => path.join(process.env.OPEN_DOWNLOADS || path.join(RAW, 'open'), id),
   pdf: (id: string) => path.join(openPaths.dir(id), `${id}.pdf`),
-  chapterPdf: (id: string, n: number) => path.join(WORK, 'unpack', id, `${id}${pad2(n)}.pdf`),
-  coverPdf: (id: string) => path.join(WORK, 'unpack', id, `${id}-cover.pdf`),
   chapters: (id: string) => path.join(bookWorkDir(id), 'chapters.json'),
+  tmp: (id: string, what: string) => path.join(WORK, 'tmp', `${id}-${what}`),
 };
+
+/** the open run stops (and can be started again) under this much free disk, as the NCERT run does */
+export const MIN_FREE_GB = Number(process.env.INGEST_MIN_FREE_GB || 4);
+
+export function diskCheck(): void {
+  const gb = freeGb();
+  if (gb < MIN_FREE_GB) throw new StopError(`only ${gb.toFixed(1)} GB free on the disk (the run stops under ${MIN_FREE_GB} GB). Free some space and start the run again.`);
+}
+
+/** Removes this book's temporary files: _work/tmp/<id>-*, and _work/unpack/<id> left by an older version that cut the
+ *  PDF into chapter files. Synchronous, so it can run in an exit handler. */
+export function removeOpenTemp(id: string, what?: string): void {
+  const tmpRoot = path.join(WORK, 'tmp');
+  let names: string[] = [];
+  try { names = fs.readdirSync(tmpRoot); } catch { /* none */ }
+  for (const name of names) {
+    if (what ? name === `${id}-${what}` : name.startsWith(`${id}-`)) { try { fs.rmSync(path.join(tmpRoot, name), { recursive: true, force: true }); } catch { /* */ } }
+  }
+  if (!what) { try { fs.rmSync(path.join(WORK, 'unpack', id), { recursive: true, force: true }); } catch { /* */ } }
+}
 
 const MAX_PDF_BYTES = 400 * 1024 * 1024;
 
@@ -113,12 +136,13 @@ export async function writeCollectionCatalog(collection: string, book: LibBook):
   return cat;
 }
 
-export type OpenOptions = { manifestDir: string; chapters?: number[]; chapterPar?: number; redo?: boolean; keepUnpacked?: boolean; onChange?: (s: BookStatus) => void };
+export type OpenOptions = { manifestDir: string; chapters?: number[]; chapterPar?: number; redo?: boolean; onChange?: (s: BookStatus) => void; onChapter?: (n: number) => void };
 
 export async function processOpenBook(m: OpenManifest, opts: OpenOptions): Promise<BookStatus> {
   const st: BookStatus = readBookStatus(m.id) ?? { id: m.id, state: 'pending', title: m.title, chapters: [], pages: 0, figures: 0, usd: 0, extras: [], notes: [] };
   st.title = m.title;
   const save = () => { writeBookStatus(st); opts.onChange?.(st); };
+  diskCheck();
   st.state = 'running'; st.startedAt ??= new Date().toISOString(); save();
 
   const pdf = await sourcePdf(m, opts.manifestDir);
@@ -132,11 +156,9 @@ export async function processOpenBook(m: OpenManifest, opts: OpenOptions): Promi
 
   let hasCover = false;
   if (m.cover) {
-    hasCover = await (async () => {
-      if (await libFiles.exists(rel.cover(m.id))) return true;
-      await extractPages(pdf, m.cover!.page, m.cover!.page, openPaths.coverPdf(m.id), path.join(WORK, 'tmp', `${m.id}-coverpdf`));
-      return renderCover({ prelims: openPaths.coverPdf(m.id), tmpDir: path.join(WORK, 'tmp', `${m.id}-cover`), relCover: rel.cover(m.id) });
-    })().catch((e) => { st.notes.push(`cover: ${String(e?.message).slice(0, 120)}`); return false; });
+    hasCover = await renderCover({ prelims: pdf, page: m.cover.page, tmpDir: openPaths.tmp(m.id, 'cover'), relCover: rel.cover(m.id) })
+      .catch((e) => { st.notes.push(`cover: ${String(e?.message).slice(0, 120)}`); return false; })
+      .finally(() => removeOpenTemp(m.id, 'cover'));
   }
 
   const want = chapters.filter((c) => !opts.chapters || opts.chapters.includes(c.n));
@@ -158,14 +180,21 @@ export async function processOpenBook(m: OpenManifest, opts: OpenOptions): Promi
     totals(); save();
   };
   log(`${m.id}: ${todo.length} of ${want.length} chapters to do`);
-  const res = await mapLimit(todo, opts.chapterPar ?? 3, async (c) => {
-    const chPdf = openPaths.chapterPdf(m.id, c.n);
-    if (!fs.existsSync(chPdf)) await extractPages(pdf, c.from, c.to, chPdf, path.join(WORK, 'tmp', `${m.id}-split-${c.n}`));
-    const s = await processChapter(sb, c.n, chPdf);
-    record(s);
-    log(`  ${m.id} ch${c.n}: ${s.state}${s.state === 'done' ? `, ${s.pages} pages, ${s.figures} figures (${s.dropped} dropped), ${s.ocrPages} read by model` : ` at ${s.failedAt ?? '?'}: ${s.error}`}, $${s.usd.toFixed(3)}, ${(s.ms / 1000).toFixed(0)} s`);
-  });
-  for (const r of res) if (!r.ok) log(`  ${m.id}: ${String(r.error?.message || r.error).slice(0, 200)}`);
+  let res: Awaited<ReturnType<typeof mapLimit>> = [];
+  try {
+    res = await mapLimit(todo, opts.chapterPar ?? 3, async (c) => {
+      diskCheck();
+      let s: ChapterStatus;
+      try { s = await processChapter(sb, c.n, pdf, { range: { first: c.from, last: c.to }, info }); }
+      finally { removeOpenTemp(m.id, String(c.n)); }
+      record(s);
+      log(`  ${m.id} ch${c.n}: ${s.state}${s.state === 'done' ? `, ${s.pages} pages, ${s.figures} figures (${s.dropped} dropped), ${s.ocrPages} read by model` : ` at ${s.failedAt ?? '?'}: ${s.error}`}, $${s.usd.toFixed(3)}, ${(s.ms / 1000).toFixed(0)} s; ${freeGb().toFixed(1)} GB free`);
+      opts.onChapter?.(c.n);
+    });
+  } finally {
+    removeOpenTemp(m.id);
+  }
+  for (const r of res) if (!r.ok) log(`  ${m.id}: ${String((r.error as any)?.message || r.error).slice(0, 200)}`);
 
   const cover = hasCover ? await writeCoverExtras(libFiles, m.id, rel.cover(m.id)).catch(() => null) : null;
   const book = await writeOpenBookJson(m, chapters, hasCover, cover);
@@ -174,10 +203,7 @@ export async function processOpenBook(m: OpenManifest, opts: OpenOptions): Promi
   st.state = all ? 'done' : st.chapters.some((c) => c.state === 'done') ? 'partial' : 'failed';
   if (all) st.finishedAt = new Date().toISOString();
   totals(); save();
-  if (all && !opts.keepUnpacked) await fs.promises.rm(path.join(WORK, 'unpack', m.id), { recursive: true, force: true });
-  for (const name of await fs.promises.readdir(path.join(WORK, 'tmp')).catch(() => [] as string[])) {
-    if (name.startsWith(`${m.id}-`)) await fs.promises.rm(path.join(WORK, 'tmp', name), { recursive: true, force: true }).catch(() => {});
-  }
+  removeOpenTemp(m.id);
   return st;
 }
 
