@@ -29,7 +29,7 @@ import type { LibBook, LibChapter, LibFigure } from '@living-book/scene';
 import { libFiles } from '../../src/library/files.js';
 import { hiCrops, HI_WIDTH, likeness, type HiCrop } from '../../src/library/ingest/hires.js';
 import { checkManifest, type ChapterRange } from '../../src/library/ingest/manifest.js';
-import { bookWorkDir, rel, relOfUrl, WORK } from '../../src/library/ingest/paths.js';
+import { bookWorkDir, rel, relOfUrl, WORK, rawZip } from '../../src/library/ingest/paths.js';
 import { pdfInfo, type PdfInfo } from '../../src/library/ingest/pdf.js';
 import { freeGb, log, readJson, setLogFile, writeJsonAtomic } from '../../src/library/ingest/status.js';
 import { archiveState, removeUnpacked, unpack } from '../../src/library/ingest/unpack.js';
@@ -274,6 +274,9 @@ async function runAll() {
       const r = c.reduce((s, x) => s + x.recut, 0), k = c.reduce((s, x) => s + x.kept, 0), mm = c.reduce((s, x) => s + x.mismatched.length, 0);
       totals.recut += r; totals.kept += k; totals.mismatched += mm;
       log(`${id}: ${r} cut again, ${k} left (no sharper source), ${mm} not matching${prog.skipped ? `, chapters left alone: ${Object.keys(prog.skipped).join(',')}` : ''}; ${freeGb().toFixed(1)} GB free`);
+      // on a nearly full disk the archives are the largest thing left: a finished book's archive can go when asked
+      // (RECROP_DROP_ARCHIVES=1); NCERT serves it again whenever the book has to be read anew
+      if (prog.done && process.env.RECROP_DROP_ARCHIVES === '1') { try { fs.rmSync(rawZip(id)); } catch { /* an open book has no archive here */ } }
     }
   } catch (e: any) {
     stopped = e instanceof Stop ? e.message : `${e?.name ?? 'Error'}: ${String(e?.message || e).slice(0, 300)}`;
