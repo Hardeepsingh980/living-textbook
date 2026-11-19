@@ -7,16 +7,21 @@ import { LabelBatch, LabelSheet, labelFrame } from '../../../three/labels';
 import { PATTERN, paperMaterial } from '../../../three/paper';
 import { drawLines, fitText, makeCanvas, seeded, strokeIcon, wobblyLine, wobblyPath, type Ctx } from '../../../three/pencil';
 import type { Stage } from '../../../three/stage';
-import { cssOf, mixRgb, rgb, type Rgb, type Theme } from '../../../three/theme';
+import { cssOf, earthOf, mixRgb, rgb, type Theme } from '../../../three/theme';
 import { DIM, type HallPlan, type Segment } from './hall';
 
 export type Palette = ReturnType<typeof paletteOf>;
 export function paletteOf(t: Theme) {
-  const paper = rgb(t.paper), deep = rgb(t.paperDeep), pencil = rgb(t.pencil);
+  const paper = rgb(t.paper), deep = rgb(t.paperDeep), pencil = rgb(t.pencil), earth = earthOf(t);
+  // wood is the paper stained with the theme's earth colour and rubbed with a little pencil: warm, never photo-real
+  const stain = (k: number, dark: number) => mixRgb(mixRgb(deep, earth, k), pencil, dark);
   return {
-    paper, deep, pencil,
-    wall: mixRgb(paper, deep, 0.2), wood: deep, woodLight: mixRgb(deep, paper, 0.35), back: mixRgb(deep, paper, 0.55),
-    floor: mixRgb(deep, paper, 0.4), postit: rgb(t.postit), marker: rgb(t.marker), white: rgb(t.white),
+    paper, deep, pencil, earth,
+    wall: mixRgb(mixRgb(paper, deep, 0.35), earth, 0.07),
+    wood: stain(0.42, 0.1), woodLight: stain(0.3, 0.02), woodDark: stain(0.55, 0.24),
+    // the inside of a bookcase is in its own shade: darker than its front, so the covers stand out
+    back: stain(0.5, 0.3),
+    floor: stain(0.5, 0.16), postit: rgb(t.postit), marker: rgb(t.marker), white: rgb(t.white),
   };
 }
 
@@ -58,7 +63,7 @@ export function buildScenery(stage: Stage, hall: HallPlan, opts: { extras: boole
     hall.segments.forEach((s, i) => {
       const f = frames[i]!, w = wallW(s);
       b.add({ frame: f, at: [0, hall.wallH / 2, -0.03], size: [w + 0.02, hall.wallH, 0.06], color: pal.wall, style: PATTERN.dots });
-      b.add({ frame: f, at: [0, 0.04, 0.008], size: [w, 0.08, 0.016], color: pal.wood, style: PATTERN.grain });
+      b.add({ frame: f, at: [0, 0.04, 0.008], size: [w, 0.08, 0.016], color: pal.woodDark, style: PATTERN.grain });
       b.add({ frame: f, at: [0, hall.wallH - 0.03, 0.012], size: [w, 0.06, 0.03], color: pal.wood, style: PATTERN.grain });
       // a post where this wall meets the next one
       const corner = s.angle + s.half, r = hall.R / Math.cos(s.half) - 0.02;
@@ -70,7 +75,9 @@ export function buildScenery(stage: Stage, hall: HallPlan, opts: { extras: boole
       b.add({ frame: f, at: [0, H / 2, DIM.back / 2], size: [W - 0.012, H - 0.02, DIM.back], color: pal.back, style: PATTERN.planks });
       for (const side of [-1, 1]) b.add({ frame: f, at: [side * (W / 2 - DIM.side / 2), (H - DIM.crown) / 2, D / 2], size: [DIM.side, H - DIM.crown, D], color: pal.wood, style: PATTERN.grain });
       b.add({ frame: f, at: [0, H - DIM.crown / 2, (D + 0.025) / 2], size: [W + 0.05, DIM.crown, D + 0.025], color: pal.wood, style: PATTERN.grain });
-      b.add({ frame: f, at: [0, DIM.plinth / 2, D / 2 - 0.006], size: [W - 0.014, DIM.plinth, D - 0.012], color: pal.wood, style: PATTERN.grain });
+      b.add({ frame: f, at: [0, DIM.plinth / 2, D / 2 - 0.006], size: [W - 0.014, DIM.plinth, D - 0.012], color: pal.woodDark, style: PATTERN.grain });
+      // the soft shadow the bookcase lays on the floor around its foot
+      flat.add({ frame: f, at: [0.02, 0.0035, D / 2 + 0.04], size: [W + 0.3, D + 0.36, 1], rx: -Math.PI / 2, color: pal.pencil, style: PATTERN.soft });
       c.rows.forEach((row, r) => {
         const y = c.standY[r]!;
         b.add({ frame: f, at: [0, y - DIM.board / 2, D / 2 + 0.002], size: [c.inner, DIM.board, D], color: pal.woodLight, style: PATTERN.grain });

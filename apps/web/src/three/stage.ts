@@ -18,6 +18,8 @@ export type StageOptions = {
   onSlow?: () => void;
   /** called before every drawn frame */
   beforeDraw?: () => void;
+  /** 'pan-y' inside a scrolling page: a vertical swipe scrolls the page, a sideways one reaches the scene */
+  touch?: 'none' | 'pan-y';
 };
 
 export type Stage = {
@@ -44,7 +46,8 @@ export function createStage(host: HTMLElement, opts: StageOptions): Stage {
   const canvas = document.createElement('canvas');
   canvas.className = 'lb3d-canvas';
   canvas.setAttribute('aria-hidden', 'true'); // the scene is a picture; its content is offered as real elements beside it
-  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none';
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;outline:none';
+  canvas.style.touchAction = opts.touch ?? 'none';
   host.appendChild(canvas);
 
   const renderer = new WebGLRenderer({ canvas, antialias: opts.tier === 'full', alpha: false, stencil: false, powerPreference: 'high-performance' });

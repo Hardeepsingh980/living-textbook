@@ -8,7 +8,7 @@ import { closedBookGeometry } from '../../../three/book/geometry';
 import { SKIN, type BookLook } from '../../../three/book/layout';
 import { drawSkin, skinColors } from '../../../three/book/skin';
 import { follow } from '../../../three/motion';
-import { paperMaterial, setPaperColor } from '../../../three/paper';
+import { PATTERN, paperMaterial, setPaperColor } from '../../../three/paper';
 import { makeCanvas } from '../../../three/pencil';
 import { colorsOf, type PictureLoader } from '../../../three/pictures';
 import type { Stage } from '../../../three/stage';
@@ -57,6 +57,7 @@ export class Shelves {
   readonly byId = new Map<string, Placement>();
   private cases = new Map<number, Group>();
   private shadows: ReturnType<BoxBatch['build']>;
+  private soft: ReturnType<BoxBatch['build']>;
   private wanted: Placement[] = [];
   private scratch = makeCanvas(SKIN.W, SKIN.H);
   private moving = new Set<Placement>();
@@ -70,6 +71,7 @@ export class Shelves {
     this.skinScale = opts.skinScale;
     const pencil = rgb(stage.theme.pencil);
     const shadowBatch = new BoxBatch(stage.shared, { flat: true, shaded: false });
+    const softBatch = new BoxBatch(stage.shared, { flat: true, shaded: false, transparent: true });
     for (const seg of hall.cases) {
       const c = seg.cas!, frame = frames[seg.index]!;
       const g = new Group();
@@ -96,6 +98,8 @@ export class Shelves {
         this.pose(p);
         // the hard shadow of the book on the back of the case: a dark sliver to its right
         p.shadow = shadowBatch.add({ frame, at: [0, 0, 0], size: [0.001, 0.001, 1], color: pencil });
+        // and a soft shadow on the board where it stands
+        if (!ghost) softBatch.add({ frame, at: [home.x + dims.w / 2 + 0.006, c.standY[r]! + 0.0012, DIM.back + 0.03 + dims.t * 0.6], size: [dims.w + 0.05, dims.t + 0.07, 1], rx: -Math.PI / 2, color: pencil, style: PATTERN.soft });
         g.add(mesh);
         this.list.push(p); this.byId.set(p.id, p);
       }));
@@ -103,6 +107,9 @@ export class Shelves {
     this.shadows = shadowBatch.build();
     this.shadows.mesh.renderOrder = 0;
     this.group.add(this.shadows.mesh);
+    this.soft = softBatch.build();
+    this.soft.mesh.renderOrder = 1;
+    this.group.add(this.soft.mesh);
     for (const p of this.list) this.shade(p);
     this.offTick = stage.loop.add((dt) => this.tick(dt));
   }
@@ -164,7 +171,9 @@ export class Shelves {
   private fetch(p: Placement, priority: number) {
     const url = p.look.state === 'ready' ? shelfCover(p.book) : undefined;
     if (!url) { this.covers.set(p.id, null); return; }
-    this.pictures.load(url, Math.round(SKIN.front.w * this.skinScale), priority).then(
+    const maxW = Math.round(SKIN.front.w * this.skinScale), large = p.book.coverUrl;
+    // the small picture missing: the large one, before giving up on the real cover
+    this.pictures.load(url, maxW, priority).catch((e) => (large && large !== url ? this.pictures.load(large, maxW, priority) : Promise.reject(e))).then(
       (pic) => { if (!p.look.colors) { const c = colorsOf(pic); if (c) p.look = { ...p.look, colors: c }; } this.covers.set(p.id, pic); this.stage.loop.invalidate(); },
       () => { this.covers.set(p.id, null); this.stage.loop.invalidate(); }, // no picture: it wears a cover we draw
     );
@@ -176,7 +185,7 @@ export class Shelves {
       const p = this.wanted.splice(i, 1)[0]!;
       const cover = this.covers.get(p.id) ?? null;
       this.covers.delete(p.id);
-      drawSkin(this.scratch, { look: p.look, theme: this.stage.theme, cover, scale: this.skinScale });
+      drawSkin(this.scratch, { look: p.look, theme: this.stage.theme, cover, scale: this.skinScale, aspect: p.dims.w / p.dims.h });
       const tex = new CanvasTexture(this.scratch);
       tex.generateMipmaps = true; tex.minFilter = LinearMipmapLinearFilter; tex.magFilter = LinearFilter;
       tex.anisotropy = Math.min(4, this.stage.renderer.capabilities.getMaxAnisotropy());
@@ -209,7 +218,7 @@ export class Shelves {
   dispose() {
     this.offTick();
     for (const p of this.list) { p.mesh.geometry.dispose(); p.material.dispose(); p.texture?.dispose(); }
-    this.shadows.dispose();
+    this.shadows.dispose(); this.soft.dispose();
     this.list.length = 0; this.byId.clear();
   }
 }

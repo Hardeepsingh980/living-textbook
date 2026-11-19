@@ -53,7 +53,7 @@ export function HomeView({ onScan, onPhoto }: Props) {
 
   // a teacher is shown the class film, the library by class and inclusion first; a student the journey first
   const journey = <Journey key="journey" audience={audience} show={show} scroller={rootRef} />;
-  const shelf = <Shelf key="shelf" audience={audience} />;
+  const shelf = <Shelf key="shelf" audience={audience} scroller={rootRef} />;
   const search = <SearchDemo key="search" />;
   const learner = <EveryLearner key="learner" />;
   const stories = <Stories key="stories" stories={show.stories} />;
@@ -66,11 +66,11 @@ export function HomeView({ onScan, onPhoto }: Props) {
     <main ref={rootRef} className={`hm paper for-${audience}`} id="top">
       <a className="skip-link" href="#start">Skip to the page</a>
       <HomeHeader audience={audience} onTeachers={() => { setAudience('teacher'); rootRef.current?.scrollTo({ top: 0 }); }} />
-      <Hero audience={audience} onAudience={setAudience} onMain={main} onScan={scan} onPhoto={onPhoto} tryNote={tryNote} />
+      <Hero audience={audience} onAudience={setAudience} onMain={main} onScan={scan} onPhoto={onPhoto} tryNote={tryNote} scroller={rootRef} />
       {order}
       <Trust />
       <DevelopersLine />
-      <Closing onScan={scan} mainLabel="Scan a page" />
+      <Closing onScan={scan} mainLabel="Scan a page" scroller={rootRef} />
       <SiteFooter />
       <QrModal open={qr} url={`${location.origin}/scan`} onClose={() => setQr(false)} onContinue={() => { setQr(false); onScan(); }} />
     </main>

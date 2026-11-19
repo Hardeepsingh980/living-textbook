@@ -85,3 +85,20 @@ export function contrast(a: Rgb, b: Rgb): number {
 }
 /** How colourful a colour is, from 0 (grey) to 1. */
 export function chroma(c: Rgb): number { return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); }
+
+/** The hue of a colour in degrees (0 red, 60 yellow, 120 green). */
+export function hue(c: Rgb): number {
+  const max = Math.max(c[0], c[1], c[2]), min = Math.min(c[0], c[1], c[2]), d = max - min || 1;
+  const h = max === c[0] ? ((c[1] - c[2]) / d) % 6 : max === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+/** The warm earth colour of the theme, for wood: its amber (--warn) when that is warm, else its marker when that is
+ *  warm (one colour-vision theme turns the marker orange), else pencil on paper (the theme has no warm colour to
+ *  give, as with no colour vision at all). */
+export function earthOf(t: Theme): Rgb {
+  for (const css of [t.warn, t.marker]) {
+    const c = rgb(css), h = hue(c);
+    if (chroma(c) > 0.3 && h >= 18 && h <= 48) return c;
+  }
+  return mixRgb(rgb(t.paperDeep), rgb(t.pencil), 0.45);
+}

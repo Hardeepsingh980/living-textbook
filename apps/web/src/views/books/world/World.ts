@@ -17,6 +17,7 @@ import { Shelves, type Placement } from './books';
 import { DIM, nearestCase, planHall, turn, type HallPlan, type Segment } from './hall';
 import { Hero } from './hero';
 import { buildScenery, type Scenery } from './scenery';
+import { DustBeam } from '../../../three/ambient';
 
 export type Insets = { top: number; right: number; bottom: number; left: number };
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -48,6 +49,9 @@ export type WorldOptions = WorldEvents & {
   calm: boolean;
   /** play the walk into the hall (a first visit) */
   intro: boolean;
+  /** a small window on the hall inside a scrolling page (the homepage): vertical swipes and the wheel scroll the
+   *  page, sideways drags turn the room, and the view never steps back to the hall */
+  inPage?: boolean;
 };
 
 /** How far above the middle of the bookcase the eye is, as a share of its distance: the reader looks a little down. */
@@ -85,9 +89,11 @@ export class World {
   private v = new Vector3(); private v2 = new Vector3(); private ndc = new Vector2();
 
   constructor(private host: HTMLElement, opts: WorldOptions) {
-    this.wings = opts.wings; this.ev = opts; this.insets = opts.insets; this.calm = opts.calm;
-    this.stage = createStage(host, { tier: opts.tier, onLost: () => this.ev.onLost?.(), onSlow: () => this.ev.onSlow?.(), beforeDraw: () => this.beforeDraw() });
+    this.wings = opts.wings; this.ev = opts; this.insets = opts.insets; this.calm = opts.calm; this.inPage = !!opts.inPage;
+    this.stage = createStage(host, { tier: opts.tier, touch: this.inPage ? 'pan-y' : 'none', onLost: () => this.ev.onLost?.(), onSlow: () => this.ev.onSlow?.(), beforeDraw: () => this.beforeDraw() });
     this.stage.motion.speed = this.calm ? 0 : 1;
+    // dust in a beam of light in front of the reader's bookcase: only on the full step
+    if (opts.tier === 'full') { this.dust = new DustBeam(this.stage.shared, { count: this.inPage ? 40 : 70, height: 1.15, width: 0.6 }); this.stage.scene.add(this.dust.group); }
     this.hero = new Hero({
       stage: this.stage, pictures: this.pictures,
       restCamera: (pos, quat) => this.restCamera(pos, quat),
@@ -104,13 +110,14 @@ export class World {
       const f = this.frames.get(start.index)!;
       this.cam = { angle: start.angle, dist: f.dist, y: f.yHome, zoom: 0 };
       // a first visit walks in: from a step back and a little to the side, to the reader's bookcase
-      if (opts.intro && !this.calm) { this.cam.zoom = 0.62; this.cam.angle = start.angle - 0.5; this.goTo(start.cas!.place.key, { seconds: 1.25 }); }
+      if (opts.intro && !this.calm) { this.cam.zoom = 0.62; this.cam.angle = start.angle - 0.5; this.goTo(start.cas!.place.key, { seconds: 1.9 }); }
     } else {
       this.view = 'hall';
       const first = this.hall.cases[Math.min(this.hall.cases.length - 1, 5)] ?? this.hall.cases[0];
       this.current = first ?? null;
       this.cam = { angle: first?.angle ?? 0, dist: 2, y: 1, zoom: 1 };
     }
+    if (opts.intro && !this.calm) this.drawIn();
     this.listen();
     this.stage.onResize.add(this.onResize);
     this.stage.onTheme.add(this.onTheme);
@@ -119,8 +126,63 @@ export class World {
     // the lettering needs the handwritten fonts; the hall is drawn without it until they are here
     void fontsReady([`700 32px ${this.stage.theme.fontHead}`, `400 32px ${this.stage.theme.fontBody}`]).then(() => { if (!this.disposed) { this.scenery.letter(); this.lettered = true; this.wantSkins(); } });
     this.stage.loop.invalidate();
+    this.wake();
+    this.listenTilt();
   }
   private lettered = false;
+  private inPage: boolean;
+  private dust: DustBeam | null = null;
+
+  // ---- arriving, and the small life of the room
+
+  private intro: Tween | null = null;
+  /** The hall draws itself: pencil lines rise from the floor, the colour follows them, then the lamplight comes on. */
+  private drawIn() {
+    const d = this.stage.shared.uDraw.value, top = this.hall.wallH + 0.6, pool = this.stage.shared.uPool.value;
+    d.set(-0.3, -0.6, 0.45); pool.w = 0;
+    this.intro = this.stage.motion.to(2.1, (_k, t) => {
+      const s = t * 2.1;
+      d.x = lerp(-0.3, top, ease.inOut(clamp(s / 1.0)));
+      d.y = lerp(-0.6, top, ease.inOut(clamp((s - 0.45) / 1.15)));
+      this.poolLevel = ease.out(clamp((s - 1.2) / 0.9));
+    }, ease.linear, () => { this.intro = null; d.set(1e4, 1e4, 0.45); this.poolLevel = 1; this.stage.loop.invalidate(); });
+  }
+  private poolLevel = 1;
+  private awakeUntil = 0;
+  private flick = 0;
+  /** The reader did something: the room moves a little for a while, then rests (a still room costs nothing). */
+  private wake() {
+    if (this.calm || !this.active) return;
+    this.awakeUntil = performance.now() + (this.inPage ? 6000 : 12000);
+    this.stage.loop.invalidate();
+  }
+  private get alive() { return !this.calm && this.active && performance.now() < this.awakeUntil; }
+  /** The phone's tilt moves the eye a little, as the pointer does on a desk (Android; iOS asks first, so not there). */
+  private tilt0: { b: number; g: number } | null = null;
+  private listenTilt() {
+    if (!matchMedia('(pointer: coarse)').matches || typeof DeviceOrientationEvent === 'undefined') return;
+    const on = (e: DeviceOrientationEvent) => {
+      if (this.calm || e.beta == null || e.gamma == null || this.gesture) return;
+      if (!this.tilt0) this.tilt0 = { b: e.beta, g: e.gamma };
+      // the resting hold drifts with the hand: follow it slowly, so only a deliberate tilt moves the eye
+      this.tilt0.b += (e.beta - this.tilt0.b) * 0.01; this.tilt0.g += (e.gamma - this.tilt0.g) * 0.01;
+      const tx = clamp((e.gamma - this.tilt0.g) / 18, -1, 1), ty = clamp(-(e.beta - this.tilt0.b) / 18, -1, 1);
+      if (Math.abs(tx - this.sway.tx) + Math.abs(ty - this.sway.ty) < 0.02) return;
+      this.sway.tx = tx; this.sway.ty = ty;
+      if (Math.abs(tx) + Math.abs(ty) > 0.15) this.wake();
+      this.stage.loop.invalidate();
+    };
+    window.addEventListener('deviceorientation', on);
+    this.offs.push(() => window.removeEventListener('deviceorientation', on));
+  }
+  /** Where the dust beam stands: in front of the bookcase the reader faces, a little to its left. */
+  private placeDust() {
+    if (!this.dust || !this.current) return;
+    const a = this.current.angle, R = this.hall.R, c = this.current.cas!, d = 0.32;
+    const off = -c.outer * 0.12;
+    this.dust.group.position.set(Math.sin(a) * (R - d) + Math.cos(a) * off, 0, -Math.cos(a) * (R - d) + Math.sin(a) * off);
+    this.dust.group.rotation.y = -a;
+  }
 
   // ---- building
 
@@ -130,7 +192,8 @@ export class World {
     const cam = this.stage.camera, aspect = w / h;
     cam.fov = aspect < 0.8 ? 46 : aspect < 1.35 ? 42 : 38;
     // how many books fit side by side at a size a finger (or an eye at a desk) is comfortable with
-    const fill = this.compact ? 0.95 : 0.7, bookPx = this.compact ? 88 : 108;
+    // a window inside a page shows a whole bookcase at a glance: smaller books, more of them on a shelf
+    const fill = this.compact ? 0.95 : 0.7, bookPx = this.inPage ? (this.compact ? 54 : 76) : this.compact ? 88 : 108;
     const room = (free.w * fill) / (bookPx / 0.2);
     let cols = 3;
     while (cols < 8 && caseInnerWidth(cols + 1) + 2 * DIM.side <= room) cols++;
@@ -141,11 +204,11 @@ export class World {
     const { cols } = this.measure();
     this.maxCols = cols;
     const widest = caseInnerWidth(cols) + 2 * DIM.side;
-    this.hall = planHall(this.wings, cols, { gap: this.compact ? 0.1 : 0.34, bannerW: this.compact ? 0.74 : 1.15, minR: this.distFor(widest) + (this.compact ? 0.9 : 1.3) });
+    this.hall = planHall(this.wings, cols, { gap: this.compact ? 0.1 : 0.34, bannerW: this.compact ? 0.74 : 1.15, minR: this.distFor(widest) * (this.inPage ? 2.2 : 1) + (this.compact ? 0.9 : 1.3) }); // a window in a page steps back to see a whole bookcase: a larger room
     this.frame();
     this.scenery = buildScenery(this.stage, this.hall, { extras: this.stage.tier === 'full', ink: this.stage.tier === 'full' ? 1 : 0.72 });
     this.stage.scene.add(this.scenery.group);
-    const dpr = this.stage.size.dpr, bookPx = this.compact ? 88 : 108;
+    const dpr = this.stage.size.dpr, bookPx = this.inPage ? (this.compact ? 54 : 76) : this.compact ? 88 : 108;
     const skinScale = clamp(Math.round(((bookPx * dpr) / 188) * 4) / 4, 0.75, this.stage.tier === 'full' ? 1.5 : 1);
     this.shelves = new Shelves(this.stage, this.hall, this.scenery.frames, this.pictures, { skinScale, maxSkins: this.stage.tier === 'full' ? (this.compact ? 72 : 110) : 48 }); // about 0.4 MB of picture memory each on a phone
     this.shelves.onChange = () => this.ev.onFrame?.();
@@ -171,9 +234,9 @@ export class World {
       // A narrow screen gives the books all its room. A low bookcase is shown whole, with its sign; a tall one starts
       // at its crown, with its sign above the picture under the heading (which says the same), and is moved by hand.
       const seenNear = (free.h / h) * 2 * distW * tan;
-      const top = this.compact && withSign - bottom > seenNear ? c.height + 0.035 : withSign, tall = top - bottom;
+      const top = !this.inPage && this.compact && withSign - bottom > seenNear ? c.height + 0.035 : withSign, tall = top - bottom;
       const distH = (h * tall) / (2 * tan * free.h * 0.97);
-      const dist = Math.min(R - 0.45, Math.max(distW, Math.min(distH, distW * slack)));
+      const dist = Math.min(R - 0.45, this.inPage ? Math.max(distW, distH) : Math.max(distW, Math.min(distH, distW * slack)));
       const seen = (free.h / h) * 2 * dist * tan;
       const fits = tall <= seen + 0.001;
       // shown whole with its sign: in the middle. Else its crown sits at the top of the free part of the screen.
@@ -181,7 +244,6 @@ export class World {
       this.frames.set(s.index, { dist, yHome: yMax, yMin, yMax });
     }
     this.hallView = { dist: Math.min(2 * R - 0.7, R * 1.66), eye: 1.8, look: Math.min(1.0, this.hall.wallH * 0.4) };
-    this.stage.shared.uFog.value.set(distW * 1.35, distW * 1.35 + R * 1.8, 0.5);
     cam.near = 0.04; cam.far = Math.max(60, R * 4);
     cam.setViewOffset(w, h, -(this.insets.left - this.insets.right) / 2, -(this.insets.top - this.insets.bottom) / 2, w, h);
     cam.updateProjectionMatrix();
@@ -221,12 +283,13 @@ export class World {
     if (i.top === this.insets.top && i.bottom === this.insets.bottom && i.left === this.insets.left && i.right === this.insets.right) return;
     this.insets = i; this.reframe();
   }
-  setCalm(on: boolean) { this.calm = on; this.stage.motion.speed = on ? 0 : 1; this.hero.calm = on; }
+  setCalm(on: boolean) { this.calm = on; this.stage.motion.speed = on ? 0 : 1; this.hero.calm = on; if (on) { this.awakeUntil = 0; this.intro?.finish(); if (this.dust) this.dust.fade = 0; this.sway.tx = this.sway.ty = 0; } this.stage.loop.invalidate(); }
   setTier(t: Tier) { this.stage.setTier(t); this.rebuild(); }
   /** The scene is behind another screen (a book's page, the reader): nothing is drawn. A journey that is still
    *  playing is played to its end first. */
   setActive(on: boolean) {
     this.active = on;
+    if (on) this.wake();
     if (on) this.stage.loop.setPaused(false); else if (!this.hero.busy) this.stage.loop.setPaused(true);
   }
   private active = true;
@@ -266,6 +329,12 @@ export class World {
     const cam = this.stage.camera;
     if (!this.ready) { this.ready = true; requestAnimationFrame(() => { if (!this.disposed) { this.ev.onReady?.(); this.settle(); } }); }
     const d = this.pose(this.v, this.v2);
+    // the pool of lamplight lies on the floor where the reader stands; it breathes a little while the room is awake
+    const pool = this.stage.shared.uPool.value, R = this.hall.R, a = this.cam.angle, standAt = R - Math.min(d, R) * 0.55;
+    const breathe = this.dust ? 1 + Math.sin(this.dust.time * 0.5) * 0.06 : 1;
+    // far bookcases sink into the paper, the way far things are drawn lighter: measured from where the eye is now
+    this.stage.shared.uFog.value.set(d * 1.25, d * 1.25 + R * 1.5, 0.6);
+    pool.set(Math.sin(a) * standAt, -Math.cos(a) * standAt, Math.max(1.6, this.hall.maxCaseW * 1.25), (this.stage.theme.highContrast ? 0.4 : 1) * this.poolLevel * breathe);
     // a little sway with the pointer: the nearer things move more than the far ones, and the room has depth
     if (this.sway.x || this.sway.y) { const a = this.cam.angle; this.v.x += Math.cos(a) * this.sway.x * d * 0.022; this.v.z += Math.sin(a) * this.sway.x * d * 0.022; this.v.y += this.sway.y * d * 0.014; }
     cam.position.copy(this.v); cam.lookAt(this.v2);
@@ -284,9 +353,27 @@ export class World {
     if (Math.abs(s.tx - s.x) > 0.002 || Math.abs(s.ty - s.y) > 0.002) { const k = 1 - Math.exp(-7 * dt); s.x += (s.tx - s.x) * k; s.y += (s.ty - s.y) * k; moving = true; }
     else { s.x = s.tx; s.y = s.ty; }
     if (this.coast) moving = this.coasting(dt) || moving;
+    // the dust turns in its beam while the room is awake, and fades out gently when it goes to rest
+    let ambient = false;
+    if (this.dust) {
+      const settled = this.view === 'case' && this.hero.state === 'idle' && !this.intro && !this.camTween && !this.coast && !this.gesture;
+      const want = this.alive && settled ? 1 : 0;
+      const f = this.dust.fade, next = Math.abs(want - f) < 0.01 ? want : f + (want - f) * (1 - Math.exp((want ? -1.6 : -5) * dt));
+      if (next < 0.02) this.placeDust(); // moved only while it cannot be seen
+      if (next !== f) { this.dust.fade = next; ambient = true; }
+      if (next > 0.001) { this.dust.step(dt); ambient = true; }
+    }
+    // while the room is awake the eye drifts a hair, as a person standing still never quite does
+    if (this.alive && !this.gesture) {
+      this.flick += dt;
+      const dx = Math.sin(this.flick * 0.37) * 0.16, dy = Math.sin(this.flick * 0.23 + 1) * 0.1;
+      this.sway.x += (this.sway.tx + dx - this.sway.x) * (1 - Math.exp(-1.5 * dt));
+      this.sway.y += (this.sway.ty + dy - this.sway.y) * (1 - Math.exp(-1.5 * dt));
+      ambient = true;
+    }
     if (moving || this.camTween || this.hero.busy) this.ev.onFrame?.();
     if (!this.active && !this.hero.busy) this.stage.loop.setPaused(true);
-    return moving;
+    return moving || ambient;
   }
 
   /** Walk to a bookcase. */
@@ -330,6 +417,7 @@ export class World {
   }
   private setView(v: 'case' | 'hall') { if (v !== this.view) { this.view = v; this.ev.onView?.(v); } }
   private settle() {
+    this.wake();
     this.wantSkins();
     this.stage.loop.invalidate();
     this.ev.onSettle?.();
@@ -367,6 +455,8 @@ export class World {
 
   private down(e: PointerEvent) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    this.wake();
+    if (this.intro) { this.intro.finish(); this.camTween?.finish(); }
     if (this.hero.busy) { this.hero.finish(); this.lastTap = performance.now(); return; }
     if (this.hero.state !== 'idle') return;
     const p = this.local(e);
@@ -376,7 +466,7 @@ export class World {
     if (this.pointers.size === 1) {
       this.stopCamera();
       this.gesture = { kind: 'wait', x0: p.x, y0: p.y, t0: performance.now(), cam0: { angle: this.cam.angle, y: this.cam.y, zoom: this.cam.zoom }, ppm: this.pxPerMetre(), span0: 0, moved: false, stopped, trail: [{ t: performance.now(), x: p.x, y: p.y }] };
-    } else if (this.pointers.size === 2 && this.gesture) {
+    } else if (this.pointers.size === 2 && this.gesture && !this.inPage) {
       const [a, b] = [...this.pointers.values()];
       this.gesture.kind = 'pinch'; this.gesture.moved = true; this.gesture.span0 = Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1; this.gesture.cam0.zoom = this.cam.zoom;
     }
@@ -406,7 +496,7 @@ export class World {
       g.moved = true;
       // one direction per stroke: sideways turns the room, up and down moves along a tall bookcase
       const f = this.current ? this.frames.get(this.current.index) : undefined;
-      const canPan = !!f && f.yMax - f.yMin > 0.02 && this.cam.zoom < 0.3;
+      const canPan = !this.inPage && !!f && f.yMax - f.yMin > 0.02 && this.cam.zoom < 0.3;
       g.kind = Math.abs(dy) > Math.abs(dx) * 1.2 && canPan ? 'pan' : 'turn';
       try { this.host.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
       this.setHover(null);
@@ -491,7 +581,9 @@ export class World {
   }
 
   private wheel(e: WheelEvent) {
+    if (this.inPage) return; // the wheel scrolls the page this sits in
     e.preventDefault();
+    this.wake();
     if (this.hero.state !== 'idle') return;
     const unit = e.deltaMode === 1 ? 32 : 1;
     if (e.ctrlKey) { // a pinch on a trackpad
@@ -540,7 +632,7 @@ export class World {
   private pointAt(x: number, y: number) {
     const { w, h } = this.stage.size;
     this.sway.tx = clamp((x / w) * 2 - 1, -1, 1); this.sway.ty = clamp(1 - (y / h) * 2, -1, 1);
-    if (this.calm) this.sway.tx = this.sway.ty = 0;
+    if (this.calm) this.sway.tx = this.sway.ty = 0; else this.wake();
     this.stage.loop.invalidate();
     if (this.camTween || this.coast) return;
     const { book } = this.pick(x, y);
@@ -625,7 +717,7 @@ export class World {
   }
   private yFor(p: Placement, f: { yMin: number; yMax: number }) { return clamp(p.seg.cas!.standY[p.row]! + DIM.pitch / 2, f.yMin, f.yMax); }
   /** Skip whatever journey is playing. */
-  skip() { this.hero.finish(); if (this.camTween) { this.camTween.finish(); } }
+  skip() { this.intro?.finish(); this.hero.finish(); if (this.camTween) { this.camTween.finish(); } }
   get busy() { return this.hero.busy; }
 
   /** Numbers for measuring (frames, draw calls, what the graphics chip holds). */
@@ -641,6 +733,7 @@ export class World {
     for (const off of this.offs.splice(0)) off();
     this.stage.onResize.delete(this.onResize); this.stage.onTheme.delete(this.onTheme);
     this.hero.dispose();
+    this.dust?.dispose();
     this.unbuild();
     this.pictures.dispose();
     this.stage.dispose();

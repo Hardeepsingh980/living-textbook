@@ -136,7 +136,10 @@ export class Hero {
     const right = new Vector3(1, 0, 0).applyQuaternion(camQuat), up = new Vector3(0, 1, 0).applyQuaternion(camQuat), fwd = new Vector3(0, 0, -1).applyQuaternion(camQuat);
     const tan = Math.tan((cam.fov * Math.PI) / 360), H = stage.size.h, free = this.host.freeRect();
     const { w, h, t } = p.dims;
-    const dh = Math.max((h * H) / (2 * tan * 0.6 * free.h), (w * H) / (2 * tan * 0.66 * free.w), 0.3);
+    // and never so close that its cover shows larger than the picture has pixels (about 300 across): a held book is
+    // framed by the room around it rather than blown up into a blur
+    const sharpest = (w * H * stage.size.dpr) / (2 * tan * COVER_PX * 1.25);
+    const dh = Math.max((h * H) / (2 * tan * 0.6 * free.h), (w * H) / (2 * tan * 0.66 * free.w), sharpest, 0.3);
     this.holdQuat.copy(camQuat);
     this.holdPos.copy(camPos).addScaledVector(fwd, dh).addScaledVector(right, -w / 2).addScaledVector(up, -h / 2);
 
@@ -175,10 +178,12 @@ export class Hero {
   /** A book held close needs a sharper skin than a book on a shelf: paint one from the large cover when it comes. */
   private sharpen(p: Placement) {
     const { stage, pictures } = this.host;
-    const scale = stage.tier === 'full' ? 2.6 : 1.8, ticket = ++this.sharp;
-    const paint = (cover: CanvasImageSource | null) => {
+    const most = stage.tier === 'full' ? 2.6 : 1.8, ticket = ++this.sharp;
+    const paint = (cover: (CanvasImageSource & { width: number }) | null) => {
       if (ticket !== this.sharp || this.book !== p) return;
-      drawSkin(this.skinCanvas, { look: p.look, theme: stage.theme, cover, scale });
+      // as many skin pixels as the cover has, and no more
+      const scale = cover ? Math.min(most, Math.max(1, cover.width / SKIN.front.w)) : most;
+      drawSkin(this.skinCanvas, { look: p.look, theme: stage.theme, cover, scale, aspect: p.dims.w / p.dims.h });
       this.skinTex?.dispose();
       const tex = new CanvasTexture(this.skinCanvas);
       tex.generateMipmaps = true; tex.minFilter = LinearMipmapLinearFilter; tex.magFilter = LinearFilter;
@@ -189,7 +194,7 @@ export class Hero {
     };
     const url = p.look.state === 'ready' ? p.book.coverUrl || p.book.coverThumbUrl : undefined;
     if (!url) { paint(null); return; }
-    pictures.load(url, Math.round(SKIN.front.w * scale), -1).then(paint, () => { if (!p.texture) paint(null); });
+    pictures.load(url, Math.round(SKIN.front.w * most), -1).then(paint, () => { if (!p.texture) paint(null); });
   }
 
   private tick(dt: number): boolean {
@@ -241,3 +246,5 @@ export class Hero {
   }
 }
 const UP = new Vector3(0, 1, 0);
+/** About how many pixels across the publisher's cover pictures are. */
+const COVER_PX = 300;

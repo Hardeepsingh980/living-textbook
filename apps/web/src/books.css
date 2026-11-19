@@ -116,6 +116,10 @@
 .bk-lib.is-3d .bk-places-row::-webkit-scrollbar { display: none; }
 .bk-lib.is-3d .bk-place { scroll-snap-align: center; }
 .bk-lib.is-3d .bk-wing > span { min-height: 36px; padding: 3px 12px; font-size: 16px; }
+/* the wings stay on one line over the picture (on a phone, one that scrolls sideways), so they never cover a shelf */
+.bk-lib.is-3d .bk-wings { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 2px 4px 6px; justify-content: safe center; }
+.bk-lib.is-3d .bk-wings::-webkit-scrollbar { display: none; }
+.bk-lib.is-3d .bk-wing { flex: none; }
 
 /* one link per book, placed over the book in the picture: the pointer, the keyboard and a screen reader meet here */
 .bk-mirror { position: absolute; inset: 0; pointer-events: none; }
