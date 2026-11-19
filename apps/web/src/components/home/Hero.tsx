@@ -1,14 +1,14 @@
 // The first screen: who the page speaks to, what the product is, the two things to do, and the product at work: a real
 // book open on a desk whose printed page comes alive (3D, with the real lesson recording on the page), or, for less
 // motion, no WebGL or a weak device, the same recording on a phone held over the book.
-import { Suspense, lazy, useRef, useState, type RefObject } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from '../../lib/nav';
 import { Icon } from '../Icon';
 import { LoopClip } from './Clips';
 import { MarkerUnderline, MarkerRing, ArrowNote, Scribbles } from './Doodles';
 import { useMotionOK } from './motion';
 import type { Audience } from './data';
-import { useHome3d } from './use3d';
+import { useHome3d, useNear } from './use3d';
 
 const Hero3D = lazy(() => import('./hero3d/Hero3D'));
 
@@ -107,13 +107,16 @@ function HeroPicture({ scroller, section }: { scroller: RefObject<HTMLElement | 
   const [tier, fail] = useHome3d();
   const [shown, setShown] = useState(false);
   const card = useRef<HTMLDivElement>(null);
+  // scrolled far away, the 3D book gives its graphics context back (a phone keeps one at a time); its still stays
+  const near = useNear(card, scroller, tier !== 'plain', 1, 1.6);
+  useEffect(() => { if (!near) setShown(false); }, [near]);
   if (tier === 'plain') return <Stage />;
   return (
     <div ref={card} className={`hm-stage hm-stage3d ${shown ? 'is-live' : ''}`} role="img"
       aria-label="A science book lies open on a desk at the page about resistors in series. A pencil line sweeps across the page and behind it the page is alive: dots move along the printed circuit, the lamp glows and the total resistance is shown.">
       <div className="hm-stage3d-frame">
         <img className="hm-stage3d-still" src="/home/hero-3d-800.webp" srcSet="/home/hero-3d-800.webp 800w, /home/hero-3d-1200.webp 1200w" sizes="(min-width: 900px) 600px, 92vw" alt="" fetchPriority="high" decoding="async" draggable={false} />
-        {tier !== 'deciding' ? (
+        {tier !== 'deciding' && near ? (
           <Suspense fallback={null}>
             <Hero3D tier={tier} still={STILL} pointerArea={card} scroller={scroller} section={section} onReady={() => setShown(true)} onFail={fail} />
           </Suspense>

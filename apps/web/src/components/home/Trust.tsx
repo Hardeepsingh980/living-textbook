@@ -68,9 +68,10 @@ export function Closing({ onScan, mainLabel, scroller }: { onScan: () => void; m
 function OpeningBook({ scroller, section }: { scroller: RefObject<HTMLElement | null>; section: RefObject<HTMLElement | null> }) {
   const [tier, fail] = useHome3d();
   const card = useRef<HTMLDivElement>(null);
-  const near = useNear(card, scroller, 0.3, 1.2);
+  const live = tier !== 'plain' && tier !== 'deciding';
+  const near = useNear(card, scroller, live, 0.3, 1.2);
   const [shown, setShown] = useState(false);
-  if (tier === 'plain' || tier === 'deciding') return null;
+  if (!live) return null;
   return (
     <div ref={card} className={`hm-opening ${shown ? 'is-live' : ''}`} aria-hidden="true">
       <div className="hm-stage3d-frame">

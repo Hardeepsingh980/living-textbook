@@ -22,9 +22,9 @@ export function Shelf({ audience, scroller }: { audience: Audience; scroller: Re
   const ref = useRef<HTMLDivElement>(null);
   const seen = useInView(ref, { once: true, threshold: 0.3 });
   const [tier, fail] = useHome3d();
-  const near = useNear(ref, scroller);
   const [ready, setReady] = useState(false);
   const live = tier !== 'plain' && tier !== 'deciding';
+  const near = useNear(ref, scroller, live);
   const books = SHELVES[cls] ?? [];
   const more = (SHELF_COUNT[cls] ?? books.length) - books.length;
   return (

@@ -34,16 +34,17 @@ export function useHome3d(): [Tier | 'deciding', () => void] {
 /** True while the element is within `near` screens of the viewport; it becomes false again only beyond `far`
  *  screens, so a 3D picture is not made and thrown away while the reader scrolls back and forth near it. `root`
  *  is the scrolling element (the homepage scrolls inside its own element, and margins count only against the root). */
-export function useNear(ref: RefObject<Element | null>, root: RefObject<Element | null>, near = 0.6, far = 1.6): boolean {
+export function useNear(ref: RefObject<Element | null>, root: RefObject<Element | null>, enabled = true, near = 0.6, far = 1.6): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') { setOn(true); return; }
+    if (!enabled || !el) { setOn(false); return; }
+    if (typeof IntersectionObserver === 'undefined') { setOn(true); return; }
     const vh = () => window.innerHeight || 800;
     const a = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setOn(true); }, { root: root.current, rootMargin: `${Math.round(vh() * near)}px 0px` });
     const b = new IntersectionObserver((es) => { if (es.every((e) => !e.isIntersecting)) setOn(false); }, { root: root.current, rootMargin: `${Math.round(vh() * far)}px 0px` });
     a.observe(el); b.observe(el);
     return () => { a.disconnect(); b.disconnect(); };
-  }, [ref, root, near, far]);
+  }, [ref, root, enabled, near, far]);
   return on;
 }
