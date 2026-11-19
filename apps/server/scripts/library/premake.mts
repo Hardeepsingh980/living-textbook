@@ -13,6 +13,8 @@
 // Full quality: a lesson counts only when it has the rich animation (not just the first draft), its narration, and a
 // check against the page that did not fail. One that falls short is made once more; --no-gate turns this off.
 // STORE=cloud writes the lessons where the live site reads them. Without it they stay on this machine.
+// To stop it: kill $(cat <LIBRARY_DIR>/_work/premake.pid). It finishes the pages in hand first (a minute or two), so
+// nothing is paid for twice. It also stops by itself when the disk is nearly full or the Google sign-in runs out.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LibBook, LibCatalog, LibChapter } from '@living-book/scene';
@@ -30,7 +32,11 @@ const KINDS = kindsArg ? new Set(kindsArg === 'real' ? REAL : kindsArg.split(','
 const MAX = num('max', KINDS ? 100_000 : 1500), PER_BOOK = num('per-book', KINDS ? 100_000 : 14), PAR = num('par', 3), MIN_SIM = num('min-sim', KINDS ? 0 : 3), CAP = num('cap', 110);
 const DRY = flag('dry'), GATE = !flag('no-gate');
 const WHO = process.env.SPEND_WHO || 'premade';
-const logFile = path.resolve(process.env.LIBRARY_DIR || '.', '_work/premake.log');
+const workDir = path.resolve(process.env.LIBRARY_DIR || '.', '_work');
+const logFile = path.join(workDir, 'premake.log');
+const MIN_FREE_GB = Number(process.env.PREMAKE_MIN_FREE_GB || 1);
+const freeGb = () => { try { const s = fs.statfsSync(workDir); return (s.bavail * s.bsize) / 1e9; } catch { return Infinity; } };
+const memoryMb = () => Math.round(process.memoryUsage().rss / 1048576);
 const say = (line: string) => { const l = `${new Date().toISOString().slice(0, 19)} ${line}`; console.log(l); try { fs.appendFileSync(logFile, l + '\n'); } catch { /* the log is a convenience */ } };
 
 type Pick = { id: string; bookId: string; chapter: number; n: number; score: number };
@@ -74,6 +80,11 @@ say(`${books.length} books, ${picks.length} pages chosen (${KINDS ? `pages with 
 if (DRY) { for (const p of picks.slice(0, 12)) console.log(' ', p.id, p.score.toFixed(1)); process.exit(0); }
 
 let next = 0, made = 0, had = 0, failed = 0, remade = 0, short = 0, stopped = '';
+// this process's own id, so `kill $(cat premake.pid)` reaches it (and not the pnpm or tsx process around it)
+if (!DRY) try { fs.writeFileSync(path.join(workDir, 'premake.pid'), String(process.pid)); } catch { /* a convenience */ }
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => { if (!stopped) { stopped = 'asked to stop'; say(`asked to stop: finishing the ${PAR} pages in hand`); } });
+const pulse = setInterval(() => say(`still going: ${line()}; page ${Math.min(next, picks.length)} of ${picks.length}; memory ${memoryMb()} MB; ${freeGb().toFixed(1)} GB free`), 10 * 60_000);
+pulse.unref();
 const line = () => `${made} made, ${had} already there, ${remade} made again, ${short} still short, ${failed} failed, $${spentUsd(WHO).toFixed(2)}`;
 
 /** Make (or make again) the page's lesson and wait for it. The lesson id, or null when it failed. */
@@ -91,6 +102,7 @@ async function worker() {
     if (!p || stopped) return;
     try {
       assertBudget(CAP, WHO);
+      if (freeGb() < MIN_FREE_GB) { stopped = `only ${freeGb().toFixed(1)} GB free on the disk`; return; }
       let r = await make(p, false);
       if (!r.id) { failed++; say(`FAILED ${p.id} (${line()})`); continue; }
       if (r.was === 'ready') had++; else made++;
@@ -114,5 +126,5 @@ async function worker() {
 await Promise.all(Array.from({ length: PAR }, worker));
 // lessons write their quiz a moment after they are saved: give the last ones time to finish
 await new Promise((r) => setTimeout(r, 15_000));
-say(`END ${line()}${stopped ? `; stopped: ${stopped}` : ''}`);
+say(`END ${line()}; memory ${memoryMb()} MB${stopped ? `; stopped: ${stopped}` : ''}`);
 process.exit(0);

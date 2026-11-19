@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Storage } from '@google-cloud/storage';
 import { Firestore, FieldPath } from '@google-cloud/firestore';
 import { config } from './config.js';
+import { FileMemo, type MemoFile } from './filememo.js';
 import { gcloudAuthClient } from './gemini.js';
 import type { ExperienceRecord } from '@living-book/scene';
 import type { StoryDoc } from './story/types.js';
@@ -377,7 +378,7 @@ export class LocalStore implements Store {
 export class CloudStore implements Store {
   private bucket;
   private db;
-  private memo = new Map<string, Promise<{ bytes: Buffer; mime: string } | null>>();
+  private memo = new FileMemo();
   private ready: Promise<void>;
   constructor(bucketName: string, databaseId: string) {
     // In local development the gcloud CLI token is used (see gemini.ts); on Cloud Run the service account is picked up automatically.
@@ -396,27 +397,31 @@ export class CloudStore implements Store {
     const file = fileName(name, mime);
     await this.bucket.file(this.objectPath(id, file)).save(bytes, { contentType: mime, resumable: false, metadata: { cacheControl: 'public, max-age=31536000, immutable' } });
     const url = `${config.publicBase}/api/files/${safeId(id)}/${file}`;
-    if (bytes.length <= MEMO_MAX) this.memo.set(url, Promise.resolve({ bytes, mime })); // serve what we just wrote without a round trip
+    if (bytes.length <= MEMO_MAX) this.memo.set(url, Promise.resolve({ bytes, mime }), bytes.length); // serve what we just wrote without a round trip
     return url;
   }
   async getFile(id: string, name: string) {
     const key = `${config.publicBase}/api/files/${safeId(id)}/${path.basename(name)}`;
-    let p = this.memo.get(key);
-    if (!p) {
-      p = (async () => {
-        try {
-          await this.ready;
-          const f = this.bucket.file(this.objectPath(id, path.basename(name)));
-          const [bytes] = await f.download();
-          const [meta] = await f.getMetadata();
-          if (bytes.length > MEMO_MAX) setTimeout(() => this.memo.delete(key), 30_000); // big media (story clips) is not kept
-          return { bytes, mime: meta.contentType ?? 'application/octet-stream' };
-        } catch { return null; }
-      })();
-      this.memo.set(key, p);
-      if (this.memo.size > 400) this.memo.delete(this.memo.keys().next().value!);
-    }
-    return p;
+    const kept = this.memo.get(key);
+    if (kept) return kept;
+    const reading = this.download(id, path.basename(name));
+    this.memo.set(key, reading);
+    const forget = (ms: number) => { setTimeout(() => { if (this.memo.get(key) === reading) this.memo.delete(key); }, ms).unref?.(); };
+    void reading.then((f) => {
+      if (!f) return forget(5_000); // a file that is not there yet may be written by another server a moment later
+      this.memo.sized(key, reading, f.bytes.length);
+      if (f.bytes.length > MEMO_MAX) forget(30_000); // big media (story clips) is not kept
+    });
+    return reading;
+  }
+  private async download(id: string, file: string): Promise<MemoFile | null> {
+    try {
+      await this.ready;
+      const f = this.bucket.file(this.objectPath(id, file));
+      const [bytes] = await f.download();
+      const [meta] = await f.getMetadata();
+      return { bytes, mime: meta.contentType ?? 'application/octet-stream' };
+    } catch { return null; }
   }
   async putRecord(rec: ExperienceRecord) {
     await this.ready;
@@ -612,7 +617,7 @@ export class CloudStore implements Store {
     await this.ready;
     if (!safeId(id)) return;
     await this.bucket.deleteFiles({ prefix: `experiences/${safeId(id)}/` });
-    for (const k of [...this.memo.keys()]) if (k.includes(`/api/files/${safeId(id)}/`)) this.memo.delete(k);
+    for (const k of this.memo.keys()) if (k.includes(`/api/files/${safeId(id)}/`)) this.memo.delete(k);
   }
   async deleteStory(id: string) { await this.ready; await this.db.collection('stories').doc(safeId(id)).delete(); await this.deleteFolder(id); }
   async deletePageEntries(storyId: string) { await this.ready; return this.deleteAll(() => this.db.collection('pageindex').where('storyId', '==', storyId)); }
