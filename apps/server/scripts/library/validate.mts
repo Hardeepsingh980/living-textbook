@@ -135,7 +135,10 @@ for (const { id, sb, entry, file } of jobs) {
         const fw = `${pw} f${k + 1}`;
         if (f.id !== `${p.id}-f${k + 1}` || f.pageId !== p.id || f.bookId !== id || f.chapter !== ref.n) err(fw, `bad id (${f.id})`);
         if (f.box.x + f.box.w > 1.0001 || f.box.y + f.box.h > 1.0001 || f.box.x < 0 || f.box.y < 0) err(fw, 'box outside the page');
-        if (Math.abs(f.box.w * p.w - f.w) > 2 || Math.abs(f.box.h * p.h - f.h) > 2) err(fw, `box ${(f.box.w * p.w).toFixed(0)}x${(f.box.h * p.h).toFixed(0)} px but crop ${f.w}x${f.h}`);
+        // a crop is cut from the page drawn at 1400 px or larger (hires.ts): at least the box's size on the page image,
+        // and of the box's shape
+        const bw = f.box.w * p.w, bh = f.box.h * p.h, s = f.w / bw;
+        if (f.w < bw - 2 || f.h < bh - 2 || Math.abs(f.h - s * bh) > 1.5 + 1.5 * s) err(fw, `box ${bw.toFixed(0)}x${bh.toFixed(0)} px but crop ${f.w}x${f.h}`);
         await fileOk(fw, f.imageUrl, { w: f.w, h: f.h });
         await fileOk(fw, f.thumbUrl);
         ours(`${fw} shows`, f.shows, 400);

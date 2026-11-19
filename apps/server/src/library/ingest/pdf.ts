@@ -34,7 +34,12 @@ export type RawImage = { data: Buffer; width: number; height: number };
 
 /** Reads the PPM (P6) files that pdftoppm writes: a short text header, then plain RGB bytes. */
 export function readPpm(file: string): RawImage {
-  const b = fs.readFileSync(file);
+  return parsePpm(fs.readFileSync(file), path.basename(file));
+}
+
+/** The same for a PPM held in memory (pdftoppm writing to its standard output). */
+export function parsePpm(b: Buffer, name = 'picture'): RawImage {
+  const file = name;
   let pos = 0;
   const isSpace = (c: number | undefined) => c === 10 || c === 32 || c === 13 || c === 9;
   const token = (): string => {
@@ -64,6 +69,33 @@ export async function renderPages(file: string, first: number, last: number, wid
     if (m) out.set(Number(m[1]), path.join(outDir, name));
   }
   for (let n = first; n <= last; n++) if (!out.has(n)) throw new Error(`pdftoppm made no picture for page ${n} of ${path.basename(file)}`);
+  return out;
+}
+
+/** Draws one page at `width` pixels wide (the visible page: the crop box) and returns it in memory. pdftoppm reads
+ *  the page straight from the PDF with -f/-l and writes the picture to its standard output: nothing is written to
+ *  disk, not even a temporary picture. */
+export async function renderPageRaw(file: string, page: number, width: number): Promise<RawImage> {
+  const { stdout } = await execFileP('pdftoppm', ['-cropbox', '-scale-to-x', String(width), '-scale-to-y', '-1', '-f', String(page), '-l', String(page), file],
+    { timeout: 180_000, maxBuffer: 512 * 1024 * 1024, encoding: 'buffer' });
+  return parsePpm(stdout, `page ${page} of ${path.basename(file)}`);
+}
+
+export type PageImage = { width: number; height: number; xppi: number; yppi: number };
+
+/** The raster pictures placed on one page (pdfimages -list), without their masks. Only the list is read: no picture
+ *  is taken out of the PDF. */
+export async function pageImages(file: string, page: number): Promise<PageImage[]> {
+  const { stdout } = await run('pdfimages', ['-list', '-f', String(page), '-l', String(page), file], 60_000);
+  const out: PageImage[] = [];
+  for (const line of stdout.split('\n').slice(2)) {
+    // page num type width height color comp bpc enc interp object ID x-ppi y-ppi size ratio
+    const c = line.trim().split(/\s+/);
+    // an inline picture has "[inline]" for its object and ID (one word, not two): x-ppi and y-ppi are read from the end
+    if (c.length < 13 || c[2] !== 'image') continue;
+    const width = Number(c[3]), height = Number(c[4]), xppi = Number(c[c.length - 4]), yppi = Number(c[c.length - 3]);
+    if (width > 0 && height > 0 && xppi > 0 && yppi > 0) out.push({ width, height, xppi, yppi });
+  }
   return out;
 }
 
