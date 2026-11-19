@@ -155,6 +155,12 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
     ptrs.current.delete(e.pointerId);
     if (ptrs.current.size) { startGesture(); return; }
     gesture.current = null;
+    // a double tap with a finger: phones do not all send dblclick for it (touch-action is none here)
+    if (g && many === 1 && !g.moved && e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('button, a')) {
+      const now = performance.now(), last = lastTap.current, p = local(e);
+      if (last && now - last.t < 320 && Math.hypot(p.x - last.x, p.y - last.y) < 40) { lastTap.current = null; touchDoubleAt.current = now; if (zr.current.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(2.4, p.x, p.y); return; }
+      lastTap.current = { t: now, x: p.x, y: p.y };
+    }
     // a quick sideways stroke on an unzoomed page turns it
     if (g && many === 1 && g.z0.s === 1 && g.moved) {
       const dx = g.mx - g.x0, dy = g.my - g.y0;
@@ -172,8 +178,11 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
   }, [zoomAt, fit, !!cur]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const touchDoubleAt = useRef(0);
   const onDouble = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button, a')) return;
+    if (performance.now() - touchDoubleAt.current < 600) return; // the finger's double tap was handled on pointerup
     const p = local(e);
     if (zr.current.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(2.4, p.x, p.y);
   };

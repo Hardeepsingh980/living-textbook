@@ -2,7 +2,8 @@
 import { createElement, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 
 export function navigate(url: string, replace = false) {
-  if (replace) history.replaceState(null, '', url); else history.pushState(null, '', url);
+  // leaving from inside an open sheet: its step in the history (components/a11y/useDialog.ts) becomes the new page
+  if (replace || (history.state as { lbDialog?: string } | null)?.lbDialog) history.replaceState(null, '', url); else history.pushState(null, '', url);
   window.dispatchEvent(new Event('lb:navigate'));
   document.querySelector('.app-main')?.scrollTo?.(0, 0);
 }

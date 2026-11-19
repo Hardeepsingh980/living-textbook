@@ -7,7 +7,7 @@
 .sb-clear { flex: none; width: 34px; height: 34px; min-height: 0; padding: 0; display: grid; place-items: center; background: none; color: var(--pencil-soft); border-radius: var(--rough-circle); }
 .sb-clear:hover { color: var(--marker); background: var(--paper-deep); }
 @media (pointer: coarse) { .sb-clear { width: 44px; height: 44px; margin-right: -8px; } }
-.sb-pop { position: absolute; z-index: 40; left: -2.5px; top: calc(100% + 8px); width: max(calc(100% + 5px), min(440px, calc(100vw - 32px))); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain;
+.sb-pop { position: absolute; z-index: 40; left: -2.5px; top: calc(100% + 8px); width: max(calc(100% + 5px), min(440px, calc(100vw - 32px))); max-height: min(70vh, 560px, calc(100dvh - 180px)); overflow-y: auto; overscroll-behavior: contain;
   background: var(--white); color: var(--pencil); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); padding: var(--space-2) 0; text-align: left; }
 .sb-pop[hidden] { display: none; }
 .hm-top-search .sb-pop, .app-top .sb-pop { left: auto; right: -2.5px; }
