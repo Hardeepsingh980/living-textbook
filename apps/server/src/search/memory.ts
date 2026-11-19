@@ -6,6 +6,7 @@
 //   figures()  the gallery, best simulations first
 import type { LibFigureKind, LibSubject } from '@living-book/scene';
 import { ROW, type IxBook, type IxConcept, type IxDoc, type IxFigure, type IxMeta, type IxType } from './ixfile.js';
+import { figureUrl } from '../library/figureurl.js';
 import { allowedEdits, editDistance, fold, nameTokens, prefixDistance, stem, words, isStop, type ParsedQuery, type FigureKindHint } from './text.js';
 
 export const TYPES: IxType[] = ['concept', 'figure', 'page', 'chapter', 'book'];
@@ -92,6 +93,9 @@ export class SearchIndex {
 
   constructor(meta: IxMeta, vectors: Int8Array) {
     this.version = meta.version; this.builtAt = meta.builtAt; this.dims = meta.dims; this.docs = meta.docs; this.paths = meta.paths ?? {};
+    // the index may be older than the last re-cut of the figures: their pictures get the current version on their
+    // address here, once, for everything that is answered from the index (results, suggestions, the gallery)
+    for (const d of this.docs) if (d.t === 'figure') { d.img = figureUrl(d.img); if (d.th) d.th = figureUrl(d.th); }
     this.vec = vectors; this.inv = 1 / meta.scale; this.rows = meta.rowDoc.length;
     this.rowDoc = Uint32Array.from(meta.rowDoc); this.rowKind = Uint8Array.from(meta.rowKind);
     for (const b of meta.books) this.books.set(b.id, b);

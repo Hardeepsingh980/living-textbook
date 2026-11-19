@@ -45,6 +45,7 @@ export const rel = {
  *  the live site (this is libUrl() with an empty PUBLIC_BASE). */
 export const URL_PREFIX = '/api/lib/files/';
 export const urlOf = (relPath: string) => `${URL_PREFIX}${relPath}`;
-export const relOfUrl = (url: string) => (url.startsWith(URL_PREFIX) ? url.slice(URL_PREFIX.length) : null);
+/** The file behind an address (a figure's address may carry a version: '...-f1.jpg?v=2'). */
+export const relOfUrl = (url: string) => (url.startsWith(URL_PREFIX) ? url.slice(URL_PREFIX.length).split(/[?#]/)[0]! : null);
 
 export const abs = (relPath: string) => path.join(HOME, relPath);

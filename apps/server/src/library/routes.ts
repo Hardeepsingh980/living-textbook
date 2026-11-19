@@ -29,6 +29,7 @@ import { runPipeline } from '../pipeline.js';
 import { userFromRequest } from '../auth.js';
 import { exempt, takeLessonQuota } from '../quota.js';
 import { libFiles, mimeOf, safeRel } from './files.js';
+import { FIGURES_VERSION } from './figureurl.js';
 import { Library, chapterNo, forShelves, isBookId, readPageId } from './catalog.js';
 import { LIBRARY_OWNER, PageLessons, follow, type Opened } from './lessons.js';
 import { LivePageVectors, PageMatcher } from './match.js';
@@ -98,9 +99,12 @@ export function mountLibrary(app: Hono) {
   app.get('/api/lib/files/*', async (c) => {
     const rel = safeRel(decodeURIComponent(c.req.path.slice('/api/lib/files/'.length)));
     if (!rel || !rel.startsWith('books/') || !/\.(jpg|jpeg|png|webp)$/i.test(rel)) return c.text('not found', 404);
-    const bytes = (inBucket ? small.get(rel) : undefined) ?? await libFiles.read(rel);
+    // a picture asked for with the current version (a figure cut again under the same name) is not answered from what
+    // this server kept under the bare name before the new picture was put in the bucket
+    const key = c.req.query('v') === String(FIGURES_VERSION) ? `${rel}?v=${FIGURES_VERSION}` : rel;
+    const bytes = (inBucket ? small.get(key) : undefined) ?? await libFiles.read(rel);
     if (!bytes) return c.text('not found', 404);
-    if (inBucket) { keepSmall(rel, bytes); return c.body(new Uint8Array(bytes), 200, { 'Content-Type': mimeOf(rel), 'Content-Length': String(bytes.length), 'Cache-Control': 'public, max-age=31536000, immutable' }); }
+    if (inBucket) { keepSmall(key, bytes); return c.body(new Uint8Array(bytes), 200, { 'Content-Type': mimeOf(rel), 'Content-Length': String(bytes.length), 'Cache-Control': 'public, max-age=31536000, immutable' }); }
     // on a developer's disk a file may be written again under the same name: the browser asks every time
     const etag = `"${createHash('sha1').update(bytes).digest('base64url').slice(0, 22)}"`;
     if ((c.req.header('if-none-match') ?? '').includes(etag)) return c.body(null, 304, { ETag: etag, 'Cache-Control': 'no-cache' });

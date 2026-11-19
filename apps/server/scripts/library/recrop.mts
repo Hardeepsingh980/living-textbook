@@ -28,6 +28,7 @@ import sharp from 'sharp';
 import type { LibBook, LibChapter, LibFigure } from '@living-book/scene';
 import { libFiles } from '../../src/library/files.js';
 import { hiCrops, HI_WIDTH, likeness, type HiCrop } from '../../src/library/ingest/hires.js';
+import { figureUrl } from '../../src/library/figureurl.js';
 import { checkManifest, type ChapterRange } from '../../src/library/ingest/manifest.js';
 import { bookWorkDir, rel, relOfUrl, WORK, rawZip } from '../../src/library/ingest/paths.js';
 import { pdfInfo, type PdfInfo } from '../../src/library/ingest/pdf.js';
@@ -157,6 +158,10 @@ async function doChapter(book: LibBook, src: Source, n: number, prog: Progress, 
       await libFiles.write(oldRel, c.jpeg);
       await libFiles.write(f.thumbUrl ? relOfUrl(f.thumbUrl)! : oldRel.replace(/\.jpg$/, '.t.webp'), c.thumb);
       f.w = c.w; f.h = c.h;
+      // the same name holds another picture now: its address gets the current version, so a browser that kept the old
+      // one asks again (raise FIGURES_VERSION in figureurl.ts before a run that cuts figures a second time)
+      f.imageUrl = figureUrl(f.imageUrl);
+      if (f.thumbUrl) f.thumbUrl = figureUrl(f.thumbUrl);
       recut++;
     }
   });

@@ -190,7 +190,7 @@ export function forShelves(cat: ShelfCatalog): ShelfCatalog {
 export function relOfFileUrl(url: string | undefined): string | null {
   if (!url) return null;
   const at = url.indexOf('/api/lib/files/');
-  const rel = at >= 0 ? url.slice(at + '/api/lib/files/'.length) : null;
+  const rel = at >= 0 ? url.slice(at + '/api/lib/files/'.length).split(/[?#]/)[0]! : null; // a figure's address may carry a version
   return rel && rel.startsWith('books/') && !rel.split('/').includes('..') ? rel : null;
 }
 
