@@ -110,7 +110,16 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
     stage('understand', 'start', { detail: 'reading every word, number and picture', model: config.models.extract.id });
     const t = Date.now();
     try {
-      const r = await withTimeout(generateJson<any>(extractRequest(hiresJpeg, language)), 40000, 'extraction');
+      const req = extractRequest(hiresJpeg, language);
+      let r: Awaited<ReturnType<typeof generateJson<any>>>;
+      try { r = await withTimeout(generateJson<any>(req), 40000, 'extraction'); }
+      catch (e: any) {
+        // a dense page can need a longer answer than the limit allows (the answer is then cut), and now and then an
+        // answer is not JSON at all: one more read, with more room
+        if (!/JSON/i.test(String(e?.message))) throw e;
+        console.warn('[understand] malformed JSON, reading again with more room:', String(e?.message).slice(0, 120));
+        r = await withTimeout(generateJson<any>({ ...req, maxTokens: 5000, temperature: 0.3, label: 'extract-retry' }), 40000, 'extraction retry');
+      }
       usages.push(r.usage);
       const x = r.json;
       const ex: Extraction = {
@@ -120,7 +129,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
       stage('understand', 'done', { ms: Date.now() - t, detail: `${ex.values.length} numbers, ${ex.worked.length} worked examples, ${ex.claims.length} facts`, model: r.usage.model });
       send({ type: 'extraction', data: ex, t: T() });
       return ex;
-    } catch (e: any) { stage('understand', 'error', { detail: String(e?.message || e) }); return undefined; }
+    } catch (e: any) { console.warn('[understand] the careful read failed:', String(e?.message || e).slice(0, 160)); stage('understand', 'error', { detail: String(e?.message || e) }); return undefined; }
   })();
   const earlyExtraction = config.extractEarly ? startExtraction() : undefined;
   earlyExtraction?.catch(() => {});
@@ -393,7 +402,22 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   let richScene: Scene | undefined;
   const verifyP = (async (): Promise<Verification | undefined> => {
     const ex = await extractionP;
-    if (!ex) { const v: Verification = (await backupVerdict(scene, { image: hiresJpeg })) ?? { status: 'unverified', checks: [], repaired: false, summary: 'The page could not be read in detail, so nothing was checked.' }; send({ type: 'verification', data: v, version: 1, t: T() }); return v; }
+    if (!ex) {
+      // The page could not be read in detail: each version is graded against the page image instead. The richer
+      // version is still the one the lesson opens into. (It used to be built, voiced and then dropped here, so a
+      // dense page whose careful read failed kept only its first draft.)
+      const graded = async (sc: Scene, version: number): Promise<Verification> => {
+        const v: Verification = (await backupVerdict(sc, { image: hiresJpeg })) ?? { status: 'unverified', checks: [], repaired: false, summary: 'The page could not be read in detail, so nothing was checked.' };
+        send({ type: 'verification', data: v, version, t: T() });
+        return v;
+      };
+      const v1 = await graded(scene, 1);
+      const rich = await richP;
+      if (!rich) return v1;
+      const v2 = await graded(rich, 2);
+      richScene = rich;
+      return v2;
+    }
     const r1 = await verifyScene(ex, scene, 1);
     scene = r1.scene;
     timings.ready = T();
