@@ -144,3 +144,8 @@
 .dash-btn .avatar.small { width: 30px; height: 30px; font-size: 14px; box-shadow: none; }
 @media (max-width: 560px) { .dash-btn span { display: none; } .dash-btn { padding: 4px; } }
 .try-note { flex-basis: 100%; font-size: 16px; margin-top: calc(-1 * var(--space-2)); }
+
+/* a finger, not a mouse: the account button and the tab chips are 44 px */
+/* the narrowest phones (360 px): the wordmark and three round buttons share the header without spilling over */
+@media (max-width: 380px) { .app-top { gap: var(--space-2); padding-left: var(--space-3); padding-right: var(--space-3); } .app-top .wordmark { font-size: 20px; gap: 8px; } }
+@media (pointer: coarse) { .me-btn { min-width: 44px; min-height: 44px; display: grid; place-items: center; } .tab-chip { min-height: 44px; } }

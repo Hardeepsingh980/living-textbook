@@ -74,6 +74,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 .link:hover { color: var(--marker-deep); }
 .round { width: 46px; height: 46px; padding: 0; display: grid; place-items: center; background: var(--white); color: var(--pencil); border: 2.5px solid var(--pencil); border-radius: var(--rough-circle); box-shadow: var(--shadow-sm); }
 .round.small { width: 42px; height: 42px; }
+.round, .seal { flex-shrink: 0; } /* a circle squeezed by a long title stops being a circle and a target */
 .round.big { width: 64px; height: 64px; background: var(--postit); border-width: 3px; box-shadow: var(--shadow); }
 .round:hover { transform: translate(1px, 1px) rotate(-3deg); box-shadow: 2px 2px 0 0 var(--pencil); }
 .round:active { transform: translate(3px, 3px); box-shadow: none; }
@@ -168,7 +169,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 
 /* contextual actions: a few paper pills, nothing more */
 .bottom { position: absolute; left: var(--space-3); right: var(--space-3); bottom: calc(var(--space-3) + var(--safe-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); z-index: 5; justify-items: center; }
-@media (max-width: 440px) { .caption { font-size: 17px; padding: 10px 14px; } .actions-row .pill { font-size: 16px; min-height: 42px; padding: 4px 10px; } .actions-row .round.big { width: 54px; height: 54px; } }
+@media (max-width: 440px) { .caption { font-size: 17px; padding: 10px 14px; } .actions-row .pill { font-size: 16px; min-height: 44px; padding: 4px 10px; } .actions-row .round.big { width: 54px; height: 54px; } }
 /* on a phone the top bar keeps room for the title: Save moves down beside Quiz */
 .narrow-only { display: none !important; }
 @media (max-width: 440px) {
@@ -307,3 +308,17 @@ code { background: var(--paper-deep); padding: 1px 6px; border-radius: 6px 2px 6
 .route-fail { max-width: 460px; display: grid; gap: var(--space-4); text-align: center; justify-items: center; }
 .route-fail h1 { font-size: 32px; }
 .route-fail-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: center; align-items: center; }
+
+/* a finger, not a mouse: every control is at least 44 px. Where a phone screen draws its buttons smaller to keep the
+   room (the lesson's top bar), the button keeps its look and its touch area reaches 44 px around it. */
+@media (pointer: coarse) {
+  .round.small { width: 44px; height: 44px; }
+  .seal { width: 44px; height: 44px; }
+  .secondary.small { min-height: 44px; }
+  .link { min-height: 44px; }
+  .wordmark { min-height: 44px; }
+  .chip { min-height: 44px; min-width: 44px; }
+  .top-bar .round, .top-bar .seal { position: relative; }
+  .top-bar .round::after, .top-bar .seal::after { content: ''; position: absolute; inset: -3px; }
+}
+@media (pointer: coarse) and (max-width: 440px) { .top-bar .round, .top-bar .round.small, .top-bar .seal { width: 40px; height: 40px; } }

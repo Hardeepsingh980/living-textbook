@@ -20,6 +20,7 @@ const BooksApp = named(() => import('./views/books/BooksApp'), 'BooksApp');
 const SearchApp = named(() => import('./views/search/SearchApp'), 'SearchApp');
 const SettingsView = named(() => import('./views/SettingsView'), 'SettingsView');
 const LegalView = named(() => import('./views/LegalView'), 'LegalView');
+const NotFoundView = named(() => import('./views/NotFoundView'), 'NotFoundView');
 import { isEmbed, embedKey, embedParent, embedLessonPath, embedScanPath, postToHost } from './lib/embed';
 import { AppShell, type Place } from './components/AppShell';
 import { SignInGate } from './components/SignInGate';
@@ -42,7 +43,8 @@ type Route =
   | { name: 'developers' } | { name: 'docs' } | { name: 'story'; id: string } | { name: 'newStory' }
   | { name: 'embedLesson'; id: string; fromScanner: boolean } | { name: 'embedScan' }
   // public places that own their sub-routes: the book library, the search and diagram gallery, the settings
-  | { name: 'books'; path: string } | { name: 'search'; path: string } | { name: 'settings'; path: string };
+  | { name: 'books'; path: string } | { name: 'search'; path: string } | { name: 'settings'; path: string }
+  | { name: 'notFound' };
 
 const LEGACY: Record<string, string> = { '/me': '/app/progress', '/library': '/app/library', '/reel': '/app/new/short', '/teach': '/app/new/chapter' };
 
@@ -66,7 +68,8 @@ function parseRoute(): Route {
   if (p === '/app/progress') return { name: 'progress' };
   if (p === '/app/new/short') return { name: 'newShort' };
   if (p === '/app/new/chapter') return { name: 'newChapter' };
-  return { name: 'home' };
+  if (p === '/' || p === '/index.html' || /^\/(privacy|terms|parents)$/.test(p)) return { name: 'home' }; // the legal pages are drawn before the switch
+  return { name: 'notFound' };
 }
 
 export function App() {
@@ -199,6 +202,7 @@ export function App() {
     case 'newShort': return shell('new', <NewJobView kind="short" />, 'Sign in to make short videos', 'A page in, a narrated short video out. Free with a Google account.');
     case 'newChapter': return shell('new', <NewJobView kind="chapter" />, 'Sign in to make chapter films', 'A chapter PDF in, a film for the class out. Free with a Google account.');
     case 'job': return shell('job', <JobView id={route.id} />, 'Sign in to see this video');
+    case 'notFound': return <NotFoundView />;
     default: return <><HomeView onScan={() => navigate(`/scan${location.search}`)} onPhoto={onPhoto} onOpen={(id) => navigate(`/x/${id}`)} />{sheet}</>;
   }
   }

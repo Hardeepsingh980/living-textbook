@@ -1,7 +1,7 @@
 // One short video or chapter film: its progress while it is being made (the reader may leave and come back; it keeps
 // going on the server), then the video, the parts and the questions for the class.
 import { useEffect, useRef, useState } from 'react';
-import { getJob, retryJob, deleteJob } from '../lib/api';
+import { getJob, retryJob, deleteJob, ApiError } from '../lib/api';
 import type { Job } from '../lib/types';
 import { Link, navigate } from '../lib/nav';
 import { Icon } from '../components/Icon';
@@ -28,13 +28,29 @@ export function JobView({ id }: { id: string }) {
         if (!alive.current) return;
         setJob(j);
         if (active(j)) void load();
-      } catch (e: any) { if (alive.current) { setError(String(e?.message || e)); window.setTimeout(() => { if (alive.current) void load(); }, 5000); } }
+      } catch (e: any) {
+        if (!alive.current) return;
+        // a video that is not there (or not this reader's) will not appear by asking again; a dropped connection may
+        const gone = e instanceof ApiError && (e.code === '404' || e.code === 'not-found' || e.code === '403');
+        setError(gone ? 'gone' : navigator.onLine === false ? 'offline' : 'failed');
+        if (!gone) window.setTimeout(() => { if (alive.current) void load(); }, 5000);
+      }
     };
     void load();
     return () => { alive.current = false; };
   }, [id]);
 
-  if (!job) return <div className="page enter-page">{error ? <p className="muted">{error}</p> : <div className="row-wait"><GeminiSpark state="thinking" size={30} /></div>}</div>;
+  if (!job) return (
+    <div className="page enter-page">
+      {error ? (
+        <div className="empty-card" role={error === 'gone' ? undefined : 'status'}>
+          <h2>{error === 'gone' ? 'We cannot find this video' : error === 'offline' ? 'You are offline' : 'This video did not load'}</h2>
+          <p className="muted">{error === 'gone' ? 'It may have been deleted, or it belongs to another account.' : 'We will try again in a moment. You can also come back later: the video keeps being made.'}</p>
+          <Link to="/app/library?tab=videos" className="secondary"><Icon name="back" size={18} /> Your videos</Link>
+        </div>
+      ) : <div className="row-wait"><GeminiSpark state="thinking" size={30} /></div>}
+    </div>
+  );
   const stages = STAGES[job.kind];
   const at = stages.findIndex((s) => s.key === job.stage);
   const pct = Math.round(jobProgress(job) * 100);

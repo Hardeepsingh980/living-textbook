@@ -16,15 +16,34 @@ export class Mixer {
   muted = false;
   onSpeechState?: (speaking: boolean, id: string | null) => void;
 
-  /** Call from a user gesture. Safe to call repeatedly. */
+  private made!: () => void;
+  /** Resolves once the audio context exists (after the reader's first tap or key on the page). */
+  private ready = new Promise<void>((r) => { this.made = r; });
+  whenReady() { this.unlock(); return this.ready; }
+  private waiting = false;
+  private decoder: OfflineAudioContext | null = null;
+
+  /** Call from a user gesture. Safe to call repeatedly. Called before the reader has touched the page (a lesson opened
+   *  from a link), it waits for their first tap or key instead: browsers refuse sound before that, and say so in the
+   *  console. Clips still load and decode meanwhile. */
   unlock() {
     if (!this.ctx) {
+      const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+      if (activation && !activation.hasBeenActive) {
+        if (!this.waiting) {
+          this.waiting = true;
+          const go = () => { for (const t of ['pointerdown', 'keydown', 'touchend'] as const) window.removeEventListener(t, go, true); this.unlock(); };
+          for (const t of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(t, go, true);
+        }
+        return;
+      }
       this.ctx = new (window.AudioContext || (window as any).webkitAudioContext)({ latencyHint: 'interactive' });
       this.master = this.ctx.createGain(); this.master.connect(this.ctx.destination);
       this.speechBus = this.ctx.createGain(); this.speechBus.connect(this.master);
       this.fxBus = this.ctx.createGain(); this.fxBus.gain.value = 0.5; this.fxBus.connect(this.master);
       this.ambBus = this.ctx.createGain(); this.ambBus.gain.value = 0.25; this.ambBus.connect(this.master);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.ctx?.resume().catch(() => {}); });
+      this.made();
     }
     if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     this.applyMute();
@@ -41,7 +60,8 @@ export class Mixer {
         const res = await fetch(url);
         const buf = await res.arrayBuffer();
         if (!this.ctx) this.unlock();
-        const buffer = await this.ctx!.decodeAudioData(buf);
+        // before the first tap there is no context to play in; a silent one can still decode (buffers work in any)
+        const buffer = await (this.ctx ?? (this.decoder ??= new OfflineAudioContext(1, 1, 48000))).decodeAudioData(buf);
         return { buffer, durationMs: Math.round(buffer.duration * 1000) };
       })();
       this.clips.set(id, p);
@@ -53,6 +73,13 @@ export class Mixer {
   async say(id: string, url: string): Promise<void> {
     this.unlock();
     const clip = await this.preload(id, url);
+    if (!this.ctx) {
+      // as before: the words play once the reader touches the page, unless they were stopped or newer words were
+      // asked for while waiting
+      const hushes = this.hushes, ticket = ++this.waiters;
+      await this.ready;
+      if (hushes !== this.hushes || ticket !== this.waiters) return;
+    }
     this.stopSpeech();
     const src = this.ctx!.createBufferSource();
     src.buffer = clip.buffer;
@@ -67,7 +94,10 @@ export class Mixer {
     });
   }
 
+  private hushes = 0;
+  private waiters = 0;
   stopSpeech() {
+    this.hushes++;
     if (this.current) { const c = this.current; try { c.src.onended = null; c.src.stop(); } catch { /* already stopped */ } c.resolve(); }
   }
   get speakingId() { return this.current?.id ?? null; }
@@ -121,8 +151,15 @@ export class Mixer {
   }
 
   /** Looping procedural ambience. */
+  private wantedAmbience: string | undefined;
+  private ambienceQueued = false;
   setAmbience(name: string | undefined) {
-    if (!this.ctx) return;
+    // before the first tap: remembered, and started with the sound (the last one asked for wins)
+    if (!this.ctx) {
+      this.wantedAmbience = name;
+      if (!this.ambienceQueued) { this.ambienceQueued = true; void this.ready.then(() => this.setAmbience(this.wantedAmbience)); }
+      return;
+    }
     const want = name && (AMBIENCE_PRESETS as readonly string[]).includes(name) ? name : null;
     if (this.ambience?.name === want) return;
     this.ambience?.stop(); this.ambience = null;
@@ -153,7 +190,7 @@ export class Mixer {
     this.ambience = { name: want, stop: () => { g.gain.setTargetAtTime(0.001, c.currentTime, 0.4); timers.forEach(clearTimeout); setTimeout(() => { nodes.forEach((n) => { try { (n as any).stop?.(); } catch { /* ok */ } n.disconnect(); }); g.disconnect(); }, 1500); } };
   }
 
-  destroy() { this.stopSpeech(); this.ambience?.stop(); this.ambience = null; }
+  destroy() { this.stopSpeech(); this.ambience?.stop(); this.ambience = null; this.wantedAmbience = undefined; }
 }
 
 export const mixer = new Mixer();

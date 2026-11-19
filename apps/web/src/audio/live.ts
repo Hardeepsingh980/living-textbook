@@ -99,6 +99,7 @@ export class LiveTutor {
   /** Start listening (asks for the microphone the first time). */
   async listen() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) await this.connect();
+    if (!mixer.ctx) await mixer.whenReady(); // the sound starts at the reader's first tap (see mixer.unlock)
     const ctx = mixer.ctx!;
     if (!this.mediaStream) {
       this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
@@ -148,6 +149,8 @@ export class LiveTutor {
   }
 
   private async onMessage(m: any) {
+    // sound waits, in order, for the reader's first tap (see mixer.unlock); the rest of the session does not
+    if (!mixer.ctx && (m.type === 'audio' || m.type === 'turnComplete')) await mixer.whenReady();
     const ctx = mixer.ctx!;
     switch (m.type) {
       case 'ready': this.sessionReady = true; this.setState(this.micOn ? 'listening' : 'ready'); break;
