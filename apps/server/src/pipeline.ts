@@ -13,6 +13,7 @@ import { settleVerdict, gradeLesson, gradeChecks, statusOf, extractionText, GRAD
 import { quizFor } from './quiz.js';
 import { triagePage, shouldRefuse, triageMessage, SHOW_KIND_AT } from './triage.js';
 import { compileTracking } from './tracking.js';
+import { griddedFigure } from './gridcrop.js';
 import { store } from './store.js';
 import { config } from './config.js';
 
@@ -142,7 +143,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
       if (partialSent === 0 && t.problem === null && t.kindP >= SHOW_KIND_AT) { partialSent = 1; send({ type: 'quick-partial', data: { kind: t.kind }, t: T() }); }
     }, (e) => console.warn('[triage] no answer:', String(e?.message || e).slice(0, 120)));
   }
-  const quickRead = (nudge: string, temperature: number, maxTokens = 700) => withTimeout(generateJson<any>({
+  const quickRead = (nudge: string, temperature: number, maxTokens = 700, limitMs = 20000) => withTimeout(generateJson<any>({
     model: 'quick', system: QUICK_SYSTEM, schema: QUICK_SCHEMA, parts: [imagePart(quickJpeg), { text: `Read this page.${nudge}` }],
     maxTokens, mediaResolution: 'low', temperature, label: 'quick', // 768 px + low: first token ≈1.4 s, done ≈2 s (measured 2026-10-10)
     onText: (so) => {
@@ -154,9 +155,17 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
       const n = Object.keys(got).length;
       if (n > partialSent) { partialSent = n; send({ type: 'quick-partial', data: got, t: T() }); }
     },
-  }), 20000, 'quick read');
+  }), limitMs, 'quick read');
+  // About one request in a hundred gets no answer at all, and a second one is answered at once. So the first try has
+  // 9 seconds (a normal answer takes 2 to 4), then the page is read again with the full time, instead of the lesson
+  // failing after 20 seconds.
+  const firstRead = () => quickRead('', 0.2, 700, 9000).catch((e: any) => {
+    if (!/timed out/i.test(String(e?.message))) throw e;
+    console.warn('[read] no answer in time, reading the page again');
+    return quickRead('', 0.2);
+  });
   let quickRes: Awaited<ReturnType<typeof quickRead>>;
-  try { quickRes = await Promise.race([quickRead('', 0.2), refused]); }
+  try { quickRes = await Promise.race([firstRead(), refused]); }
   catch (e: any) { if (!/JSON/i.test(String(e?.message))) throw e; console.warn('[read] malformed JSON, retrying once:', String(e?.message).slice(0, 120)); quickRes = await Promise.race([quickRead(' Answer with strictly valid JSON only: escape every quotation mark inside strings and never break a string across lines. If the page is busy, list only its six most important figures and its six largest text blocks.', 0.1, 1800), refused]); }
   quickDone = true;
   usages.push(quickRes.usage);
@@ -187,20 +196,8 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   const mainFig = quick.figures[0];
   if (mainFig) {
     try {
-      const [x0, y0, x1, y1] = mainFig.box;
-      const bw = Math.max(40, x1 - x0), bh = Math.max(40, y1 - y0);
-      const scale = Math.min(2, 900 / Math.max(bw, bh));
-      const crop = await sharp(pageJpeg).extract({ left: Math.max(0, x0), top: Math.max(0, y0), width: Math.min(page.w - Math.max(0, x0), bw), height: Math.min(page.h - Math.max(0, y0), bh) }).resize({ width: Math.round(bw * scale) }).png().toBuffer();
-      const cw = Math.round(bw * scale), ch = Math.round(bh * scale);
-      let g = '';
-      for (let i = 0; i <= 10; i++) {
-        const gx = Math.round((cw * i) / 10), gy = Math.round((ch * i) / 10);
-        g += `<line x1="${gx}" y1="0" x2="${gx}" y2="${ch}" stroke="#ff2d55" stroke-width="1" stroke-opacity="0.7"/><line x1="0" y1="${gy}" x2="${cw}" y2="${gy}" stroke="#ff2d55" stroke-width="1" stroke-opacity="0.7"/>`;
-        if (i < 10) g += `<text x="${gx + 3}" y="14" font-size="13" font-family="sans-serif" fill="#ff2d55">${Math.round((bw * i) / 10)}</text><text x="3" y="${gy + 15}" font-size="13" font-family="sans-serif" fill="#ff2d55">${Math.round((bh * i) / 10)}</text>`;
-      }
-      const grid = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${cw}" height="${ch}">${g}</svg>`);
-      const gridded = await sharp(crop).composite([{ input: grid, top: 0, left: 0 }]).jpeg({ quality: 85 }).toBuffer();
-      gridParts.push({ text: `Figure ${mainFig.id} ("${mainFig.label}") cropped, with a grid in anchor-relative units: x 0..${bw} left→right, y 0..${bh} top→bottom (grid lines every 10 %). Use these units for elements anchored to ${mainFig.id}.` }, imagePart(gridded));
+      const g = await griddedFigure(pageJpeg, page, mainFig.box);
+      if (g) gridParts.push({ text: `Figure ${mainFig.id} ("${mainFig.label}") cropped, with a grid in anchor-relative units: x 0..${g.bw} left→right, y 0..${g.bh} top→bottom (grid lines every 10 %). Use these units for elements anchored to ${mainFig.id}.` }, imagePart(g.jpeg));
     } catch (e: any) { console.warn('[build] grid crop failed', String(e?.message || e)); }
   }
   const sceneParts = [imagePart(pageJpeg), ...gridParts, { text: `Quick read of the page: ${JSON.stringify({ kind: quick.kind, subject: quick.subject, title: quick.title, gist: quick.gist })}\nCompose the LivingScene JSON now.` }];
