@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { parsePageId } from '@living-book/scene';
 import type { BookFacts, ChapterFacts, Facts, FigureFacts, PageFacts } from './data.js';
-import { ID_RE } from './data.js';
+import { ID_RE, visibleCatalog } from './data.js';
 import { plain } from './escape.js';
 import { LIBRARY_OWNER, SHOWCASE_LESSONS, showcaseStories } from './showcase-ids.js';
 
@@ -139,7 +139,7 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
   }
 
   if (top === '/books') {
-    const cat = await facts.catalog();
+    const cat = await visibleCatalog(facts);
     if (seg.length === 1) {
       const cls = Number(query.get('class'));
       if (Number.isInteger(cls) && cls >= 1 && cls <= 12) {
@@ -227,7 +227,7 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
     const m = /^(.+)-f(\d{1,3})$/.exec(fid);
     const pid = m ? parsePageId(m[1]!) : null;
     if (!m || !pid || !ID_RE.test(pid.bookId)) return notFound('Diagram');
-    const [cat, ch] = await Promise.all([facts.catalog(), facts.chapter(pid.bookId, pid.chapter)]);
+    const [cat, ch] = await Promise.all([visibleCatalog(facts), facts.chapter(pid.bookId, pid.chapter)]);
     const book = cat.books.get(pid.bookId);
     let fig: FigureFacts | undefined;
     for (const p of ch?.pages ?? []) { fig = p.figures.find((f) => f.id === fid); if (fig) break; }

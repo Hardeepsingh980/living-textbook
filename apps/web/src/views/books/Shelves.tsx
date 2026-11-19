@@ -1,14 +1,12 @@
 // The plain shelves: one bookcase of the library drawn flat, its books standing spine out on drawn wooden shelves, one
 // run per group of subjects. This is the library without 3D: the same plan, the same books in the same order, the
 // same actions. It is what a reader gets who asked for stillness or for the simple view, or whose device cannot
-// draw the hall. Books we host open; books not processed yet are pencilled in and do not open; books that are only
-// listed are marked so.
+// draw the hall. Books we host open; books not processed yet are pencilled in and do not open.
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Icon } from '../../components/Icon';
 import { Link } from '../../lib/nav';
 import { bookUrl, type ShelfBook } from '../../lib/books';
 import { wingOf, type Group, type Place, type Wing } from './plan';
-import { NARROW, SpineFace, isListed, isOpenable, lookOf, spineShape, spineWidth, useMedia } from './parts';
+import { NARROW, SpineFace, isOpenable, lookOf, spineShape, spineWidth, useMedia } from './parts';
 
 export function Shelves({ place, wings, onTake, taking, onPlace }: { place: Place; wings: Wing[]; onTake: (book: ShelfBook, el: HTMLElement) => void; taking?: string; onPlace: (p: Place) => void }) {
   const wing = wingOf(wings, place);
@@ -18,19 +16,15 @@ export function Shelves({ place, wings, onTake, taking, onPlace }: { place: Plac
     : [];
   return (
     <div className="bk-case">
-      <Case label={`${place.label}, ${wing?.title ?? 'books'}`} groups={place.groups} onTake={onTake} taking={taking} listed={wing?.kind === 'listed'} />
-      {wing?.kind === 'listed' ? <p className="bk-listed-note">We list these books with their chapters, so you can find lessons on the same topics. We never show their pages. Have your own copy? Scan a page and it comes alive.</p> : null}
+      <Case label={`${place.label}, ${wing?.title ?? 'books'}`} groups={place.groups} onTake={onTake} taking={taking} />
       {also.map(({ wing: w, place: p }) => (
-        <section key={w.id} className="bk-listed-wrap" aria-labelledby={`bk-also-${w.id}`}>
+        <section key={w.id} className="bk-also-wrap" aria-labelledby={`bk-also-${w.id}`}>
           <div className="bk-shelf-label">
             <h2 id={`bk-also-${w.id}`}>{w.title}</h2>
-            {w.kind === 'listed' ? <span className="bk-tag-listed"><Icon name="bookmark" size={16} /> Listed only</span> : null}
             <button type="button" className="link" onClick={() => onPlace(p)}>Go to this wing</button>
           </div>
-          <p className="bk-listed-note">{w.kind === 'listed'
-            ? 'We list these books with their chapters, so you can find lessons on the same topics. We never show their pages. Have your own copy? Scan a page and it comes alive.'
-            : w.blurb}</p>
-          <Case label={`${p.label}, ${w.title}`} groups={p.groups} onTake={onTake} taking={taking} listed={w.kind === 'listed'} bare={w.kind === 'listed'} />
+          {w.blurb ? <p className="bk-also-note">{w.blurb}</p> : null}
+          <Case label={`${p.label}, ${w.title}`} groups={p.groups} onTake={onTake} taking={taking} />
         </section>
       ))}
     </div>
@@ -62,8 +56,7 @@ function pack(groups: Group[], width: number, narrow: boolean): Item[][] {
   return rows.filter((r) => r.length);
 }
 
-/** `bare`: no bookends (a short run of books that needs no subjects). */
-function Case({ label, groups, onTake, taking, listed = false, bare = false }: { label: string; groups: Group[]; onTake: (b: ShelfBook, el: HTMLElement) => void; taking?: string; listed?: boolean; bare?: boolean }) {
+function Case({ label, groups, onTake, taking }: { label: string; groups: Group[]; onTake: (b: ShelfBook, el: HTMLElement) => void; taking?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const narrow = useMedia('(max-width: 600px)');
@@ -77,13 +70,13 @@ function Case({ label, groups, onTake, taking, listed = false, bare = false }: {
   }, []);
   const rows = useMemo(() => (width ? pack(groups, width, narrow) : []), [groups, width, narrow]);
   return (
-    <div ref={box} className={`bk-bookcase ${listed ? 'is-listed' : ''}`} role="group" aria-label={label}>
+    <div ref={box} className="bk-bookcase" role="group" aria-label={label}>
       <span className="bk-crown" aria-hidden="true" />
       {rows.map((row, r) => (
         <div key={r} className="bk-shelf">
           <ul className="bk-row">
             {row.map((it) => it.kind === 'end'
-              ? (bare ? null : <li key={it.key} className="bk-slot bk-end-slot"><h3 className="bk-end"><span>{it.label}</span><span className="bk-sr">, {it.count} {it.count === 1 ? 'book' : 'books'}</span></h3></li>)
+              ? <li key={it.key} className="bk-slot bk-end-slot"><h3 className="bk-end"><span>{it.label}</span><span className="bk-sr">, {it.count} {it.count === 1 ? 'book' : 'books'}</span></h3></li>
               : <li key={it.key} className="bk-slot" style={spineShape(it.book, it.last)}><Spine book={it.book} onTake={onTake} gone={taking === it.book.id} i={it.i} /></li>)}
           </ul>
           <span className="bk-board" aria-hidden="true" />
@@ -95,7 +88,7 @@ function Case({ label, groups, onTake, taking, listed = false, bare = false }: {
 
 function Spine({ book, onTake, gone, i }: { book: ShelfBook; onTake: (b: ShelfBook, el: HTMLElement) => void; gone: boolean; i: number }) {
   const look = lookOf(book).look;
-  const cls = `bk-spine look-${look} ${isListed(book) ? 'listed' : ''} ${gone ? 'is-gone' : ''}`;
+  const cls = `bk-spine look-${look} ${gone ? 'is-gone' : ''}`;
   const style = { '--i': i } as React.CSSProperties;
   const where = book.classLevel >= 1 ? `class ${book.classLevel}` : book.level || '';
   if (!isOpenable(book)) {
@@ -112,7 +105,7 @@ function Spine({ book, onTake, gone, i }: { book: ShelfBook; onTake: (b: ShelfBo
     e.preventDefault();
     onTake(book, e.currentTarget);
   };
-  const label = `${book.title}${book.series ? `, ${book.series}` : ''}, ${book.subjectLabel}${where ? `, ${where}` : ''}${isListed(book) ? '. Listed only.' : '.'} Open the book.`;
+  const label = `${book.title}${book.series ? `, ${book.series}` : ''}, ${book.subjectLabel}${where ? `, ${where}` : ''}. Open the book.`;
   return (
     <Link to={bookUrl(book.id)} className={cls} style={style} onClick={take} aria-label={label} title={book.title}>
       <SpineFace book={book} />

@@ -1,5 +1,5 @@
 // Painting a book's skin on a canvas: the real cover (a picture) or a cover we draw, a spine that matches it, the page
-// edges, and the mark of a book that is only listed or not here yet. Everything we letter ourselves uses the
+// edges, and the mark of a book that is not here yet. Everything we letter ourselves uses the
 // product's fonts and colours (theme.ts). No three.js in this file.
 import { contrast, cssOf, luminance, mixRgb, rgb, type Rgb, type Theme } from '../theme';
 import { dots, drawLines, fitText, hatch, seeded, strokeIcon, wobblyLine, wobblyPath, wobblyRect, type Ctx } from '../pencil';
@@ -173,7 +173,7 @@ function realCover(ctx: Ctx, r: Box, cover: CanvasImageSource, t: Theme, k: numb
 }
 
 /** A cover we draw: the pattern on a band and on a strip by the spine, the series, the title in marker, a glyph, the
- *  class in a circle. A listed book also gets a ribbon and a dashed frame, so it is told apart by shape, not colour. */
+ *  class in a circle. */
 export function drawnCover(ctx: Ctx, r: Box, look: BookLook, t: Theme, k: number, rnd: () => number) {
   const u = r.w / 100; // one hundredth of the cover's width
   const pattern = look.pattern ?? 'bands';
@@ -215,25 +215,7 @@ export function drawnCover(ctx: Ctx, r: Box, look: BookLook, t: Theme, k: number
     ctx.font = head((look.badge.length > 2 ? 7.5 : 10.5) * u); ctx.fillText(look.badge, 0, look.badgeLabel ? 2.6 * u : 0.5 * u);
     ctx.restore();
   }
-  if (look.state === 'listed') {
-    // a dashed frame inside the edge, a ribbon hanging from the top, and a tag that says so
-    ctx.save();
-    ctx.strokeStyle = t.marker; ctx.lineWidth = Math.max(1.2, 1.2 * u); ctx.setLineDash([4.5 * u, 3.5 * u]);
-    ctx.strokeRect(r.x + 11.5 * u, r.y + r.h * 0.18 + 3.5 * u, r.w - 15 * u, r.h * 0.82 - 7 * u);
-    ctx.restore();
-    const rx = r.x + r.w - 20 * u, rw = 10 * u, rh = r.h * 0.27;
-    ctx.beginPath(); ctx.moveTo(rx, r.y); ctx.lineTo(rx + rw, r.y); ctx.lineTo(rx + rw, r.y + rh); ctx.lineTo(rx + rw / 2, r.y + rh - 5 * u); ctx.lineTo(rx, r.y + rh); ctx.closePath();
-    ctx.fillStyle = t.marker; ctx.fill(); ctx.strokeStyle = t.pencil; ctx.lineWidth = Math.max(1.2, 1.2 * u); ctx.stroke();
-    const label = look.stateLabel || 'Listed only';
-    ctx.font = head(6.6 * u);
-    const tw = ctx.measureText(label).width + 7 * u, th = 11 * u, tx = r.x + r.w - 7 * u - tw, ty = r.y + r.h - 8.5 * u - th;
-    ctx.save();
-    ctx.translate(tx + tw / 2, ty + th / 2); ctx.rotate(-0.05);
-    wobblyPath(ctx, -tw / 2, -th / 2, tw, th, 4 * u, rnd, 0.3 * u);
-    ctx.fillStyle = t.white; ctx.fill(); ctx.strokeStyle = t.marker; ctx.lineWidth = Math.max(1.2, 1.3 * u); ctx.stroke();
-    ctx.fillStyle = t.markerDeep; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 0, 0.5 * u);
-    ctx.restore();
-  } else if (look.subjectLabel) {
+  if (look.subjectLabel) {
     ctx.fillStyle = cssOf(rgb(t.pencilSoft, t.white)); ctx.font = `400 ${6.2 * u}px ${t.fontBody}`; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
     ctx.fillText(look.subjectLabel, r.x + r.w - 7 * u, r.y + r.h - 7 * u, r.w * 0.5);
   }

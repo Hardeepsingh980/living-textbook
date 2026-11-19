@@ -63,6 +63,9 @@ export type PaperOptions = {
   side?: Side | 'double';
   /** 0 shows the flat colour, 1 the picture: fade a picture in when it arrives */
   reveal?: number;
+  /** 1: until its picture comes, the face is pencilled in (paper and light hatching) instead of a flat colour, so a
+   *  thing still loading looks unfinished on purpose, not broken. Needs `map` and `edges`. */
+  sketch?: number;
   /** false: the same brightness on every face (signs, shadows, the floor) */
   shaded?: boolean;
   fog?: boolean;
@@ -130,6 +133,7 @@ uniform vec4 uLine;
 uniform vec3 uTones;
 uniform float uOpacity;
 uniform float uReveal;
+uniform float uSketch;
 uniform vec4 uPool;
 uniform vec3 uWarm;
 uniform vec3 uDraw;
@@ -159,6 +163,10 @@ void main() {
   float alpha = uOpacity;
   float lineStrength = uLine.z;
   #ifdef P_MAP
+    // not here yet: paper with a few pencil strokes across it, the way the hall draws itself in
+    vec2 at = vFace.xy * 0.7071;
+    float strokes = stripes(at.x + at.y, 0.013, 0.14) * (0.7 + 0.3 * sin((at.x - at.y) * 41.0));
+    col = mix(col, mix(uPaper, uPencil, strokes * 0.36), uSketch);
     vec4 t = texture2D(map, vUv);
     col = mix(col, t.rgb, uReveal);
     alpha *= mix(1.0, t.a, uReveal);
@@ -249,7 +257,7 @@ void main() {
   gl_FragColor = vec4(col, alpha);
 }`;
 
-/** A paper material. Its `uniforms.uColor`, `uOpacity`, `uReveal` and `map` may be changed at any time. */
+/** A paper material. Its `uniforms.uColor`, `uOpacity`, `uReveal`, `uSketch` and `map` may be changed at any time. */
 export function paperMaterial(o: PaperOptions): ShaderMaterial {
   const defines: Record<string, string> = {};
   if (o.map !== undefined) defines.P_MAP = '';
@@ -268,6 +276,7 @@ export function paperMaterial(o: PaperOptions): ShaderMaterial {
       uColor: { value: new Vector3(...(o.color ?? [1, 1, 1])) },
       uOpacity: { value: o.opacity ?? 1 },
       uReveal: { value: o.reveal ?? 1 },
+      uSketch: { value: o.sketch ?? 0 },
       map: { value: o.map ?? null },
     },
     vertexShader: VERT, fragmentShader: FRAG,

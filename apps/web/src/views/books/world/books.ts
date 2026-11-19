@@ -1,7 +1,9 @@
 // The books of the hall: one small mesh each, standing face out on its shelf and leaning back a little. A book starts
-// as a flat colour (the colours the server took from its cover); its skin (cover, spine, page edges) is painted and
-// sent to the graphics chip when its bookcase comes near, nearest first, a few per frame, so covers stream in and
-// nothing stalls. Skins of bookcases far behind the reader are given back when there are too many.
+// pencilled in (paper, pencil edges, a few strokes: unfinished on purpose, never a flat block that reads as broken);
+// its skin (cover, spine, page edges) is painted and sent to the graphics chip when its picture has come, and fades
+// in over the sketch. Pictures are asked for in the order a reader needs them: the bookcase in front, then its
+// neighbours, then (bytes only, a few at a time, while nothing else waits) the rest of the hall. Skins of bookcases
+// far behind the reader are given back when there are too many; their bytes stay, so they come back at once.
 import { CanvasTexture, Group, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, Vector3, type ShaderMaterial, type Texture } from 'three';
 import { BoxBatch } from '../../../three/boxes';
 import { closedBookGeometry } from '../../../three/book/geometry';
@@ -10,10 +12,10 @@ import { drawSkin, skinColors } from '../../../three/book/skin';
 import { follow } from '../../../three/motion';
 import { PATTERN, paperMaterial, setPaperColor } from '../../../three/paper';
 import { makeCanvas } from '../../../three/pencil';
-import { colorsOf, type PictureLoader } from '../../../three/pictures';
+import { IDLE, colorsOf, prefetchPictures, type PictureLoader } from '../../../three/pictures';
 import type { Stage } from '../../../three/stage';
 import { rgb, type Rgb } from '../../../three/theme';
-import { SUBJECT_LOOK, bookHash, type ShelfBook } from '../../../lib/books';
+import { SUBJECT_LOOK, bookHash, isListed, shelfCover, type ShelfBook } from '../../../lib/books';
 import type { BookDims, Place } from '../plan';
 import { DIM, turn, type HallPlan, type Segment } from './hall';
 
@@ -34,22 +36,20 @@ export type Placement = {
   taken: boolean;
 };
 
-const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
 /** How the 3D toolkit should draw a library book. */
 export function lookOf(b: ShelfBook): BookLook {
   const subject = SUBJECT_LOOK[b.subject] ?? SUBJECT_LOOK.science;
-  const listed = b.source === 'catalogue';
+  // a book we would only list (none unless the server lists them) wears a cover we draw, never its publisher's
+  const listed = isListed(b);
   return {
     id: b.id, title: b.title, spineTitle: b.spineTitle, series: b.series || b.publisher || undefined,
-    imprint: listed ? (b.series ? initials(b.series) : undefined) : b.publisher || undefined,
+    imprint: b.publisher || undefined,
     badge: b.classLevel >= 1 ? String(b.classLevel) : undefined, badgeLabel: 'Class',
     subjectLabel: b.subjectLabel, pattern: subject.look as BookLook['pattern'], glyph: subject.glyph,
     colors: listed ? undefined : b.coverColors,
-    state: listed ? 'listed' : b.ready ? 'ready' : 'soon',
+    state: b.ready || listed ? 'ready' : 'soon',
   };
 }
-/** The address of a book's cover picture for a shelf: the small one when the server has it. */
-export const shelfCover = (b: ShelfBook) => (b.source === 'catalogue' ? undefined : b.coverThumbUrl || b.coverUrl);
 
 export class Shelves {
   readonly group = new Group();
@@ -66,6 +66,9 @@ export class Shelves {
   private live = 0;
   /** a skin became visible, or a book moved: the screen may want to know */
   onChange: (() => void) | null = null;
+  /** skins are lettered with the app's fonts: they are painted once the fonts are here (pictures load before that) */
+  canPaint = false;
+  private rest = false;
 
   constructor(private stage: Stage, private hall: HallPlan, frames: Matrix4[], private pictures: PictureLoader, private opts: { skinScale: number; maxSkins: number }) {
     this.skinScale = opts.skinScale;
@@ -83,7 +86,7 @@ export class Shelves {
         const book = slot.book, dims = slot.dims, look = lookOf(book);
         const colors = skinColors(look, stage.theme);
         const ghost = look.state === 'soon';
-        const material = paperMaterial({ shared: stage.shared, map: null, edges: 'face', reveal: 0, color: colors.flat, transparent: ghost, depthWrite: true });
+        const material = paperMaterial({ shared: stage.shared, map: null, edges: 'face', reveal: 0, sketch: 1, color: colors.flat, transparent: ghost, depthWrite: true });
         if (ghost) material.uniforms.uOpacity!.value = 0.55;
         const mesh = new Mesh(closedBookGeometry(dims), material);
         // most books stand straight; now and then one is turned a little, as if someone put it back in a hurry
@@ -161,6 +164,12 @@ export class Shelves {
     this.wanted = this.list.filter((p) => p.skin !== 'ready' && near(p) <= span).sort((a, b) => near(a) - near(b) || a.order - b.order);
     for (const p of this.wanted) if (p.skin === 'none') { p.skin = 'wanted'; this.fetch(p, near(p)); }
     if (this.wanted.length) this.stage.loop.invalidate();
+    // the rest of the hall, nearest first, as work for later: only the bytes, so a bookcase reached later is drawn
+    // at once (asked for once; the queue runs them while nothing more urgent waits)
+    if (!this.rest) {
+      this.rest = true;
+      prefetchPictures(this.list.filter((p) => near(p) > span && p.look.state === 'ready').sort((a, b) => near(a) - near(b) || a.order - b.order).map((p) => shelfCover(p.book)), IDLE);
+    }
     // too many skins held: the ones farthest behind the reader go back to flat colour
     if (this.live > this.opts.maxSkins) {
       const far = this.list.filter((p) => p.skin === 'ready' && near(p) > span * 1.6).sort((a, b) => near(b) - near(a));
@@ -180,6 +189,7 @@ export class Shelves {
   }
   /** Paint at most one waiting skin whose picture has come. True while some are still waiting. */
   private paint(): boolean {
+    if (!this.canPaint) return false;
     const i = this.wanted.findIndex((p) => p.skin === 'wanted' && this.covers.has(p.id));
     if (i >= 0) {
       const p = this.wanted.splice(i, 1)[0]!;
@@ -194,7 +204,8 @@ export class Shelves {
       p.texture = tex; p.skin = 'ready'; this.live++;
       p.material.uniforms.map!.value = tex;
       const u = p.material.uniforms.uReveal!;
-      this.stage.motion.to(0.26, (k) => { u.value = k; });
+      // a short fade from the sketch to the cover (none when the reader wants stillness: motion.speed is 0)
+      this.stage.motion.to(0.3, (k) => { u.value = k; });
       this.onChange?.();
     }
     return this.wanted.some((p) => p.skin === 'wanted' && this.covers.has(p.id));

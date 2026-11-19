@@ -4,6 +4,11 @@
 import { caseInnerWidth, colsFor, packShelves, type Place, type Row, type Wing } from '../plan';
 
 /** The parts of a bookcase, in metres. */
+/** A reader who has not chosen a bookcase arrives at this one (the sixth: a middle class of the school books). */
+export const HALL_FIRST = 5;
+/** The bookcase a reader arrives at: theirs, or HALL_FIRST in shelf order (every place of every wing has one). */
+export const arrivalCaseOf = <T,>(places: T[], mine: T | null | undefined): T | undefined => mine ?? places[Math.min(places.length - 1, HALL_FIRST)];
+
 export const DIM = {
   side: 0.025,     // a side panel
   board: 0.024,    // a shelf

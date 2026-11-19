@@ -1,11 +1,10 @@
 // One book, opened: its cover, what it is, its chapters, and the figures in it that work best as a simulation.
-// A commercial book shows its chapters and topics (each topic is a search) and a way to scan the reader's own copy.
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Link, navigate } from '../../lib/nav';
-import { NotFound, bookUrl, firstPageUrl, getBook, pageUrl, peekBook, type BookView } from '../../lib/books';
+import { NotFound, bookUrl, firstPageUrl, getBook, isListed, pageUrl, peekBook, type BookView } from '../../lib/books';
 import { parsePageId } from '@living-book/scene';
-import { Cover, Failed, Loading, isListed, levelOf } from './parts';
+import { Cover, Failed, Loading, levelOf } from './parts';
 import { backToShelf } from './view';
 
 export function BookPage({ bookId }: { bookId: string }) {
@@ -45,16 +44,15 @@ export function BookPage({ bookId }: { bookId: string }) {
       </nav>
 
       <section className="bk-book-hero">
-        <div className={`bk-book-cover ${listed ? 'listed' : ''}`}>
+        <div className="bk-book-cover">
           <span className="bk-tape" aria-hidden="true" />
           <Cover book={book} eager />
-          {listed ? <span className="bk-tag-listed on-cover"><Icon name="bookmark" size={16} /> Listed only</span> : null}
         </div>
         <div className="bk-book-info">
           <span className="bk-postit">{book.subjectLabel}{levelOf(book) ? <> &middot; {levelOf(book)}</> : null}</span>
           <h1>{book.title}<span className="marker-dot">.</span></h1>
           <p className="bk-book-by">{byline(book)}</p>
-          {listed ? <ListedNote book={book} />
+          {listed ? null
             : book.ready ? (
               <>
                 <p className="bk-lede">{book.chapters.length} chapters, {book.pageCount} pages. Open any page and bring it alive: it turns into a lesson you can watch, ask about and try.</p>
@@ -111,21 +109,6 @@ export function BookPage({ bookId }: { bookId: string }) {
 function byline(b: BookView) {
   const seen = new Set<string>();
   return [b.series, b.authors?.join(', '), b.publisher].filter((x): x is string => !!x).filter((x) => { const k = x.toLowerCase().replace(/[^a-z]/g, ''); if (seen.has(k)) return false; seen.add(k); return true; }).join(' · ');
-}
-
-function ListedNote({ book }: { book: BookView }) {
-  return (
-    <>
-      <div className="bk-listed-card">
-        <p><b>We list this book. We do not show its pages.</b> Its chapters and topics are below. Each topic finds lessons and diagrams on the same idea.</p>
-        <p>Have your own copy? Scan any page and it comes alive.</p>
-      </div>
-      <div className="bk-book-actions">
-        <Link to="/scan" className="primary big"><Icon name="camera" size={26} /> Scan my copy</Link>
-      </div>
-      <p className="bk-credit">{book.title} is a book by {book.series || book.publisher}{book.publisher && book.series ? `, published by ${book.publisher}` : ''}. The name belongs to its publisher. The cover above is drawn by us.</p>
-    </>
-  );
 }
 
 /** Whose book this is, the licence it is shown under, and where the original is. All of it comes from the book. */

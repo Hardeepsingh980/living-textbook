@@ -67,7 +67,7 @@ export function Flight({ req, landed, onLand, onGone }: { req: FlightRequest; la
           <span className="bk-fpage-head">Contents</span>
           <ol>{chapters.map((c) => <li key={c.n}><span>{c.n}</span>{c.title}</li>)}</ol>
         </div>
-        <div className={`bk-fface bk-fspine bk-spine look-${look} ${book.source === 'catalogue' ? 'listed' : ''}`}><SpineFace book={book} /></div>
+        <div className={`bk-fface bk-fspine bk-spine look-${look}`}><SpineFace book={book} /></div>
         <div ref={cover} className="bk-fcover">
           <div className="bk-fcover-front"><Cover book={book} eager /></div>
           <div className="bk-fcover-inside"><span>From the class {book.classLevel} shelf</span></div>

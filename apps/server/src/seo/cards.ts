@@ -12,7 +12,7 @@ import path from 'node:path';
 import sharp, { type OverlayOptions } from 'sharp';
 import { parsePageId } from '@living-book/scene';
 import type { BookFacts, Facts } from './data.js';
-import { ID_RE } from './data.js';
+import { ID_RE, visibleCatalog } from './data.js';
 import { plain } from './escape.js';
 import { bookName, STATIC_CARDS } from './meta.js';
 import { TtlCache } from './cache.js';
@@ -248,7 +248,7 @@ export async function cardSpecFor(rest: string, facts: Facts): Promise<{ spec: C
 
   const bookId = m[3] ?? m[4];
   if (bookId) {
-    const book = (await facts.catalog()).books.get(bookId);
+    const book = (await visibleCatalog(facts)).books.get(bookId);
     if (!book) return home();
     // a hosted book shows its own cover; a listed book never shows its publisher's
     const cover = book.source !== 'catalogue' ? await facts.cover(book.id) : null;
@@ -266,7 +266,7 @@ export async function cardSpecFor(rest: string, facts: Facts): Promise<{ spec: C
     const fm = m[7] ? /^(.+)-f(\d{1,3})$/.exec(m[7]) : null;
     const pid = parsePageId(fm ? fm[1]! : pageOrFig);
     if (!pid || !ID_RE.test(pid.bookId)) return home();
-    const [cat, ch] = await Promise.all([facts.catalog(), facts.chapter(pid.bookId, pid.chapter)]);
+    const [cat, ch] = await Promise.all([visibleCatalog(facts), facts.chapter(pid.bookId, pid.chapter)]);
     const book = cat.books.get(pid.bookId);
     const page = ch?.pages.find((p) => p.n === pid.n);
     if (!book || !ch || !page) return home();

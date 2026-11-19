@@ -14,7 +14,7 @@ import { createStage, type Stage } from '../../../three/stage';
 import type { Tier } from '../../../three/support';
 import { caseInnerWidth, type Place, type Wing } from '../plan';
 import { Shelves, type Placement } from './books';
-import { DIM, nearestCase, planHall, turn, type HallPlan, type Segment } from './hall';
+import { DIM, HALL_FIRST, nearestCase, planHall, turn, type HallPlan, type Segment } from './hall';
 import { Hero } from './hero';
 import { buildScenery, type Scenery } from './scenery';
 import { DustBeam } from '../../../three/ambient';
@@ -113,7 +113,7 @@ export class World {
       if (opts.intro && !this.calm) { this.cam.zoom = 0.62; this.cam.angle = start.angle - 0.5; this.goTo(start.cas!.place.key, { seconds: 1.9 }); }
     } else {
       this.view = 'hall';
-      const first = this.hall.cases[Math.min(this.hall.cases.length - 1, 5)] ?? this.hall.cases[0];
+      const first = this.hall.cases[Math.min(this.hall.cases.length - 1, HALL_FIRST)] ?? this.hall.cases[0];
       this.current = first ?? null;
       this.cam = { angle: first?.angle ?? 0, dist: 2, y: 1, zoom: 1 };
     }
@@ -124,7 +124,7 @@ export class World {
     this.offs.push(this.stage.loop.add((dt) => this.tick(dt)));
     this.wantSkins();
     // the lettering needs the handwritten fonts; the hall is drawn without it until they are here
-    void fontsReady([`700 32px ${this.stage.theme.fontHead}`, `400 32px ${this.stage.theme.fontBody}`]).then(() => { if (!this.disposed) { this.scenery.letter(); this.lettered = true; this.wantSkins(); } });
+    void fontsReady([`700 32px ${this.stage.theme.fontHead}`, `400 32px ${this.stage.theme.fontBody}`]).then(() => { if (!this.disposed) { this.scenery.letter(); this.lettered = true; this.shelves.canPaint = true; this.wantSkins(); } });
     this.stage.loop.invalidate();
     this.wake();
     this.listenTilt();
@@ -212,6 +212,7 @@ export class World {
     const skinScale = clamp(Math.round(((bookPx * dpr) / 188) * 4) / 4, 0.75, this.stage.tier === 'full' ? 1.5 : 1);
     this.shelves = new Shelves(this.stage, this.hall, this.scenery.frames, this.pictures, { skinScale, maxSkins: this.stage.tier === 'full' ? (this.compact ? 72 : 110) : 48 }); // about 0.4 MB of picture memory each on a phone
     this.shelves.onChange = () => this.ev.onFrame?.();
+    this.shelves.canPaint = this.lettered;
     this.stage.scene.add(this.shelves.group);
     if (this.lettered) this.scenery.letter();
   }
@@ -426,7 +427,7 @@ export class World {
   private wantSkinsSoon() { const now = performance.now(); if (now - this.skinsAt > 180) this.wantSkins(); }
   private wantSkins() {
     this.skinsAt = performance.now();
-    if (!this.lettered) return; // spines and drawn covers are lettered: they wait for the fonts
+    // the pictures are asked for at once; spines and drawn covers are lettered, so painting waits for the fonts
     this.shelves.want(this.cam.angle, this.cam.zoom > 0.3 ? (this.stage.tier === 'full' ? 4 : 2) : 1);
   }
 

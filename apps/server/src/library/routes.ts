@@ -1,7 +1,8 @@
 // The book library's API. Everything here is public and read-only except making a lesson for a page.
 //
 //   GET  /api/lib/files/<path>              a file of the library (page image, thumbnail, figure crop, cover)
-//   GET  /api/books                         every book on the shelves, with chapter titles (LibCatalog)
+//   GET  /api/books                         every book on the shelves, with chapter titles (LibCatalog; no chapter
+//                                           summaries or topics: GET /api/books/:bookId has them)
 //   GET  /api/books/:bookId                 one book (LibBook) with `bestFigures`, its best figures for a simulation
 //   GET  /api/books/:bookId/chapters/:n     one chapter with its pages and figures (LibChapter)
 //   GET  /api/books/pages/:pageId           one page (LibPage) with `text`, its neighbours `prev` and `next`, and
@@ -14,6 +15,9 @@
 // Pages and figures carry `lessonId` when their page already has its lesson. A book that is on the shelves of more
 // than one class carries `classLevels`. Types are in packages/scene/src/library.ts; the file layout is in files.ts;
 // reading and keeping the files is in catalog.ts; the one-lesson-per-page rule is in lessons.ts.
+//
+// Listed-only books (catalogue/books.json: other publishers' books we list, never host) are off unless the server
+// runs with LISTED_BOOKS=1: then they are in GET /api/books; without it they are in no answer and their address is 404.
 import type { Context, Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { createHash } from 'node:crypto';
@@ -25,7 +29,7 @@ import { runPipeline } from '../pipeline.js';
 import { userFromRequest } from '../auth.js';
 import { exempt, takeLessonQuota } from '../quota.js';
 import { libFiles, mimeOf, safeRel } from './files.js';
-import { Library, chapterNo, isBookId, readPageId } from './catalog.js';
+import { Library, chapterNo, forShelves, isBookId, readPageId } from './catalog.js';
 import { LIBRARY_OWNER, PageLessons, follow, type Opened } from './lessons.js';
 import { LivePageVectors, PageMatcher } from './match.js';
 import { indexFiles } from '../search/ixhome.js';
@@ -103,7 +107,7 @@ export function mountLibrary(app: Hono) {
     return c.body(new Uint8Array(bytes), 200, { 'Content-Type': mimeOf(rel), 'Content-Length': String(bytes.length), 'Cache-Control': 'no-cache', ETag: etag });
   });
 
-  app.get('/api/books', async (c) => sendJson(c, await library.catalog(), AGE));
+  app.get('/api/books', async (c) => sendJson(c, forShelves(await library.catalog()), AGE));
 
   /** Is this photo a page of a library book? Asked by the scanner beside the story match; a few dozen a minute. */
   void pageVectors.start();

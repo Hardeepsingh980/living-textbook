@@ -1,53 +1,104 @@
 // Loading pictures for textures: a few at a time, the most wanted first, made small while they are decoded (a cover
 // that is 1,400 pixels wide is never held at that size), and remembered so nothing is fetched twice.
+//
+// Every request goes through one queue for the whole page (`pictureBytes`), so a bookcase never starts a hundred
+// downloads at once: at most AT_ONCE run, the lowest priority number first, and work for later (priority IDLE and up)
+// runs only while the line is otherwise quiet. The bytes are kept for the visit (a cover thumbnail is a few kB), so a
+// bookcase seen again, or a library window opened again, is drawn without asking the network.
 // No three.js in this file.
 
 export type Picture = (ImageBitmap | HTMLImageElement) & { width: number; height: number };
-type Job = { url: string; maxW: number; priority: number; resolve: (p: Picture) => void; reject: (e: unknown) => void; gone?: boolean };
+
+/** Requests that may run at once; work for later uses at most IDLE_AT_ONCE of them. */
+const AT_ONCE = 6, IDLE_AT_ONCE = 2;
+/** Priorities from this number up are work for later: the rest of the library, after what the reader sees. */
+export const IDLE = 100;
+/** How many bytes of pictures are kept for the visit. */
+const KEEP_BYTES = 24 * 1024 * 1024;
+
+type Fetch = { url: string; priority: number; resolve: (b: Blob) => void; reject: (e: unknown) => void };
+const waiting = new Map<string, Fetch>();
+const kept = new Map<string, Promise<Blob>>();
+const sizes = new Map<string, number>();
+let running = 0, keptBytes = 0;
+
+/** The bytes of a picture, through the one queue. Asking again for a picture that is waiting moves it up when the
+ *  new priority is more urgent. A failure is not remembered. */
+export function pictureBytes(url: string, priority = 0): Promise<Blob> {
+  const job = waiting.get(url);
+  if (job && priority < job.priority) job.priority = priority;
+  let p = kept.get(url);
+  if (!p) {
+    p = new Promise<Blob>((resolve, reject) => { waiting.set(url, { url, priority, resolve, reject }); });
+    kept.set(url, p);
+    p.then((b) => { sizes.set(url, b.size); keptBytes += b.size; trim(); }, () => { kept.delete(url); });
+    queueMicrotask(pump); // pictures asked for together are sorted together
+  } else {
+    kept.delete(url); kept.set(url, p); // most recently wanted last: the oldest go first when there are too many
+  }
+  return p;
+}
+/** Fetch these pictures ahead of time, in this order, from `priority` on (bytes only: nothing is decoded). */
+export function prefetchPictures(urls: (string | undefined)[], priority = 0) {
+  urls.forEach((u, i) => { if (u) void pictureBytes(u, priority + i * 0.001).catch(() => {}); });
+}
+/** Pictures still waiting that match `drop` are given up (the reader moved on). */
+export function forgetPictures(drop: (url: string) => boolean) {
+  for (const [url, job] of waiting) if (drop(url)) { waiting.delete(url); kept.delete(url); job.reject(new Error('not needed any more')); }
+}
+
+function pump() {
+  while (running < AT_ONCE && waiting.size) {
+    let next: Fetch | null = null;
+    for (const j of waiting.values()) if (!next || j.priority < next.priority) next = j;
+    if (!next || (next.priority >= IDLE && running >= IDLE_AT_ONCE)) return;
+    waiting.delete(next.url);
+    running++;
+    const job = next;
+    fetch(job.url).then((res) => { if (!res.ok) throw new Error(`picture ${res.status}`); return res.blob(); })
+      .then(job.resolve, job.reject).finally(() => { running--; pump(); });
+  }
+}
+function trim() {
+  for (const [url, p] of kept) {
+    if (keptBytes <= KEEP_BYTES) return;
+    const n = sizes.get(url);
+    if (n === undefined) continue; // still loading
+    kept.delete(url); sizes.delete(url); keptBytes -= n; void p;
+  }
+}
 
 export class PictureLoader {
-  private queue: Job[] = [];
-  private running = 0;
   private done = new Map<string, Promise<Picture>>();
-  constructor(private atOnce = 4) {}
+  private mine = new Set<string>();
+  /** `atOnce` is kept for older callers: the page-wide queue decides how many requests run. */
+  constructor(_atOnce = 4) {}
 
   /** A picture at most `maxW` pixels wide. Lower `priority` numbers load first. A failure is not remembered. */
   load(url: string, maxW: number, priority = 0): Promise<Picture> {
     const key = `${maxW}|${url}`;
     let p = this.done.get(key);
     if (!p) {
-      p = new Promise<Picture>((resolve, reject) => { this.queue.push({ url, maxW, priority, resolve, reject }); this.pump(); });
+      this.mine.add(url);
+      p = decodePicture(url, maxW, priority);
       this.done.set(key, p);
       p.catch(() => this.done.delete(key));
-    }
+    } else pictureBytes(url, priority).catch(() => {}); // asked again, maybe more urgently: move it up if it waits
     return p;
   }
-  /** Pictures still waiting that match `drop` are given up (the reader moved on). */
-  forget(drop: (url: string) => boolean) {
-    this.queue = this.queue.filter((j) => { if (!drop(j.url)) return true; j.gone = true; j.reject(new Error('not needed any more')); return false; });
-  }
-  /** Let go of what was loaded (bitmaps hold memory until they are closed). */
+  /** Pictures of this loader still waiting that match `drop` are given up (the reader moved on). */
+  forget(drop: (url: string) => boolean) { forgetPictures((u) => this.mine.has(u) && drop(u)); }
+  /** Let go of what was decoded (bitmaps hold memory until they are closed). The bytes stay for the visit. */
   dispose() {
     for (const p of this.done.values()) void p.then((pic) => { if ('close' in pic) pic.close(); }, () => {});
-    this.done.clear(); this.queue = [];
-  }
-
-  private pump() {
-    while (this.running < this.atOnce && this.queue.length) {
-      this.queue.sort((a, b) => a.priority - b.priority);
-      const job = this.queue.shift()!;
-      this.running++;
-      fetchPicture(job.url, job.maxW).then(job.resolve, job.reject).finally(() => { this.running--; this.pump(); });
-    }
+    this.done.clear(); this.mine.clear();
   }
 }
 
-async function fetchPicture(url: string, maxW: number): Promise<Picture> {
+async function decodePicture(url: string, maxW: number, priority: number): Promise<Picture> {
+  const blob = await pictureBytes(url, priority);
   if (typeof createImageBitmap === 'function') {
     try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`picture ${res.status}`);
-      const blob = await res.blob();
       // made small when it is larger than wanted, never larger than it is (an enlarged picture is only a blurred one)
       const full = await createImageBitmap(blob);
       if (full.width <= maxW) return full;
@@ -55,8 +106,10 @@ async function fetchPicture(url: string, maxW: number): Promise<Picture> {
     } catch { /* an old browser, or a picture it cannot read this way: the <img> way below */ }
   }
   const img = new Image();
-  img.decoding = 'async'; img.crossOrigin = 'anonymous';
-  await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = () => reject(new Error('picture did not load')); img.src = url; });
+  const src = URL.createObjectURL(blob);
+  img.decoding = 'async';
+  try { await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = () => reject(new Error('picture did not load')); img.src = src; }); }
+  finally { setTimeout(() => URL.revokeObjectURL(src), 0); }
   return img;
 }
 

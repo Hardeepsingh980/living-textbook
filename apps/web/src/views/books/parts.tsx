@@ -1,13 +1,12 @@
 // Small pieces the library's screens share: a book's spine, its cover (its own cover, or one we draw), and the
 // loading and failure notes, all in the hand-drawn language.
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
-import { bookHash, SUBJECT_LOOK, type ShelfBook } from '../../lib/books';
+import { bookHash, isListed, SUBJECT_LOOK, type ShelfBook } from '../../lib/books';
 
 export const lookOf = (b: Pick<ShelfBook, 'subject'>) => SUBJECT_LOOK[b.subject] ?? SUBJECT_LOOK.science;
-/** What a book is called on its spine: the series for a commercial book, else the short title. */
+/** What a book is called on its spine: its short title. */
 export const spineTitle = (b: ShelfBook) => b.spineTitle || b.title;
-export const isListed = (b: ShelfBook) => b.source === 'catalogue';
 export const isOpenable = (b: ShelfBook) => b.ready || isListed(b);
 
 /** A spine's width in pixels on a wide screen (books.css narrows every spine by NARROW on a phone). Thicker books
@@ -43,13 +42,13 @@ export function SpineFace({ book }: { book: ShelfBook }) {
   );
 }
 const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
-/** The few letters at the foot of a spine: the series of a listed book, the publisher of a hosted one. */
-const imprint = (b: ShelfBook) => (isListed(b) ? (b.series ? initials(b.series) : 'Book') : !b.publisher ? '' : b.publisher.length <= 7 ? b.publisher : initials(b.publisher));
+/** The few letters at the foot of a spine: the publisher. */
+const imprint = (b: ShelfBook) => (!b.publisher ? '' : b.publisher.length <= 7 ? b.publisher : initials(b.publisher));
 /** Where a book belongs, in words: its class, or its level when it has no class. */
 export const levelOf = (b: Pick<ShelfBook, 'classLevel' | 'level'>) => (b.classLevel >= 1 ? `Class ${b.classLevel}` : b.level || '');
 
-/** A cover we draw ourselves: the subject's paper and pattern, the title and the class. Used for books we only list
- *  (never their publisher's art) and for hosted books whose cover is not here yet. */
+/** A cover we draw ourselves: the subject's paper and pattern, the title and the class. Used for a book whose cover
+ *  we do not have, or whose picture did not load. */
 export function DrawnCover({ book, small = false }: { book: ShelfBook; small?: boolean }) {
   const look = lookOf(book);
   return (
@@ -64,11 +63,31 @@ export function DrawnCover({ book, small = false }: { book: ShelfBook; small?: b
   );
 }
 
-/** The book's own cover when we host it, else a drawn one. */
+/** The book's own cover when we host it, else a drawn one. While the picture is on its way the frame (the cover's
+ *  own shape, so nothing moves when it comes) holds a pencil sketch of a book; the picture fades in over it. A picture
+ *  that does not come gives way to the drawn cover: never an empty box or a broken-image icon. */
 export function Cover({ book, small = false, eager = false }: { book: ShelfBook; small?: boolean; eager?: boolean }) {
-  const [broken, setBroken] = useState(false);
-  if (!book.coverUrl || isListed(book) || broken) return <DrawnCover book={book} small={small} />;
-  return <img className="bk-cover-img" src={book.coverUrl} alt={`Cover of ${book.title}${levelOf(book) ? `, ${levelOf(book).toLowerCase()}` : ''}`} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setBroken(true)} />;
+  const [state, setState] = useState<'waiting' | 'shown' | 'broken'>('waiting');
+  const img = useRef<HTMLImageElement>(null);
+  // a picture the browser already has may be complete before React listens for its load
+  useLayoutEffect(() => { const el = img.current; if (el?.complete && el.naturalWidth > 0) setState('shown'); }, []);
+  if (!book.coverUrl || isListed(book) || state === 'broken') return <DrawnCover book={book} small={small} />;
+  return (
+    <span className={`bk-cover-frame ${state === 'shown' ? 'is-shown' : ''}`}>
+      <CoverSketch />
+      <img ref={img} className="bk-cover-img" src={book.coverUrl} alt={`Cover of ${book.title}${levelOf(book) ? `, ${levelOf(book).toLowerCase()}` : ''}`} loading={eager ? 'eager' : 'lazy'} decoding="async" onLoad={() => setState('shown')} onError={() => setState('broken')} />
+    </span>
+  );
+}
+
+/** A book pencilled in: an outline, a spine line, a title line and a few strokes. It stands where a cover will be. */
+export function CoverSketch() {
+  return (
+    <svg className="bk-cover-sketch" viewBox="0 0 72 100" preserveAspectRatio="none" aria-hidden="true">
+      <path className="bk-cs-hatch" d="M14 92 L64 42 M14 78 L64 28 M14 64 L60 18 M24 92 L64 52 M38 92 L64 66" />
+      <path className="bk-cs-line" d="M6 5 Q36 3 66 6 L67 95 Q36 97 5 94 Z M13 5 L12 95 M20 22 Q38 20 58 22 M20 30 Q34 29 48 30" />
+    </svg>
+  );
 }
 
 /** A pencil sketch of a book being looked for, with a line saying what is happening. */

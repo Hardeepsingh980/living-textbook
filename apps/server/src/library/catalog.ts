@@ -4,7 +4,9 @@
 // here is read once and kept for ever: each file stays in memory for a short time and is read again after that. A
 // reader does not wait for the second read: the copy we have is sent while the new one loads.
 //
-// Commercial books come from catalogue/books.json. They are only listed: no pages, no pictures, no cover.
+// Commercial books come from catalogue/books.json. They are only listed: no pages, no pictures, no cover. They are
+// off unless the server runs with LISTED_BOOKS=1: then they are on the shelves, in the search and in what Google
+// sees; without it none of them is anywhere (see listedBooksOn).
 //
 // The library is not an NCERT viewer (plan 9.1): every book belongs to a collection (school books, famous books we only
 // list, open textbooks, and more later) and carries its own credit, licence and source. Hosted books come from
@@ -55,6 +57,15 @@ export const bookFile = (bookId: string) => `books/${bookId}/book.json`;
 export const chapterFile = (bookId: string, chapter: number) => `books/${bookId}/ch${pad(chapter, 2)}.json`;
 /** The files of one page: '.jpg' the image, '.t.webp' the thumbnail, '.txt' the text. */
 export const pageFile = (bookId: string, chapter: number, n: number, ext: '.jpg' | '.t.webp' | '.txt') => `books/${bookId}/ch${pad(chapter, 2)}/p${pad(n, 3)}${ext}`;
+
+// ---- listed-only books
+
+/** Are the listed-only books (other publishers' books we list with their chapters, never their pages) shown? Off
+ *  unless LISTED_BOOKS=1. The owner took them off the shelves; the file and the code that reads it stay, so one
+ *  switch brings them back. */
+export const listedBooksOn = (env: Record<string, string | undefined> = process.env) => env.LISTED_BOOKS === '1';
+/** A book we only list: from the catalogue file, or in the collection of such books. */
+export const isListedBook = (b: { source?: unknown; collection?: unknown }) => b.source === 'catalogue' || b.collection === 'famous';
 
 // ---- collections
 
@@ -162,6 +173,19 @@ export function hostedBook(b: any, base: string): ShelfBook | null {
   };
 }
 
+const lean = new WeakMap<ShelfCatalog, ShelfCatalog>();
+/** The catalogue as the shelves need it: each chapter's number, title and page count, without its summary and
+ *  topics (three quarters of the bytes; one book's own answer still has them). The shelves wait for this answer on a
+ *  slow phone line before they can draw a single book. */
+export function forShelves(cat: ShelfCatalog): ShelfCatalog {
+  let v = lean.get(cat);
+  if (!v) {
+    v = { ...cat, books: cat.books.map((b) => ({ ...b, chapters: b.chapters.map(({ summary: _s, topics: _t, ...c }) => c) })) };
+    lean.set(cat, v);
+  }
+  return v;
+}
+
 /** The library path behind a file address we serve ('/api/lib/files/books/x/cover.jpg' -> 'books/x/cover.jpg'). */
 export function relOfFileUrl(url: string | undefined): string | null {
   if (!url) return null;
@@ -258,7 +282,7 @@ export function bestFigures(chapters: LibChapter[], limit = 12): LibFigure[] {
   return out.slice(0, limit);
 }
 
-export type LibraryOptions = { ttlMs?: number; base?: string; catalogue?: unknown };
+export type LibraryOptions = { ttlMs?: number; base?: string; catalogue?: unknown; /** show the listed-only books (default: listedBooksOn()) */ listed?: boolean };
 
 export class Library {
   private catalogMem: Memory<ShelfCatalog>;
@@ -268,12 +292,15 @@ export class Library {
   private bestMem: Memory<LibFigure[]>;
   private base: string;
   private listed: ShelfBook[];
+  /** the listed-only books are shown */
+  readonly showListed: boolean;
   readonly covers: CoverStore;
 
   constructor(private files: LibFiles, opts: LibraryOptions = {}) {
     const ttl = opts.ttlMs ?? 60_000;
     this.base = opts.base ?? '';
-    this.listed = catalogueBooks(opts.catalogue);
+    this.showListed = opts.listed ?? listedBooksOn();
+    this.listed = this.showListed ? catalogueBooks(opts.catalogue) : [];
     this.covers = new CoverStore(files);
     this.catalogMem = new Memory(ttl, 2);
     this.bookMem = new Memory(ttl, 400);
@@ -283,13 +310,13 @@ export class Library {
   }
 
   /** Every book on the shelves: the hosted books the ingestion runs wrote (school books first, then the other
-   *  collections), then the famous books we list. `collections` lists the wings that have books, in shelf order. */
+   *  collections), then the famous books we list (only with LISTED_BOOKS=1). `collections` lists the wings that have books, in shelf order. */
   catalog(): Promise<ShelfCatalog> {
     return this.catalogMem.get('catalog', async () => {
       const raw = await this.files.readJson<LibCatalog>('catalog.json').catch(() => null);
       const more = await Promise.all(COLLECTIONS.filter((c) => c.kind === 'open').map((c) => this.files.readJson<LibCatalog>(collectionCatalogFile(c.id)).catch(() => null)));
       const byId = new Map<string, ShelfBook>();
-      for (const cat of [raw, ...more]) for (const b of Array.isArray(cat?.books) ? cat!.books : []) { const book = hostedBook(b, this.base); if (book && !byId.has(book.id)) byId.set(book.id, book); }
+      for (const cat of [raw, ...more]) for (const b of Array.isArray(cat?.books) ? cat!.books : []) { const book = hostedBook(b, this.base); if (book && !byId.has(book.id) && (this.showListed || !isListedBook(book))) byId.set(book.id, book); }
       for (const b of this.listed) if (!byId.has(b.id)) byId.set(b.id, b);
       const books = await this.withCovers([...byId.values()]);
       const version = createHash('sha1').update(JSON.stringify(books.map((b) => [b.id, b.ready, b.pageCount, b.chapters.length, b.coverColors?.main ?? '']))).digest('hex').slice(0, 12);
@@ -325,6 +352,7 @@ export class Library {
       const listed = (await this.catalog()).books.find((b) => b.id === bookId) ?? null;
       if (listed?.source === 'catalogue') return listed;
       const own = hostedBook(await this.files.readJson<LibBook>(bookFile(bookId)).catch(() => null), this.base);
+      if (own && !this.showListed && isListedBook(own)) return null;
       return own && own.id === bookId ? (await this.withCovers([own]))[0]! : listed;
     });
   }

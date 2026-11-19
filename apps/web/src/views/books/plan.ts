@@ -10,7 +10,7 @@ export type Wing = LibCollection & { places: Place[] };
 export type Group = { key: string; label: string; books: ShelfBook[] };
 /** One bookcase: a class of a wing, or a part of a wing that has no classes. */
 export type Place = {
-  key: string;          // 'ncert:10', 'famous:9', 'open-textbooks:all'
+  key: string;          // 'ncert:10', 'open-textbooks:all'
   wing: string;
   label: string;        // 'Class 10'
   short: string;        // '10': what the picker shows
@@ -20,6 +20,7 @@ export type Place = {
   opens: number;        // how many of them open here (their pages, or their chapter list)
 };
 
+/** A book we would only list (lib/books.ts isListed; kept here so the plan stays free of the API code). */
 const isListed = (b: ShelfBook) => b.source === 'catalogue';
 const opens = (b: ShelfBook) => b.ready || isListed(b);
 
@@ -28,7 +29,6 @@ const opens = (b: ShelfBook) => b.ready || isListed(b);
 const KNOWN: Record<string, Omit<LibCollection, 'id'>> = {
   ncert: { title: 'School books', blurb: 'Textbooks for classes 1 to 12. Open any page and learn it.', kind: 'school', byClass: true },
   'open-textbooks': { title: 'Open textbooks', blurb: 'Free textbooks that their authors let anyone share. Read every page here, with credit.', kind: 'open', byClass: false },
-  famous: { title: 'Famous books', blurb: 'Well-known books we list with their chapters. Learn the topics here, or scan your own copy.', kind: 'listed', byClass: true },
 };
 /** The collection a book belongs to: its own, or the one its kind of source implies (an older catalogue). */
 export const collectionOf = (b: ShelfBook) => b.collection || (b.source === 'catalogue' ? 'famous' : b.source === 'open' ? 'open-textbooks' : 'ncert');
@@ -41,7 +41,7 @@ export function collectionsOf(catalog: Catalog): LibCollection[] {
   const known = new Set(listed.map((c) => c.id));
   const extra = [...used].filter((id) => !known.has(id)).map((id): LibCollection => {
     const books = catalog.books.filter((b) => collectionOf(b) === id);
-    return { id, ...(KNOWN[id] ?? { title: wordy(id), blurb: '', kind: books.every(isListed) ? 'listed' : 'open', byClass: books.every((b) => b.classLevel >= 1) }) };
+    return { id, ...(KNOWN[id] ?? { title: wordy(id), blurb: '', kind: 'open', byClass: books.every((b) => b.classLevel >= 1) }) };
   });
   return [...listed, ...extra];
 }
@@ -212,7 +212,6 @@ export function colsFor(groups: Group[], maxCols: number, minCols = 3): number {
 export function describeBook(b: ShelfBook): string {
   const where = b.classLevel >= 1 ? `class ${b.classLevel}` : (b.level || '');
   const base = `${b.title}${b.series ? `, ${b.series}` : ''}, ${b.subjectLabel}${where ? `, ${where}` : ''}`;
-  if (isListed(b)) return `${base}. Listed only.`;
-  return b.ready ? `${base}.` : `${base}. Coming soon.`;
+  return b.ready || isListed(b) ? `${base}.` : `${base}. Coming soon.`;
 }
 export const lookKey = (b: ShelfBook) => (SUBJECT_LOOK[b.subject] ?? SUBJECT_LOOK.science);

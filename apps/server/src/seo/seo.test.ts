@@ -60,8 +60,8 @@ function wellFormed(xml: string): boolean {
   return stack.length === 0 && !/<(?![/a-zA-Z?])/.test(body);
 }
 
-beforeEach(() => { resetPageCache(); resetSitemap(); delete process.env.INDEX_NCERT_PAGES; delete process.env.PUBLIC_ORIGIN; });
-afterEach(() => { delete process.env.INDEX_NCERT_PAGES; delete process.env.PUBLIC_ORIGIN; });
+beforeEach(() => { resetPageCache(); resetSitemap(); delete process.env.INDEX_NCERT_PAGES; delete process.env.PUBLIC_ORIGIN; delete process.env.LISTED_BOOKS; });
+afterEach(() => { delete process.env.INDEX_NCERT_PAGES; delete process.env.PUBLIC_ORIGIN; delete process.env.LISTED_BOOKS; });
 
 group('escaping', () => {
   it('escapes HTML text and attributes', () => {
@@ -125,7 +125,16 @@ group('tags for each kind of address', () => {
     expect((m.jsonLd[0] as any).hasPart).toHaveLength(2);
     expect(m.image).toMatch(/^https:\/\/example\.test\/og\/b\/jesc1\.jpg\?v=/);
   });
-  it('a catalogue book says it is listed, not hosted', async () => {
+  it('a listed-only book is not found and not indexed, its chapters neither', async () => {
+    for (const path of ['/books/rd-sharma-10', '/books/rd-sharma-10/1', '/books/rd-sharma-10/1/1']) {
+      const m = await d(path);
+      expect(m.status, path).toBe(404);
+      expect(m.index, path).toBe(false);
+      expect(JSON.stringify(m)).not.toContain('RD Sharma');
+    }
+  });
+  it('with LISTED_BOOKS=1 a catalogue book says it is listed, not hosted', async () => {
+    process.env.LISTED_BOOKS = '1';
     const m = await d('/books/rd-sharma-10');
     expect(m.title).toContain('RD Sharma Mathematics for Class 10');
     expect(m.description).toContain('your own copy');
@@ -278,6 +287,8 @@ group('robots.txt and the sitemap', () => {
     // only books that are hosted have figures
     expect(diagrams).toContain('/diagrams/jesc1-01-001-f1');
     expect(diagrams).not.toContain('rd-sharma');
+    // listed-only books are not in the sitemap at all
+    for (const p of parts) expect((await sitemapXml(p, ORIGIN, f))!, p).not.toContain('rd-sharma');
     const st = (await sitemapXml('sitemap-static.xml', ORIGIN, f))!;
     expect(st).toContain(`${ORIGIN}/books?class=10`);
     expect(st).not.toContain('/search');
@@ -322,6 +333,8 @@ group('share cards', () => {
     const f = fakeFacts();
     for (const bad of ['', 'x.jpg', 'b/../../etc.jpg', 'b/jesc1.png', `s/${'a'.repeat(40)}.jpg`, 'x/<script>.jpg', 's/nope.jpg']) expect(await cardSpecFor(bad, f), bad).toBeNull();
     expect((await cardSpecFor('b/jesc1.jpg', f))!.spec.title).toBe('Science');
+    expect((await cardSpecFor('b/rd-sharma-10.jpg', f))!.fallback).toBe(true); // a listed-only book has no card
+    process.env.LISTED_BOOKS = '1';
     expect((await cardSpecFor('b/rd-sharma-10.jpg', f))!.spec.title).toBe('RD Sharma Mathematics');
     expect((await cardSpecFor('x/unknown.jpg', f))!.fallback).toBe(true);
   });
