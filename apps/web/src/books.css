@@ -532,3 +532,7 @@ a.bk-ch-link:hover .bk-ch-title { text-decoration: underline wavy var(--marker);
   .rd-tools .round, .rd-bar > .round { position: relative; }
   .rd-tools .round::after, .rd-bar > .round::after { content: ''; position: absolute; inset: -3px; }
 }
+/* large text: the tag above the shelves wraps inside its own column instead of running under the tools beside it */
+.bk-top-tags .bk-postit { white-space: normal; max-width: 100%; display: inline-block; }
+/* large text: the 3D hint wraps inside the screen instead of running off both edges */
+.bk-hint { max-width: calc(100% - 24px); white-space: normal; width: max-content; text-align: center; }

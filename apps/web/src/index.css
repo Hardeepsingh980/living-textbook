@@ -224,6 +224,11 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
    one group centred in the window; the panel's controls stay put while the caption above them grows */
 .experience.wide .top-bar { left: var(--group-x0); right: calc(100% - var(--group-x1)); }
 .experience.wide .bottom { left: calc(var(--group-x1) - var(--panel-w)); right: auto; top: calc(76px + var(--safe-top)); bottom: calc(24px + var(--safe-bottom)); width: var(--panel-w); align-content: end; justify-items: stretch; gap: var(--space-3); }
+/* a phone on its side is wide but short: the panel never climbs over the top bar; it starts under it and scrolls */
+@media (max-height: 520px) {
+  .experience.wide .bottom { align-content: safe end; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px 0; top: calc(62px + var(--safe-top)); bottom: calc(10px + var(--safe-bottom)); }
+  .experience.wide .caption-clip { max-height: calc(1.35em * var(--line-scale, 1) * 5); }
+}
 .experience.wide .caption { font-size: 21px; text-align: left; padding: 14px 18px; }
 .experience.wide .caption-clip { max-height: calc(1.35em * var(--line-scale, 1) * 12); }
 .experience.wide .actions-row, .experience.wide .knobs { justify-content: flex-start; }
