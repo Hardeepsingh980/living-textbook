@@ -3,7 +3,10 @@
 // figures are best embedded (their words, their picture, or both).
 //
 //   cd apps/server && LB_USE_GCLOUD_TOKEN=1 LB_ENV_FILE=<main>/apps/server/.env.local LIBRARY_DIR=<main>/data/library \
-//     SPEND_LEDGER=<main>/data/spend/ledger.jsonl SPEND_WHO=search pnpm exec tsx scripts/search/eval.mts [--only hinglish] [--show]
+//     SPEND_LEDGER=<main>/data/spend/ledger.jsonl SPEND_WHO=search pnpm exec tsx scripts/search/eval.mts [--only hinglish] [--show] [--lessons]
+//
+// --lessons (with STORE=cloud) tells the index which pages have their lesson, as the live site does, so the small
+// preference for such pages is part of what is measured.
 //
 // Latency is measured on the ranked pass, which runs first, so every query pays for its own embedding as a new query
 // on a warm server would. The pass without ranking reuses those vectors (its time is not reported).
@@ -39,6 +42,11 @@ const engine = new SearchEngine(indexFiles(), deps, { pollMs: 0 });
 const ix = await engine.ready();
 if (!ix) throw new Error(`no index: ${engine.error}`);
 console.log(`index ${engine.pointer?.version}: ${ix.docs.length} documents, ${ix.rows} rows`);
+if (process.argv.includes('--lessons')) {
+  const { store } = await import('../../src/store.js');
+  const lessons = new Map((await store.listReadyLibLessons()).map((d) => [d.pageId, d.lessonId] as const));
+  console.log(`lessons: ${lessons.size} pages have one, ${ix.setLessons(lessons)} of them are page documents of this index`);
+}
 
 const resolve = (w: string) => (w.startsWith('concept:') ? `c-${conceptKey(w.slice(8)).replace(/ /g, '-')}` : w);
 const usable = queries.map((q) => ({ ...q, ids: new Set(q.want.map(resolve).filter((id) => ix.byId.has(id))) }));

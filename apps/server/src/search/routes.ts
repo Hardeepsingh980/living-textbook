@@ -18,6 +18,7 @@ import { indexFiles } from './ixhome.js';
 import type { IxType } from './ixfile.js';
 import { addLessons } from './lessons.js';
 import { pageLessons } from '../library/routes.js';
+import { store } from '../store.js';
 
 /** A short English search phrase for a query typed in Hindi or Hinglish, by the quickest model. */
 export async function rewriteQuery(text: string): Promise<string> {
@@ -33,6 +34,7 @@ export const engine = new SearchEngine(indexFiles(), {
   embed: (text) => embedText(text, { label: 'search-query' }),
   decide: (input, questions, opts) => decide(input, questions, opts),
   rewrite: rewriteQuery,
+  lessons: async () => new Map((await store.listReadyLibLessons()).map((d) => [d.pageId, d.lessonId])),
 });
 
 /** Hits and figures whose page already has its lesson link straight to it. */

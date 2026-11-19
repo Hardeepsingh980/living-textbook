@@ -204,6 +204,43 @@ describe('the engine', () => {
   });
 });
 
+describe('lessons made after the index was built', () => {
+  const les = (ix: SearchIndex, docId: string) => (ix.docs[ix.byId.get(docId)!] as { les?: string }).les;
+
+  it('are told to the index: the page and its figures know their lesson, and a lesson that is gone is forgotten', () => {
+    const ix = index();
+    expect(les(ix, 'jesc1-11-005')).toBeUndefined();
+    expect(ix.setLessons(new Map([['jesc1-11-005', 'L1'], ['fees1-03-002', 'L2']]))).toBe(1); // one page document has a lesson
+    expect(les(ix, 'jesc1-11-005')).toBe('L1');
+    expect(les(ix, 'jesc1-11-005-f2')).toBe('L1');
+    expect(les(ix, 'fees1-03-002-f1')).toBe('L2');
+    expect(les(ix, 'jesc1-11-012-f1')).toBeUndefined();
+    ix.setLessons(new Map([['fees1-03-002', 'L3']]));
+    expect(les(ix, 'jesc1-11-005')).toBeUndefined();
+    expect(les(ix, 'jesc1-11-005-f2')).toBeUndefined();
+    expect(les(ix, 'fees1-03-002-f1')).toBe('L3');
+  });
+
+  it('reach a search result: the figure links straight to its lesson', async () => {
+    const e = new SearchEngine({ home: '', read: async () => null, write: async () => {} }, { ...fakeDeps([]), lessons: async () => new Map([['fees1-03-002', 'L9']]) }, { pollMs: 0 });
+    e.use(index());
+    expect(await e.refreshLessons()).toBe(0); // the wind figure's page has no page document in this small index
+    const r = await e.search({ q: 'wind', rank: false });
+    const hit = r.hits.find((h) => h.id === 'fees1-03-002-f1')!;
+    expect(hit.lessonId).toBe('L9');
+    expect(hit.aliveUrl).toContain('L9');
+  });
+
+  it('leave the index as it is when the list cannot be read', async () => {
+    const e = new SearchEngine({ home: '', read: async () => null, write: async () => {} }, { ...fakeDeps([]), lessons: async () => { throw new Error('the store is away'); } }, { pollMs: 0 });
+    const ix = index();
+    ix.setLessons(new Map([['jesc1-11-005', 'L1']]));
+    e.use(ix);
+    expect(await e.refreshLessons()).toBeNull();
+    expect(les(ix, 'jesc1-11-005')).toBe('L1');
+  });
+});
+
 describe('the index files', () => {
   it('writes a version, checks it when read, and the engine picks up a newer one', async () => {
     const store = new Map<string, Buffer>();

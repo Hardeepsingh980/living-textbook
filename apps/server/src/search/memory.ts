@@ -342,6 +342,19 @@ export class SearchIndex {
   }
 
   /** A page of the gallery, with how many figures of each kind the class and subject filters leave. */
+  /** Which pages have their lesson now (page id → lesson id). The index is built once and lessons are made every day,
+   *  so the server tells it: a page or a figure whose lesson exists ranks a little higher and opens at once. A page that
+   *  is not in the list has no lesson (one that was thrown away is forgotten here too). How many pages have one. */
+  setLessons(lessons: ReadonlyMap<string, string>): number {
+    let pages = 0;
+    for (const d of this.docs) {
+      if (d.t !== 'page' && d.t !== 'figure') continue;
+      const les = lessons.get(d.t === 'page' ? d.id : d.pg);
+      if (les) { d.les = les; if (d.t === 'page') pages++; } else delete d.les;
+    }
+    return pages;
+  }
+
   figures(f: DocFilter, offset: number, limit: number): { docs: number[]; total: number; kinds: Partial<Record<LibFigureKind, number>>; classes: number[]; subjects: LibSubject[] } {
     const out: number[] = [];
     const kinds: Partial<Record<LibFigureKind, number>> = {};

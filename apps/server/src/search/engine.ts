@@ -24,7 +24,11 @@ export type EngineDeps = {
   decide: (input: string, questions: Record<string, Question>, opts?: { label?: string; timeoutMs?: number; noFallback?: boolean }) => Promise<DecideResult<Record<string, Question>>>;
   /** a short English search phrase for a query typed in Hindi or Hinglish */
   rewrite?: (text: string) => Promise<string>;
+  /** the library pages that have their lesson now (page id → lesson id); asked when an index is loaded and now and then */
+  lessons?: () => Promise<Map<string, string>>;
 };
+
+const LESSONS_EVERY_MS = 30 * 60_000;
 
 export type SearchParams = { q: string; classLevel?: number; subject?: LibSubject; type?: IxType; kind?: LibFigureKind; rank?: boolean };
 export type RichSuggestion = SearchSuggestion & { thumbUrl?: string; figureKind?: LibFigureKind; id?: string };
@@ -73,7 +77,7 @@ export class SearchEngine {
   start() {
     this.loading ??= this.refresh();
     if (!this.timer && (this.opts.pollMs ?? 30_000) > 0) {
-      this.timer = setInterval(() => { void this.refresh(); this.keepWarm(); }, this.opts.pollMs ?? 30_000);
+      this.timer = setInterval(() => { void this.refresh(); this.keepWarm(); if (this.lessonsDue()) void this.refreshLessons(); }, this.opts.pollMs ?? 30_000);
       this.timer.unref?.();
     }
     return this.loading;
@@ -93,6 +97,7 @@ export class SearchEngine {
       const { meta, vectors, removed } = (this.opts.listed ?? listedBooksOn()) ? { ...read, removed: 0 } : withoutListed(read.meta, read.vectors);
       const ix = new SearchIndex(meta, vectors);
       this.ix = ix; this.pointer = p; this.error = '';
+      void this.refreshLessons(); // the index is older than the lessons made since
       this.vectors = new Lru(3000); // vectors of an older version may come from another model or size
       console.log(`[search] index ${p.version}: ${p.docs} documents, ${p.rows} rows, loaded in ${Date.now() - t0} ms${removed ? ` (${removed} documents of listed-only books left out)` : ''}`);
     } catch (e: any) {
@@ -102,6 +107,27 @@ export class SearchEngine {
   }
 
   /** The first call to each model after a pause is slow; while people are searching, keep the line open. */
+  private lessonsAt = 0;
+  private lessonsBusy = false;
+  /** Lessons are made all the time: the list is read again every half hour while the search is in use. */
+  private lessonsDue() { return !!this.ix && !!this.deps.lessons && !!this.lastUse && Date.now() - this.lastUse < 15 * 60_000 && Date.now() - this.lessonsAt > LESSONS_EVERY_MS; }
+  /** Tell the index which pages have their lesson. The number of pages, or null when the list could not be read. */
+  async refreshLessons(): Promise<number | null> {
+    const ix = this.ix;
+    if (!ix || !this.deps.lessons || this.lessonsBusy) return null;
+    this.lessonsBusy = true;
+    try {
+      const map = await this.deps.lessons();
+      this.lessonsAt = Date.now();
+      const pages = ix.setLessons(map);
+      console.log(`[search] ${pages} pages of the index have their lesson`);
+      return pages;
+    } catch (e: any) {
+      console.warn(`[search] could not read the list of lessons: ${String(e?.message || e).slice(0, 160)}`);
+      return null;
+    } finally { this.lessonsBusy = false; }
+  }
+
   private keepWarm() {
     if (!this.lastUse || Date.now() - this.lastUse > 15 * 60_000) return;
     void this.deps.embed('warm').catch(() => {});

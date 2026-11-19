@@ -105,6 +105,8 @@ export interface Store {
   // the shared lesson of each library page (see library/lessons.ts)
   getLibLesson(pageId: string): Promise<LibLessonDoc | null>;
   listLibLessons(bookId: string): Promise<LibLessonDoc[]>;
+  /** every library page that has its lesson, in all books (the search engine asks now and then) */
+  listReadyLibLessons(): Promise<{ pageId: string; lessonId: string }[]>;
   /** take the right to make a page's lesson: `doc` is written when the page has no lesson and nobody is making one
    *  (or its maker has been silent for `staleMs`); the answer is the entry that is stored afterwards. Atomic. */
   claimLibLesson(doc: LibLessonDoc, staleMs: number): Promise<LibLessonDoc>;
@@ -322,6 +324,13 @@ export class LocalStore implements Store {
     const docs: LibLessonDoc[] = [];
     for (const f of files) { try { const d = JSON.parse(await fs.readFile(path.join(this.root, 'lib_lessons', f), 'utf8')) as LibLessonDoc; if (d.bookId === bookId) docs.push(d); } catch { /* skip */ } }
     return docs;
+  }
+  async listReadyLibLessons() {
+    const out: { pageId: string; lessonId: string }[] = [];
+    for (const f of await fs.readdir(path.join(this.root, 'lib_lessons')).catch(() => [] as string[])) {
+      try { const d = JSON.parse(await fs.readFile(path.join(this.root, 'lib_lessons', f), 'utf8')) as LibLessonDoc; if (d.status === 'ready') out.push({ pageId: d.pageId, lessonId: d.lessonId }); } catch { /* skip */ }
+    }
+    return out;
   }
   claimLibLesson(doc: LibLessonDoc, staleMs: number) {
     return this.libTurn(async () => {
@@ -561,6 +570,12 @@ export class CloudStore implements Store {
     await this.ready;
     const q = await this.db.collection('lib_lessons').where('bookId', '==', bookId).limit(3000).get(); // a single-field filter: no index to create
     return q.docs.map((d) => d.data() as LibLessonDoc);
+  }
+  async listReadyLibLessons() {
+    await this.ready;
+    // two fields of each entry, one single-field filter: a few thousand small reads, asked by the search engine at most twice an hour
+    const q = await this.db.collection('lib_lessons').where('status', '==', 'ready').select('pageId', 'lessonId').get();
+    return q.docs.map((d) => d.data() as { pageId: string; lessonId: string }).filter((d) => d.pageId && d.lessonId);
   }
   async claimLibLesson(doc: LibLessonDoc, staleMs: number) {
     await this.ready;
