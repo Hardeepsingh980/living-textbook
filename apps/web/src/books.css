@@ -536,3 +536,5 @@ a.bk-ch-link:hover .bk-ch-title { text-decoration: underline wavy var(--marker);
 .bk-top-tags .bk-postit { white-space: normal; max-width: 100%; display: inline-block; }
 /* large text: the 3D hint wraps inside the screen instead of running off both edges */
 .bk-hint { max-width: calc(100% - 24px); white-space: normal; width: max-content; text-align: center; }
+/* the page fills the screen, so the footer waits below it while the book arrives instead of jumping down the screen */
+.bk-sheet > :first-child, .bk-shelves-page { min-height: 100%; }

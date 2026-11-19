@@ -200,6 +200,8 @@
   .sr-best { padding: var(--space-4); transform: none; }
   .sr-best.has-pic { grid-template-columns: minmax(0, 1fr); }
   .sr-best-pic img, .sr-best-pic.is-page img { max-height: 240px; }
+  .sr-best-pic img[width][height] { width: 100%; height: auto; } /* its room is kept from its own size before it loads; contain keeps its shape */
+  .sr-best-pic.is-page img:not([height]) { height: 240px; width: auto; aspect-ratio: auto 74 / 100; } /* a page thumbnail: a page's shape until it loads */
   .sr-best-pic { min-height: 0; }
   .sr-actions .primary { flex: 1 1 100%; }
   .sr-tiles, .sr-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); }
@@ -216,3 +218,7 @@
 :root[data-motion="reduced"] .sr-chip, :root[data-motion="reduced"] .sr-tile-link { transition: none; }
 /* the box draws one focus ring around itself; the field inside does not need a second */
 .search-bar input:focus-visible { outline: none; }
+
+/* the gallery's kinds keep their room while they load (one scrolling row on a phone, wrapped rows above) */
+.sr-kinds-wait { min-height: 89px; }
+@media (min-width: 641px) { .sr-kinds-wait { min-height: 129px; } }

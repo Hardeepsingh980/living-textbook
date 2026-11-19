@@ -72,10 +72,10 @@ export function GalleryView({ params }: { params: URLSearchParams }) {
       </header>
 
       <div className="sr-filters" role="group" aria-label="Filters">
-        {meta && (
+        {meta ? (
           <ChipChoice legend="Kind" name="kind" value={kind ?? ''} onChange={(v) => set({ kind: v || undefined, class: cls, subject })}
             options={[{ value: '', label: 'All', count: all }, ...kinds.map((k) => ({ value: k, label: KIND_LABEL[k], count: meta.kinds[k] ?? 0, icon: KIND_ICON[k] }))]} />
-        )}
+        ) : <div className="sr-kinds-wait" aria-hidden="true" />/* keeps the kinds' room while they load, so the filters below do not jump */}
         <div className="sr-selects">
           <Select label="Class" value={String(cls ?? '')} onChange={(v) => set({ kind, class: v ? Number(v) : undefined, subject })}>
             <option value="">Any class</option>

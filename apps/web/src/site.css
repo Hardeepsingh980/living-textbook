@@ -13,6 +13,8 @@
 .site-right { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
 .site-right a.secondary { text-decoration: none; white-space: nowrap; }
 .site-main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; outline: none; }
+/* the page fills the screen, so the footer waits below it while results arrive instead of jumping down the screen */
+.site:not(.is-bare) .site-main > :first-child { min-height: 100%; }
 .site-page { max-width: 1120px; margin: 0 auto; padding: var(--space-5) var(--space-5) var(--space-7); display: grid; gap: var(--space-5); align-content: start; }
 .site-foot { max-width: 1120px; margin: 0 auto; padding: var(--space-6) var(--space-5) calc(var(--space-6) + var(--safe-bottom)); display: grid; gap: var(--space-3); border-top: 2px dashed var(--pencil-faint); font-size: 16px; }
 .site-foot nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
