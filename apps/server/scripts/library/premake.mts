@@ -3,8 +3,11 @@
 // as the app, so a page that already has its lesson costs nothing and the run can be stopped and started again.
 //
 //   cd apps/server && STORE=cloud LB_USE_GCLOUD_TOKEN=1 LIBRARY_DIR=<repo>/data/library \
-//     SPEND_LEDGER=<repo>/data/spend/ledger.jsonl SPEND_WHO=premade \
+//     SPEND_LEDGER=<repo>/data/spend/ledger.jsonl SPEND_WHO=premade LB_PATIENCE=2.5 \
 //     pnpm exec tsx scripts/library/premake.mts --kinds real --par 5 --cap 385 [--dry]
+//
+// LB_PATIENCE=2.5 lets every model answer take 2.5 times as long as a reader would wait (nobody is waiting here), so
+// fewer lessons are lost to a slow answer. A page that fails is tried once more at the end of the run.
 //
 // Which pages: --kinds real      every page with a real diagram (diagram, graph, chart, circuit, geometry, map,
 //                                apparatus, flowchart, timeline); photos, story pictures and tables alone do not count
@@ -83,7 +86,7 @@ let next = 0, made = 0, had = 0, failed = 0, remade = 0, short = 0, stopped = ''
 // this process's own id, so `kill $(cat premake.pid)` reaches it (and not the pnpm or tsx process around it)
 if (!DRY) try { fs.writeFileSync(path.join(workDir, 'premake.pid'), String(process.pid)); } catch { /* a convenience */ }
 for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => { if (!stopped) { stopped = 'asked to stop'; say(`asked to stop: finishing the ${PAR} pages in hand`); } });
-const pulse = setInterval(() => say(`still going: ${line()}; page ${Math.min(next, picks.length)} of ${picks.length}; memory ${memoryMb()} MB; ${freeGb().toFixed(1)} GB free`), 10 * 60_000);
+const pulse = setInterval(() => say(`still going: ${line()}; page ${Math.min(next, picks.length)} of ${picks.length}${again.length ? `, ${again.length} to try again` : ''}; memory ${memoryMb()} MB; ${freeGb().toFixed(1)} GB free`), 10 * 60_000);
 pulse.unref();
 const line = () => `${made} made, ${had} already there, ${remade} made again, ${short} still short, ${failed} failed, $${spentUsd(WHO).toFixed(2)}`;
 
@@ -96,34 +99,48 @@ async function make(p: Pick, remake: boolean): Promise<{ id: string | null; was:
   return { id: null, was: 'made' };
 }
 
-async function worker() {
-  for (;;) {
-    const p = picks[next++];
-    if (!p || stopped) return;
-    try {
-      assertBudget(CAP, WHO);
-      if (freeGb() < MIN_FREE_GB) { stopped = `only ${freeGb().toFixed(1)} GB free on the disk`; return; }
-      let r = await make(p, false);
-      if (!r.id) { failed++; say(`FAILED ${p.id} (${line()})`); continue; }
-      if (r.was === 'ready') had++; else made++;
-      let why = GATE ? await shortfall(r.id) : null;
-      if (why) {
+/** the pages that failed in the first pass: a slow answer or a lost connection is usually gone a while later */
+const again: Pick[] = [];
+
+/** One pass over a list of pages, PAR at a time. In the last pass a page that fails is counted as failed. */
+async function pass(list: Pick[], last: boolean) {
+  let i = 0;
+  const lost = (p: Pick, why: string) => { if (last) { failed++; say(`FAILED ${p.id}${why ? `: ${why}` : ''} (${line()})`); } else { again.push(p); say(`later  ${p.id}: it failed${why ? ` (${why})` : ''}, to be tried again at the end`); } };
+  const worker = async () => {
+    for (;;) {
+      const p = list[i++];
+      if (!p || stopped) return;
+      if (!last) next = i;
+      try {
         assertBudget(CAP, WHO);
-        const again = await make(p, true);
-        if (again.id) { remade++; r = again; why = await shortfall(again.id); }
-        if (why) { short++; say(`SHORT  ${p.id} -> ${r.id}: ${why} (${line()})`); continue; }
+        if (freeGb() < MIN_FREE_GB) { stopped = `only ${freeGb().toFixed(1)} GB free on the disk`; return; }
+        let r = await make(p, false);
+        if (!r.id) { lost(p, ''); continue; }
+        if (r.was === 'ready') had++; else made++;
+        let why = GATE ? await shortfall(r.id) : null;
+        if (why) {
+          assertBudget(CAP, WHO);
+          const anew = await make(p, true);
+          if (anew.id) { remade++; r = anew; why = await shortfall(anew.id); }
+          if (why) { short++; say(`SHORT  ${p.id} -> ${r.id}: ${why} (${line()})`); continue; }
+        }
+        if (r.was === 'made') say(`made   ${p.id} -> ${r.id} (${line()})`);
+      } catch (e: any) {
+        const msg = String(e?.message || e);
+        if (/budget/i.test(msg)) { stopped = msg; return; }
+        // a lost sign-in fails every page at once: stop instead of marking hundreds of pages as failed
+        if (/UNAUTHENTICATED|invalid authentication|Reauthentication/i.test(msg)) { stopped = 'the Google sign-in has expired (run gcloud auth login, then start this again)'; return; }
+        lost(p, msg.slice(0, 140));
       }
-      if (r.was === 'made' || remade) say(`made   ${p.id} -> ${r.id} (${line()})`);
-    } catch (e: any) {
-      const msg = String(e?.message || e);
-      if (/budget/i.test(msg)) { stopped = msg; return; }
-      // a lost sign-in fails every page at once: stop instead of marking hundreds of pages as failed
-      if (/UNAUTHENTICATED|invalid authentication|Reauthentication/i.test(msg)) { stopped = 'the Google sign-in has expired (run gcloud auth login, then start this again)'; return; }
-      failed++; say(`FAILED ${p.id}: ${msg.slice(0, 140)}`);
     }
-  }
+  };
+  await Promise.all(Array.from({ length: PAR }, worker));
 }
-await Promise.all(Array.from({ length: PAR }, worker));
+await pass(picks, false);
+if (!stopped && again.length) {
+  say(`the first pass is done (${line()}); a second try for the ${again.length} pages that failed`);
+  await pass(again.splice(0), true);
+} else failed += again.length;
 // lessons write their quiz a moment after they are saved: give the last ones time to finish
 await new Promise((r) => setTimeout(r, 15_000));
 say(`END ${line()}; memory ${memoryMb()} MB${stopped ? `; stopped: ${stopped}` : ''}`);

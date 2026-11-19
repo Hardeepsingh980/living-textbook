@@ -29,7 +29,13 @@ function pLimit(n: number) {
     active < n ? run() : queue.push(run);
   });
 }
-const withTimeout = <T>(p: Promise<T>, ms: number, what: string) => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${ms} ms`)), ms).unref())]);
+/** How many times longer than a reader would wait a run may wait for a model. 1 for the site; a batch that makes
+ *  lessons ahead of time has no reader waiting, so it sets LB_PATIENCE and loses fewer lessons to a slow answer. */
+const PATIENCE = Math.max(1, Number(process.env.LB_PATIENCE) || 1);
+const withTimeout = <T>(p: Promise<T>, ms: number, what: string) => {
+  const limit = Math.round(ms * PATIENCE);
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${limit} ms`)), limit).unref())]);
+};
 
 const toPageBox = (box2d: number[], w: number, h: number): BoxT => {
   const [ymin, xmin, ymax, xmax] = box2d.map((v) => Math.min(Math.max(Number(v) || 0, 0), 1000)) as [number, number, number, number];
