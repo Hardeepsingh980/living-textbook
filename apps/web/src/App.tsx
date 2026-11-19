@@ -1,20 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ScanExperience, type CaptureResult, fileToCapture } from './views/ScanExperience';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { type CaptureResult, fileToCapture } from './lib/capture';
 import { HomeView } from './views/HomeView';
-import { ExperienceView } from './views/ExperienceView';
-import { LibraryView } from './views/LibraryView';
-import { ProgressView } from './views/ProgressView';
-import { DashboardView } from './views/DashboardView';
-import { JobView } from './views/JobView';
-import { NewJobView } from './views/NewJobView';
-import { DevelopersView } from './views/DevelopersView';
-import { DocsView } from './views/DocsView';
-import { StoryView } from './views/StoryView';
-import { NewStoryView } from './views/NewStoryView';
-import { BooksApp } from './views/books/BooksApp';
-import { SearchApp } from './views/search/SearchApp';
-import { SettingsView } from './views/SettingsView';
-import { LegalView } from './views/LegalView';
+import { RouteError, RouteLoading } from './components/RouteLoading';
+// Every other screen is its own chunk: a phone on mobile data loads only the screen it opens. The scanner (the AR
+// tracker and its maths libraries), the lesson (PixiJS) and the 3D library each stay out of the landing page.
+const named = <K extends string, M extends Record<K, React.ComponentType<any>>>(load: () => Promise<M>, key: K) => lazy(() => load().then((m) => ({ default: m[key] })));
+const ScanExperience = named(() => import('./views/ScanExperience'), 'ScanExperience');
+const ExperienceView = named(() => import('./views/ExperienceView'), 'ExperienceView');
+const LibraryView = named(() => import('./views/LibraryView'), 'LibraryView');
+const ProgressView = named(() => import('./views/ProgressView'), 'ProgressView');
+const DashboardView = named(() => import('./views/DashboardView'), 'DashboardView');
+const JobView = named(() => import('./views/JobView'), 'JobView');
+const NewJobView = named(() => import('./views/NewJobView'), 'NewJobView');
+const DevelopersView = named(() => import('./views/DevelopersView'), 'DevelopersView');
+const DocsView = named(() => import('./views/DocsView'), 'DocsView');
+const StoryView = named(() => import('./views/StoryView'), 'StoryView');
+const NewStoryView = named(() => import('./views/NewStoryView'), 'NewStoryView');
+const BooksApp = named(() => import('./views/books/BooksApp'), 'BooksApp');
+const SearchApp = named(() => import('./views/search/SearchApp'), 'SearchApp');
+const SettingsView = named(() => import('./views/SettingsView'), 'SettingsView');
+const LegalView = named(() => import('./views/LegalView'), 'LegalView');
+const NotFoundView = named(() => import('./views/NotFoundView'), 'NotFoundView');
 import { isEmbed, embedKey, embedParent, embedLessonPath, embedScanPath, postToHost } from './lib/embed';
 import { AppShell, type Place } from './components/AppShell';
 import { SignInGate } from './components/SignInGate';
@@ -37,7 +43,8 @@ type Route =
   | { name: 'developers' } | { name: 'docs' } | { name: 'story'; id: string } | { name: 'newStory' }
   | { name: 'embedLesson'; id: string; fromScanner: boolean } | { name: 'embedScan' }
   // public places that own their sub-routes: the book library, the search and diagram gallery, the settings
-  | { name: 'books'; path: string } | { name: 'search'; path: string } | { name: 'settings'; path: string };
+  | { name: 'books'; path: string } | { name: 'search'; path: string } | { name: 'settings'; path: string }
+  | { name: 'notFound' };
 
 const LEGACY: Record<string, string> = { '/me': '/app/progress', '/library': '/app/library', '/reel': '/app/new/short', '/teach': '/app/new/chapter' };
 
@@ -61,7 +68,8 @@ function parseRoute(): Route {
   if (p === '/app/progress') return { name: 'progress' };
   if (p === '/app/new/short') return { name: 'newShort' };
   if (p === '/app/new/chapter') return { name: 'newChapter' };
-  return { name: 'home' };
+  if (p === '/' || p === '/index.html' || /^\/(privacy|terms|parents)$/.test(p)) return { name: 'home' }; // the legal pages are drawn before the switch
+  return { name: 'notFound' };
 }
 
 export function App() {
@@ -90,7 +98,9 @@ export function App() {
     const lessonId = route.name === 'experience' || route.name === 'embedLesson' ? route.id : undefined;
     if (lessonId === 'new' && status === 'idle') { navigate(route.name === 'embedLesson' ? embedScanPath() : home(), true); return; }
     if (lessonId && lessonId !== 'new' && lessonId !== currentId && status !== 'generating') {
-      getExperience(lessonId).then(loadRecord).catch((e) => { fail(String(e?.message || e)); if (route.name === 'embedLesson') postToHost('error', { code: 'lesson_not_found', message: 'We cannot find this lesson.' }); });
+      getExperience(lessonId).then(loadRecord).catch((e) => {
+        // a saved lesson that did not load says why (no connection, or no such lesson), not what a bad photo would
+        fail(`load:${e instanceof TypeError ? e.message : /\((404|403)\)/.test(String(e?.message)) ? 'We cannot find this lesson. The link may be wrong, or the lesson was deleted.' : 'Something went wrong on our side. Please try again in a moment.'}`); if (route.name === 'embedLesson') postToHost('error', { code: 'lesson_not_found', message: 'We cannot find this lesson.' }); });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route]);
@@ -173,6 +183,8 @@ export function App() {
     <SignInGate title={title} line={line}><AppShell place={place} onPhoto={onPhoto}>{body}</AppShell>{sheet}</SignInGate>
   );
 
+  return <RouteError at={route.name + ('id' in route ? route.id : '') + ('path' in route ? route.path : '')}><Suspense fallback={<RouteLoading />}>{screen()}</Suspense></RouteError>;
+  function screen() {
   const legal = /^\/(privacy|terms|parents)\/?$/.exec(location.pathname); if (legal) return <LegalView page={legal[1] as 'privacy' | 'terms' | 'parents'} />;
   switch (route.name) {
     case 'embedLesson': return <ExperienceView embed fromScanner={route.fromScanner} onBack={() => { reset(); navigate(embedScanPath()); }} />;
@@ -192,7 +204,9 @@ export function App() {
     case 'newShort': return shell('new', <NewJobView kind="short" />, 'Sign in to make short videos', 'A page in, a narrated short video out. Free with a Google account.');
     case 'newChapter': return shell('new', <NewJobView kind="chapter" />, 'Sign in to make chapter films', 'A chapter PDF in, a film for the class out. Free with a Google account.');
     case 'job': return shell('job', <JobView id={route.id} />, 'Sign in to see this video');
+    case 'notFound': return <NotFoundView />;
     default: return <><HomeView onScan={() => navigate(`/scan${location.search}`)} onPhoto={onPhoto} onOpen={(id) => navigate(`/x/${id}`)} />{sheet}</>;
+  }
   }
 }
 

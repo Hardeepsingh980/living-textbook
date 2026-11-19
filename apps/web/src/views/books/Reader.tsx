@@ -17,7 +17,7 @@ import {
   NotFound, bookUrl, bringPageAlive, cleanPageText, getBook, getChapter, getPage, pageUrl, peekBook, peekChapter, peekPage,
   reducedMotion, warmImage, type BookView, type PageView,
 } from '../../lib/books';
-import { CameraSession } from '../../ar/camera';
+import { camera, loadCamera } from '../../ar/current';
 import { Credit } from './BookPage';
 import { Failed, Loading } from './parts';
 
@@ -155,6 +155,12 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
     ptrs.current.delete(e.pointerId);
     if (ptrs.current.size) { startGesture(); return; }
     gesture.current = null;
+    // a double tap with a finger: phones do not all send dblclick for it (touch-action is none here)
+    if (g && many === 1 && !g.moved && e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('button, a')) {
+      const now = performance.now(), last = lastTap.current, p = local(e);
+      if (last && now - last.t < 320 && Math.hypot(p.x - last.x, p.y - last.y) < 40) { lastTap.current = null; touchDoubleAt.current = now; if (zr.current.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(2.4, p.x, p.y); return; }
+      lastTap.current = { t: now, x: p.x, y: p.y };
+    }
     // a quick sideways stroke on an unzoomed page turns it
     if (g && many === 1 && g.z0.s === 1 && g.moved) {
       const dx = g.mx - g.x0, dy = g.my - g.y0;
@@ -172,8 +178,11 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
   }, [zoomAt, fit, !!cur]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const touchDoubleAt = useRef(0);
   const onDouble = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button, a')) return;
+    if (performance.now() - touchDoubleAt.current < 600) return; // the finger's double tap was handled on pointerup
     const p = local(e);
     if (zr.current.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(2.4, p.x, p.y);
   };
@@ -196,7 +205,7 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
     setAlive({ state: 'opening', pageId: p.id, onBook: ar });
     try { await bringPageAlive(p, { ar, from: location.pathname }); }
     catch (e: any) {
-      if (ar) CameraSession.current?.stop();
+      if (ar) camera.current?.stop();
       if (e instanceof ApiError) { setAlive({ state: 'idle' }); setSignin(e.message); return; }
       setAlive({ state: 'error', pageId: p.id, message: e instanceof NotFound ? e.message : 'The lesson did not start. Please try again.' });
     }
@@ -206,7 +215,7 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
   const onBook = useCallback(async (p: LibPage) => {
     setAlive({ state: 'opening', pageId: p.id, onBook: true });
     const q = new URLSearchParams(location.search), sim = Number(q.get('sim')) || 0;
-    try { await CameraSession.forPage({ sim, simPage: q.get('simpage') ?? (sim ? p.imageUrl : null) }); }
+    try { await (await loadCamera()).forPage({ sim, simPage: q.get('simpage') ?? (sim ? p.imageUrl : null) }); }
     catch (e: any) {
       setAlive({ state: 'error', pageId: p.id, message: e?.name === 'NotAllowedError' ? 'The camera is not allowed. Allow it in the browser settings, or bring the page alive on the screen.' : 'There is no camera here. Bring the page alive on the screen instead.' });
       return;

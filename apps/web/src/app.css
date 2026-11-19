@@ -20,8 +20,8 @@
 .menu a:hover, .menu button:hover { background: var(--postit); }
 .app-main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .tabbar { display: none; }
-@media (max-width: 760px) {
-  .app-top { padding: calc(var(--space-2) + var(--safe-top)) var(--space-4) var(--space-2); gap: var(--space-3); }
+@media (max-width: 760px), (max-height: 500px) and (max-width: 1000px) { /* phones, upright or on their side: the places go in a tab bar */
+  .app-top { padding: calc(var(--space-2) + var(--safe-top)) var(--space-4) var(--space-2); gap: var(--space-3); flex-wrap: wrap; } /* large text: the buttons go under the wordmark, never off the screen */
   .app-nav, .app-top .new-btn { display: none; }
   .tabbar { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: 6px 6px calc(6px + var(--safe-bottom)); border-top: 2px dashed color-mix(in srgb, var(--pencil) 18%, transparent); background: var(--paper); }
   .tab { display: grid; justify-items: center; gap: 2px; padding: 4px 0; font-size: 13px; color: var(--pencil-soft); text-decoration: none; background: none; border: 0; box-shadow: none; }
@@ -144,3 +144,13 @@
 .dash-btn .avatar.small { width: 30px; height: 30px; font-size: 14px; box-shadow: none; }
 @media (max-width: 560px) { .dash-btn span { display: none; } .dash-btn { padding: 4px; } }
 .try-note { flex-basis: 100%; font-size: 16px; margin-top: calc(-1 * var(--space-2)); }
+
+/* a finger, not a mouse: the account button and the tab chips are 44 px */
+/* the narrowest phones (360 px): the wordmark and three round buttons share the header without spilling over */
+@media (max-width: 380px) { .app-top { gap: var(--space-2); padding-left: var(--space-3); padding-right: var(--space-3); } .app-top .wordmark { font-size: 20px; gap: 8px; } }
+@media (pointer: coarse) { .me-btn { min-width: 44px; min-height: 44px; display: grid; place-items: center; } .tab-chip { min-height: 44px; } }
+
+/* a phone on its side: the frame stays clear of the notch (zero everywhere else) */
+.app { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+/* a tablet held upright (761 to 1100 px): the places take their own row under the wordmark, as on the public pages */
+@media (min-width: 761px) and (max-width: 1100px) { .app-top { flex-wrap: wrap; row-gap: var(--space-2); } .app-nav { order: 3; flex: 1 0 100%; } }

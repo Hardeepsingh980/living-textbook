@@ -14,7 +14,6 @@
 .clip { display: block; width: 100%; height: auto; }
 .caret { display: inline-block; width: 2px; height: 1em; background: var(--pen); vertical-align: -2px; margin-left: 2px; animation: blink 900ms steps(2) infinite; }
 @keyframes blink { to { opacity: 0; } }
-.chip { background: var(--postit); color: var(--pencil); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: var(--shadow-sm); padding: 6px 12px; font-size: 17px; transform: rotate(-1deg); }
 .chip:nth-child(2) { transform: rotate(1.2deg); } .chip:nth-child(3) { transform: rotate(-0.4deg); }
 .chip:hover { background: var(--white); transform: translate(1px, 1px); box-shadow: 2px 2px 0 0 var(--pencil); }
 .me-btn { padding: 0; background: none; border: 0; box-shadow: none; border-radius: var(--rough-circle); }
@@ -515,3 +514,6 @@
   .reveal { opacity: 1; transform: none; transition: none; }
   .live-dot, .caret { animation: none; }
 }
+
+/* a phone on its side: the page stays clear of the notch (zero everywhere else) */
+.hm { padding-left: var(--safe-left); padding-right: var(--safe-right); }

@@ -524,3 +524,17 @@ a.bk-ch-link:hover .bk-ch-title { text-decoration: underline wavy var(--marker);
   a.bk-spine:hover, a.bk-spine:focus-visible { transform: rotate(var(--lean, 0deg)); }
   .bk-slot .bk-spine { animation: none !important; }
 }
+
+/* a finger, not a mouse: the small links and buttons of the shelves and the reader reach 44 px. The reader's round
+   buttons stay 40 px on a phone so the page keeps its room; their touch area is 44. */
+@media (pointer: coarse) {
+  .bk-why .link, .bk-topic, .bk-out, .bk-lib.is-3d .ob-note { min-height: 44px; }
+  .rd-tools .round, .rd-bar > .round { position: relative; }
+  .rd-tools .round::after, .rd-bar > .round::after { content: ''; position: absolute; inset: -3px; }
+}
+/* large text: the tag above the shelves wraps inside its own column instead of running under the tools beside it */
+.bk-top-tags .bk-postit { white-space: normal; max-width: 100%; display: inline-block; }
+/* large text: the 3D hint wraps inside the screen instead of running off both edges */
+.bk-hint { max-width: calc(100% - 24px); white-space: normal; width: max-content; text-align: center; }
+/* the page fills the screen, so the footer waits below it while the book arrives instead of jumping down the screen */
+.bk-sheet > :first-child, .bk-shelves-page { min-height: 100%; }

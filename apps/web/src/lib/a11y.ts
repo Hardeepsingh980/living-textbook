@@ -65,6 +65,8 @@ export function applyA11y(p: A11yProfile) {
   if (p.font !== 'default') loadFont(p.font);
   if (p.textScale !== 1 || p.spacing !== 'default' || p.font !== 'default') scaleText();
   setRuler(p.readingRuler);
+  // the phone's browser bar takes the colour of the paper (white in high contrast)
+  for (const m of Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))) m.content = p.contrast === 'high' ? '#ffffff' : '#fdfbf7';
 }
 
 type A11yState = { profile: ReaderA11y; set: (patch: Partial<ReaderA11y>) => void; reset: () => void };

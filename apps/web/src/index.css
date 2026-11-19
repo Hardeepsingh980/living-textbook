@@ -20,6 +20,7 @@
   --fast: 100ms; --standard: 220ms; --slow: 600ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1); --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
   --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px); /* a phone on its side: the notch */
 }
 /* Colour vision (set in lib/a11y.ts). Each set keeps marker, pen, post-it, warning and pencil apart for that reader;
    the values were chosen with packages/scene/src/colour.ts, and colour.test.ts checks them against this file. Shapes,
@@ -74,6 +75,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 .link:hover { color: var(--marker-deep); }
 .round { width: 46px; height: 46px; padding: 0; display: grid; place-items: center; background: var(--white); color: var(--pencil); border: 2.5px solid var(--pencil); border-radius: var(--rough-circle); box-shadow: var(--shadow-sm); }
 .round.small { width: 42px; height: 42px; }
+.round, .seal { flex-shrink: 0; } /* a circle squeezed by a long title stops being a circle and a target */
 .round.big { width: 64px; height: 64px; background: var(--postit); border-width: 3px; box-shadow: var(--shadow); }
 .round:hover { transform: translate(1px, 1px) rotate(-3deg); box-shadow: 2px 2px 0 0 var(--pencil); }
 .round:active { transform: translate(3px, 3px); box-shadow: none; }
@@ -168,7 +170,7 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
 
 /* contextual actions: a few paper pills, nothing more */
 .bottom { position: absolute; left: var(--space-3); right: var(--space-3); bottom: calc(var(--space-3) + var(--safe-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); z-index: 5; justify-items: center; }
-@media (max-width: 440px) { .caption { font-size: 17px; padding: 10px 14px; } .actions-row .pill { font-size: 16px; min-height: 42px; padding: 4px 10px; } .actions-row .round.big { width: 54px; height: 54px; } }
+@media (max-width: 440px) { .caption { font-size: 17px; padding: 10px 14px; } .actions-row .pill { font-size: 16px; min-height: 44px; padding: 4px 10px; } .actions-row .round.big { width: 54px; height: 54px; } }
 /* on a phone the top bar keeps room for the title: Save moves down beside Quiz */
 .narrow-only { display: none !important; }
 @media (max-width: 440px) {
@@ -222,6 +224,11 @@ button:focus-visible, label:focus-visible, input:focus-visible { outline: 3px da
    one group centred in the window; the panel's controls stay put while the caption above them grows */
 .experience.wide .top-bar { left: var(--group-x0); right: calc(100% - var(--group-x1)); }
 .experience.wide .bottom { left: calc(var(--group-x1) - var(--panel-w)); right: auto; top: calc(76px + var(--safe-top)); bottom: calc(24px + var(--safe-bottom)); width: var(--panel-w); align-content: end; justify-items: stretch; gap: var(--space-3); }
+/* a phone on its side is wide but short: the panel never climbs over the top bar; it starts under it and scrolls */
+@media (max-height: 520px) {
+  .experience.wide .bottom { align-content: safe end; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px 0; top: calc(62px + var(--safe-top)); bottom: calc(10px + var(--safe-bottom)); }
+  .experience.wide .caption-clip { max-height: calc(1.35em * var(--line-scale, 1) * 5); }
+}
 .experience.wide .caption { font-size: 21px; text-align: left; padding: 14px 18px; }
 .experience.wide .caption-clip { max-height: calc(1.35em * var(--line-scale, 1) * 12); }
 .experience.wide .actions-row, .experience.wide .knobs { justify-content: flex-start; }
@@ -300,3 +307,27 @@ code { background: var(--paper-deep); padding: 1px 6px; border-radius: 6px 2px 6
 
 /* the scanner checks whether the page already has a story film (a second or a few) */
 .scan-reading { position: fixed; left: 50%; top: 50%; translate: -50% -50%; rotate: -1deg; z-index: 50; display: inline-flex; align-items: center; gap: var(--space-2); background: var(--postit); color: var(--pencil); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: var(--shadow); padding: 10px 18px; font-family: var(--font-head); font-weight: 700; font-size: 19px; pointer-events: none; }
+
+/* a screen's code on its way (components/RouteLoading.tsx), or failed to arrive */
+.route-wait { min-height: 100%; display: grid; place-items: center; padding: calc(var(--space-5) + var(--safe-top)) var(--space-4) calc(var(--space-5) + var(--safe-bottom)); }
+.route-wait-line { font-family: var(--font-head); font-size: 20px; color: var(--pencil-soft); }
+.route-fail { max-width: 460px; display: grid; gap: var(--space-4); text-align: center; justify-items: center; }
+.route-fail h1 { font-size: 32px; }
+.route-fail-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: center; align-items: center; }
+
+/* a finger, not a mouse: every control is at least 44 px. Where a phone screen draws its buttons smaller to keep the
+   room (the lesson's top bar), the button keeps its look and its touch area reaches 44 px around it. */
+@media (pointer: coarse) {
+  .round.small { width: 44px; height: 44px; }
+  .seal { width: 44px; height: 44px; }
+  .secondary.small { min-height: 44px; }
+  .link { min-height: 44px; }
+  .wordmark { min-height: 44px; }
+  .chip { min-height: 44px; min-width: 44px; }
+  .top-bar .round, .top-bar .seal { position: relative; }
+  .top-bar .round::after, .top-bar .seal::after { content: ''; position: absolute; inset: -3px; }
+}
+/* a phone on its side: the lesson's and the scanner's controls stay clear of the notch (zero everywhere else) */
+.top-bar, .bottom { left: calc(var(--space-3) + var(--safe-left)); right: calc(var(--space-3) + var(--safe-right)); }
+.capture-actions, .guide-text { left: calc(var(--space-4) + var(--safe-left)); right: calc(var(--space-4) + var(--safe-right)); }
+@media (pointer: coarse) and (max-width: 440px) { .top-bar .round, .top-bar .round.small, .top-bar .seal { width: 40px; height: 40px; } }

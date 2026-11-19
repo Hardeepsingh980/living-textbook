@@ -110,3 +110,6 @@
 .ar-center { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-4); z-index: 4; pointer-events: none; }
 .ar-center > * { pointer-events: auto; }
 .story.ar .story-end { position: relative; inset: auto; width: min(560px, 100%); max-height: calc(100dvh - 140px); overflow: auto; border: 3px solid var(--pencil); border-radius: var(--wobbly); box-shadow: var(--shadow-lg); padding: var(--space-5) var(--space-4); }
+
+/* a phone on its side: the bar and the film stay clear of the notch (zero everywhere else) */
+.story { padding-left: var(--safe-left); padding-right: var(--safe-right); }

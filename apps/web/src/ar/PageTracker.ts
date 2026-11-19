@@ -18,9 +18,8 @@ import { buildModelViewProjectionTransform, computeScreenCoordiate } from 'mind-
 import MindWorker from 'mind-ar/src/image-target/controller.worker.js?worker&inline';
 import ExtractWorker from './extract.worker?worker';
 
-export type MV = number[][];
-export type TrackerState = 'idle' | 'prewarming' | 'ready' | 'tracking' | 'lost' | 'searching';
-export type Corners = [number, number, number, number, number, number, number, number]; // x0,y0 … x3,y3 in video pixels
+import type { MV, TrackerState, Corners } from './geometry';
+export { cornersToMatrix3d, type MV, type TrackerState, type Corners } from './geometry';
 
 const MISS_TOLERANCE = 10;        // frames of failed local tracking before we declare the page lost
 const SEARCH_EVERY_MS = 400;      // while lost without detection data: how often to try a pose search around the last pose
@@ -371,26 +370,6 @@ export class PageTracker {
     this.mindWorker = null; this.extractWorker = null; this.tracker = null;
     this.state = 'idle';
   }
-}
-
-/** Solve the homography (h8 = 1) mapping the rectangle (0,0)-(W,H) onto four screen points; returns a CSS matrix3d. */
-export function cornersToMatrix3d(W: number, H: number, p: number[]): string | null {
-  const src = [[0, 0], [W, 0], [W, H], [0, H]];
-  const A: number[][] = [];
-  for (let i = 0; i < 4; i++) {
-    const x = src[i]![0]!, y = src[i]![1]!, X = p[i * 2]!, Y = p[i * 2 + 1]!;
-    A.push([x, y, 1, 0, 0, 0, -x * X, -y * X, X]);
-    A.push([0, 0, 0, x, y, 1, -x * Y, -y * Y, Y]);
-  }
-  for (let c = 0; c < 8; c++) {
-    let piv = c;
-    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r]![c]!) > Math.abs(A[piv]![c]!)) piv = r;
-    if (Math.abs(A[piv]![c]!) < 1e-9) return null;
-    [A[c], A[piv]] = [A[piv]!, A[c]!];
-    for (let r = 0; r < 8; r++) { if (r === c) continue; const f = A[r]![c]! / A[c]![c]!; for (let k = c; k < 9; k++) A[r]![k]! -= f * A[c]![k]!; }
-  }
-  const h = A.map((row, i) => row[8]! / row[i]!);
-  return `matrix3d(${h[0]},${h[3]},0,${h[6]}, ${h[1]},${h[4]},0,${h[7]}, 0,0,1,0, ${h[2]},${h[5]},0,1)`;
 }
 
 /** One-euro filter over an array of pixel coordinates. te is in ms: minCutoff 0.0015 ≈ 1.5 Hz smoothing at rest,

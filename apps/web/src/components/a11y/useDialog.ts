@@ -27,7 +27,20 @@ export function useDialog<T extends HTMLElement>(onClose: () => void, open = tru
       else if (!box.contains(document.activeElement)) { e.preventDefault(); a.focus(); }
     };
     document.addEventListener('keydown', onKey, true);
+    // a phone's back button (or gesture) closes the sheet, as it does in an app, instead of leaving the page: the
+    // sheet adds a step to the history while it is open (lib/nav.ts replaces that step when a sheet leads elsewhere)
+    const id = Math.random().toString(36).slice(2);
+    history.pushState({ ...(history.state ?? {}), lbDialog: id }, '');
+    let popped = false;
+    const onPop = (e: PopStateEvent) => {
+      if (!e.isTrusted || (history.state as { lbDialog?: string } | null)?.lbDialog === id) return; // not a real back, or a sheet above this one went
+      popped = true; close.current();
+    };
+    window.addEventListener('popstate', onPop);
     return () => {
+      window.removeEventListener('popstate', onPop);
+      // closed with its own button: take its step out of the history again
+      if (!popped) window.setTimeout(() => { if ((history.state as { lbDialog?: string } | null)?.lbDialog === id) history.back(); }, 0);
       document.removeEventListener('keydown', onKey, true);
       if (back && document.contains(back)) window.setTimeout(() => back.focus({ preventScroll: true }), 0);
     };

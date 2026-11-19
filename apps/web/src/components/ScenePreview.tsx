@@ -3,7 +3,7 @@
 // pauses while it is off screen, so scrolling never rebuilds it.
 import { useEffect, useRef, useState } from 'react';
 import type { ExperienceRecord, Scene } from '@living-book/scene';
-import { SceneRenderer } from '../render/SceneRenderer';
+import type { SceneRenderer } from '../render/SceneRenderer';
 import { getExperience } from '../lib/api';
 
 type Props = {
@@ -33,6 +33,14 @@ export function ScenePreview({ id, slider, stepEveryMs = 7000, className = '', r
   const nearRef = useRef(false);
   const playRef = useRef(play); playRef.current = play;
   const [value, setValue] = useState<number | null>(null);
+  // the renderer (PixiJS) is fetched only when the preview comes near the screen, so the page above it loads first
+  const [Renderer, setRenderer] = useState<typeof SceneRenderer | null>(null);
+  useEffect(() => {
+    if (!near || Renderer) return;
+    let gone = false;
+    import('../render/SceneRenderer').then((m) => { if (!gone) setRenderer(() => m.SceneRenderer); }).catch(() => { if (!gone) setFailed(true); });
+    return () => { gone = true; };
+  }, [near, Renderer]);
 
   // the record and its page image
   useEffect(() => {
@@ -72,10 +80,10 @@ export function ScenePreview({ id, slider, stepEveryMs = 7000, className = '', r
   const sliderVar = (scene: Scene) => (slider === 'auto' ? scene.vars.find((v) => v.role === 'param') : slider ? scene.vars.find((v) => v.id === slider) : undefined);
 
   useEffect(() => {
-    if (!rec || !img || !near) return;
+    if (!rec || !img || !near || !Renderer) return;
     const canvas = canvasRef.current; if (!canvas) return;
     const scene: Scene = rec.scene;
-    const r = new SceneRenderer({ scene, pageImage: img, assetUrls: Object.fromEntries(rec.assets.map((a) => [a.id, a.url])), resolution, maxFps: 30 });
+    const r = new Renderer({ scene, pageImage: img, assetUrls: Object.fromEntries(rec.assets.map((a) => [a.id, a.url])), resolution, maxFps: 30 });
     rendererRef.current = r; readyRef.current = false;
     let cancelled = false;
     let stepTimer: number | undefined, waitTimer: number | undefined, replayTimer: number | undefined, settleTimer: number | undefined;
@@ -116,7 +124,7 @@ export function ScenePreview({ id, slider, stepEveryMs = 7000, className = '', r
       setAlive(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rec, img, near]);
+  }, [rec, img, near, Renderer]);
 
   // the reader (or the motion setting) starts or stops the lesson
   useEffect(() => {

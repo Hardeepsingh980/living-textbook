@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon';
 import { Link } from '../../lib/nav';
 import { figure, type FigurePage } from '../../lib/search';
 import { Credit, FigureTile, KindTag, MovesWell, Working, fromLine } from './parts';
+import { OFFLINE, UNREACHABLE } from '../../lib/net';
 
 export function FigureView({ id }: { id: string }) {
   const [data, setData] = useState<{ id: string; page?: FigurePage; error?: string }>({ id: '' });
@@ -19,7 +20,7 @@ export function FigureView({ id }: { id: string }) {
   if (!data.page) {
     return (
       <div className="site-page sr-page">
-        <div className="sr-note-card" role="alert"><b>That figure is not here.</b><span>{data.error}</span><Link to="/diagrams" className="secondary small">See all diagrams</Link></div>
+        <div className="sr-note-card" role="alert"><b>{data.error === OFFLINE || data.error === UNREACHABLE ? 'That figure did not load.' : 'That figure is not here.'}</b><span>{data.error}</span><Link to="/diagrams" className="secondary small">See all diagrams</Link></div>
       </div>
     );
   }

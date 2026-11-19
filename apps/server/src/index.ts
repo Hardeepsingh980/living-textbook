@@ -7,6 +7,7 @@ import { streamSSE } from 'hono/streaming';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { config } from './config.js';
 import { runPipeline } from './pipeline.js';
 import { store } from './store.js';
@@ -39,6 +40,36 @@ import type { Context } from 'hono';
 import type { PipelineEvent, ApiInfo } from '@living-book/scene';
 
 const app = new Hono();
+// Phones on mobile data: the site's own files and pages go out compressed. Hashed files under /assets never change, so
+// they are packed once (brotli at its best, and gzip), kept in memory, and browsers keep them for a year; pages are
+// packed as they go out and never kept. Only GET and HEAD outside the API: the event streams of the lesson routes,
+// the API's own answers, the WebSocket and ranges of media are never touched or held back.
+const packable = /^(text\/(?!event-stream)|application\/(javascript|json|manifest\+json|wasm|xml)|image\/svg\+xml)/;
+const packed = new Map<string, Promise<{ br: Buffer; gzip: Buffer }>>();
+const pack = (body: Buffer, best: boolean) => Promise.all([
+  new Promise<Buffer>((ok, no) => zlib.brotliCompress(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: best ? 11 : 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length } }, (e, r) => (e ? no(e) : ok(r)))),
+  new Promise<Buffer>((ok, no) => zlib.gzip(body, { level: best ? 9 : 6 }, (e, r) => (e ? no(e) : ok(r)))),
+]).then(([br, gzip]) => ({ br, gzip }));
+app.use('*', async (c, next) => {
+  const method = c.req.method, p = c.req.path;
+  if ((method !== 'GET' && method !== 'HEAD') || p.startsWith('/api/') || p.startsWith('/v1/') || p.startsWith('/sdk/') || c.req.header('range')) return next();
+  await next();
+  const res = c.res, type = res.headers.get('content-type') ?? '';
+  const asset = p.startsWith('/assets/') && res.status === 200;
+  if (asset) res.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  else if (type.includes('text/html')) res.headers.set('Cache-Control', 'no-cache');
+  if (res.status !== 200 || !res.body || method === 'HEAD' || res.headers.has('content-encoding') || !packable.test(type)) return;
+  res.headers.append('Vary', 'Accept-Encoding');
+  const accepts = c.req.header('accept-encoding') ?? '';
+  const enc = /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : '';
+  if (!enc) return;
+  const body = Buffer.from(await res.arrayBuffer());
+  let packs = asset ? packed.get(p) : undefined;
+  if (!packs && body.length >= 1024) { packs = pack(body, asset); if (asset) packed.set(p, packs); }
+  const out = packs ? (await packs)[enc] : body;
+  if (packs) { res.headers.set('Content-Encoding', enc); res.headers.set('Content-Length', String(out.length)); }
+  c.res = new Response(new Uint8Array(out), res); // Hono copies the old headers onto the new answer, so they are set above
+});
 app.use('/api/*', cors());
 
 // Development without cloud access: with STORE=local, API_FALLBACK=<the live site> lets this server show what the live
@@ -424,6 +455,16 @@ const webDist = process.env.WEB_DIST || path.resolve(process.cwd(), '../web/dist
 if (fs.existsSync(webDist)) {
   const rel = path.relative(process.cwd(), webDist) || '.';
   const indexHtml = () => fs.readFileSync(path.join(webDist, 'index.html'), 'utf8');
+  // packing the biggest files at their best takes a few seconds: do it once at start, one file after another
+  void (async () => {
+    const dir = path.join(webDist, 'assets');
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      if (!/\.(js|css|json|svg|wasm)$/.test(name) || packed.has(`/assets/${name}`)) continue;
+      const done = pack(fs.readFileSync(path.join(dir, name)), true);
+      packed.set(`/assets/${name}`, done);
+      await done.catch(() => packed.delete(`/assets/${name}`));
+    }
+  })();
   app.use('/assets/*', serveStatic({ root: rel }));
   app.use('/*', serveStatic({ root: rel }));
   app.get('/embed/*', async (c) => {

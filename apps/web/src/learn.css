@@ -118,3 +118,4 @@
 
 /* a signed-out reader can keep the lesson they are in */
 .pill.save-pill { background: var(--postit); font-size: 16px; padding: 4px 12px; min-height: 36px; gap: 4px; }
+@media (pointer: coarse) { .pill.save-pill { min-height: 44px; } }
