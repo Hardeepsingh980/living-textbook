@@ -129,6 +129,10 @@ export type GenJsonResult<T = any> = { json: T; text: string; usage: Usage };
 
 /** Streamed structured generation. Falls back to the model's fallback id on a model-not-found / quota error.
  *  The thinking level is the call's, else the step's in config, else 'minimal'. */
+/** How long to wait before asking a busy model again (it answered 429 or 503). The site asks once more at once, so a
+ *  reader is not kept waiting; a patient run (LB_PATIENCE over 1) asks four more times over about 45 seconds. */
+const BUSY_WAITS_MS = (Number(process.env.LB_PATIENCE) || 1) > 1 ? [1500, 5000, 12000, 25000] : [325];
+
 export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJsonResult<T>> {
   const m = config.models[opts.model];
   const level: Thinking = opts.thinking ?? m.thinking ?? 'minimal';
@@ -175,12 +179,19 @@ export async function generateJson<T = any>(opts: GenJsonOptions): Promise<GenJs
     return { json, text, usage: u };
   };
   // Dynamic shared quota can answer 429 under platform load: retry once quickly with jitter, then switch model.
+  // A run that makes lessons ahead of time (LB_PATIENCE set: nobody is waiting) waits and asks the same model again,
+  // several times, before it switches: a lesson that is kept for every reader should come from the model we chose.
   for (let attempt = 0; ; attempt++) {
     try { return await run(m.id); }
     catch (e: any) {
       const msg = String(e?.message || e);
       const transient = /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE/i.test(msg);
-      if (transient && attempt === 0) { await new Promise((r) => setTimeout(r, 150 + Math.random() * 350)); console.warn(`[gemini] ${opts.label ?? opts.model}: ${m.id} 429; retrying once`); continue; }
+      if (transient && attempt < BUSY_WAITS_MS.length) {
+        const wait = BUSY_WAITS_MS[attempt]! * (0.75 + Math.random() * 0.5);
+        console.warn(`[gemini] ${opts.label ?? opts.model}: ${m.id} 429; retrying ${BUSY_WAITS_MS.length === 1 ? 'once' : `in ${Math.round(wait / 1000)} s (${attempt + 1} of ${BUSY_WAITS_MS.length})`}`);
+        await new Promise((r) => setTimeout(r, wait));
+        continue;
+      }
       if ((transient || /not found|unsupported|404/i.test(msg)) && m.fallback !== m.id) {
         console.warn(`[gemini] ${opts.label ?? opts.model}: ${m.id} failed (${msg.slice(0, 120)}); switching to ${m.fallback}`);
         return run(m.fallback);
