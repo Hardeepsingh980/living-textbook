@@ -78,6 +78,7 @@ describe('a calculated value against the answer the page prints', () => {
     expect(agrees(1.4, 1.44)).toBe(true);
     expect(agrees(12, 12.4)).toBe(true);
     expect(agrees(4e-7, 4.1e-7)).toBe(true);
+    expect(agrees(0.08, 0.0756)).toBe(true);
   });
 
   it('still fails a wrong value', () => {
@@ -86,10 +87,14 @@ describe('a calculated value against the answer the page prints', () => {
     expect(agrees(248, 255)).toBe(false);
     expect(agrees(5, 5.4)).toBe(false);
     expect(agrees(0.44, 0.46)).toBe(false);
+    expect(agrees(0.44, 0.4289)).toBe(false);
+    expect(agrees(0.1, 0.14)).toBe(false);
+    expect(agrees(2, 2.4)).toBe(false);
   });
 
-  it('is 2 % at least and 5 % at most', () => {
-    for (const a of [1, 5, 1.2, 0.44, 248, 6500, 4e-7, 1e9, -3.25]) { expect(answerTolerance(a)).toBeGreaterThanOrEqual(0.02); expect(answerTolerance(a)).toBeLessThanOrEqual(0.05); }
+  it('is 2 % at least, and at most 5 % for a whole number and 10 % for an answer with decimals', () => {
+    for (const a of [1, 5, 1.2, 0.44, 248, 6500, 4e-7, 1e9, -3.25, 0.08, 0.1]) { expect(answerTolerance(a)).toBeGreaterThanOrEqual(0.02); expect(answerTolerance(a)).toBeLessThanOrEqual(0.1); }
+    for (const a of [1, 2, 5, 12, 248, 6500, 1e9]) expect(answerTolerance(a)).toBeLessThanOrEqual(0.05);
     expect(answerTolerance(248)).toBe(0.02);
     expect(answerTolerance(0)).toBe(0.02);
   });

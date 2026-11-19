@@ -255,15 +255,17 @@ export function gradeChecks(grades: Grade[], threshold: number): VerificationChe
 }
 
 /** How far a calculated value may be from the answer the page prints, as a fraction of that answer. A page prints
- *  its answer rounded ("1.2" for 1.1547, "1.4 W" for 1.44 W), so a value within half a unit of the last printed digit
- *  agrees with the page; that is allowed up to 5 %. Otherwise 2 %, as before. (Measured 2026-11-19: of four pre-made
- *  lessons that failed this check twice, two were right and only rounded differently from the page.) */
+ *  its answer rounded ("1.2" for 1.1547, "1.4 W" for 1.44 W, "0.08" for 0.0756), so a value within half a unit of the
+ *  last printed digit agrees with the page. That is allowed up to 10 % for an answer printed with decimals (the
+ *  author chose that precision) and up to 5 % for a whole number (which is often exact); otherwise 2 %, as before.
+ *  (Measured 2026-11-19: of the pre-made lessons that failed this check twice, about half were right and only rounded
+ *  differently from the page.) */
 export function answerTolerance(answer: number): number {
   const m = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(Math.abs(answer)));
   if (!m || !answer) return 0.02;
   const decimals = (m[2]?.length ?? 0) - Number(m[3] ?? 0);
   const half = 0.5 * 10 ** -decimals;
-  return Math.max(0.02, Math.min(0.05, half / Math.abs(answer)));
+  return Math.max(0.02, Math.min(decimals > 0 ? 0.1 : 0.05, half / Math.abs(answer)));
 }
 
 /** The verifier sometimes marks a check as failed although what it expected is exactly what it got ("True" and
