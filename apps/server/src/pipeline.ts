@@ -136,9 +136,9 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
       if (partialSent === 0 && t.problem === null && t.kindP >= SHOW_KIND_AT) { partialSent = 1; send({ type: 'quick-partial', data: { kind: t.kind }, t: T() }); }
     }, (e) => console.warn('[triage] no answer:', String(e?.message || e).slice(0, 120)));
   }
-  const quickRead = (nudge: string, temperature: number) => withTimeout(generateJson<any>({
+  const quickRead = (nudge: string, temperature: number, maxTokens = 700) => withTimeout(generateJson<any>({
     model: 'quick', system: QUICK_SYSTEM, schema: QUICK_SCHEMA, parts: [imagePart(quickJpeg), { text: `Read this page.${nudge}` }],
-    maxTokens: 700, mediaResolution: 'low', temperature, label: 'quick', // 768 px + low: first token ≈1.4 s, done ≈2 s (measured 2026-10-10)
+    maxTokens, mediaResolution: 'low', temperature, label: 'quick', // 768 px + low: first token ≈1.4 s, done ≈2 s (measured 2026-10-10)
     onText: (so) => {
       const got: Partial<QuickRead> = {};
       for (const key of ['kind', 'subject', 'language', 'title', 'gist'] as const) {
@@ -151,7 +151,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   }), 20000, 'quick read');
   let quickRes: Awaited<ReturnType<typeof quickRead>>;
   try { quickRes = await Promise.race([quickRead('', 0.2), refused]); }
-  catch (e: any) { if (!/JSON/i.test(String(e?.message))) throw e; console.warn('[read] malformed JSON, retrying once:', String(e?.message).slice(0, 120)); quickRes = await Promise.race([quickRead(' Answer with strictly valid JSON only: escape every quotation mark inside strings and never break a string across lines.', 0.1), refused]); }
+  catch (e: any) { if (!/JSON/i.test(String(e?.message))) throw e; console.warn('[read] malformed JSON, retrying once:', String(e?.message).slice(0, 120)); quickRes = await Promise.race([quickRead(' Answer with strictly valid JSON only: escape every quotation mark inside strings and never break a string across lines. If the page is busy, list only its six most important figures and its six largest text blocks.', 0.1, 1800), refused]); }
   quickDone = true;
   usages.push(quickRes.usage);
   const q = quickRes.json;
