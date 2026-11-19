@@ -44,7 +44,8 @@ export function themePaperShared(s: PaperShared, theme: Theme) {
   s.uLine.value.x = theme.highContrast ? 0.01 : 0.007;
   // lamplight is the post-it's yellow, thinned towards white so it warms without colouring
   const p = rgb(theme.postit), w = rgb(theme.white);
-  s.uWarm.value.set(w[0] * 0.5 + p[0] * 0.5, w[1] * 0.5 + p[1] * 0.5, w[2] * 0.5 + p[2] * 0.5);
+  const k = 0.32;
+  s.uWarm.value.set(w[0] + (p[0] - w[0]) * k, w[1] + (p[1] - w[1]) * k, w[2] + (p[2] - w[2]) * k);
 }
 
 export type PaperOptions = {
