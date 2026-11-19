@@ -17,7 +17,7 @@ import {
   NotFound, bookUrl, bringPageAlive, cleanPageText, getBook, getChapter, getPage, pageUrl, peekBook, peekChapter, peekPage,
   reducedMotion, warmImage, type BookView, type PageView,
 } from '../../lib/books';
-import { CameraSession } from '../../ar/camera';
+import { camera, loadCamera } from '../../ar/current';
 import { Credit } from './BookPage';
 import { Failed, Loading } from './parts';
 
@@ -196,7 +196,7 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
     setAlive({ state: 'opening', pageId: p.id, onBook: ar });
     try { await bringPageAlive(p, { ar, from: location.pathname }); }
     catch (e: any) {
-      if (ar) CameraSession.current?.stop();
+      if (ar) camera.current?.stop();
       if (e instanceof ApiError) { setAlive({ state: 'idle' }); setSignin(e.message); return; }
       setAlive({ state: 'error', pageId: p.id, message: e instanceof NotFound ? e.message : 'The lesson did not start. Please try again.' });
     }
@@ -206,7 +206,7 @@ export function Reader({ bookId, chapter, n }: { bookId: string; chapter: number
   const onBook = useCallback(async (p: LibPage) => {
     setAlive({ state: 'opening', pageId: p.id, onBook: true });
     const q = new URLSearchParams(location.search), sim = Number(q.get('sim')) || 0;
-    try { await CameraSession.forPage({ sim, simPage: q.get('simpage') ?? (sim ? p.imageUrl : null) }); }
+    try { await (await loadCamera()).forPage({ sim, simPage: q.get('simpage') ?? (sim ? p.imageUrl : null) }); }
     catch (e: any) {
       setAlive({ state: 'error', pageId: p.id, message: e?.name === 'NotAllowedError' ? 'The camera is not allowed. Allow it in the browser settings, or bring the page alive on the screen.' : 'There is no camera here. Bring the page alive on the screen instead.' });
       return;

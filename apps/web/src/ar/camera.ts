@@ -1,11 +1,13 @@
 // One camera session for the whole app: the stream and <video> survive the route change from capture to
 // experience, so AR tracking can start from the exact frame the user captured.
 import { PageTracker } from './PageTracker';
+import { camera } from './current';
 
 export const CANONICAL_WIDTH = 1000; // page units; the server resizes the uploaded photo to this width too
 
 export class CameraSession {
-  static current: CameraSession | null = null;
+  static get current() { return camera.current; }
+  static set current(s: CameraSession | null) { camera.current = s; }
   video: HTMLVideoElement;
   stream: MediaStream | null = null;
   tracker = new PageTracker();

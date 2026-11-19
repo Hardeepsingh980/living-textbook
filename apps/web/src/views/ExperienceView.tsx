@@ -15,8 +15,8 @@ import { ValidationStatus } from '../components/ValidationStatus';
 import { GeminiSpark, type SparkState } from '../components/GeminiSpark';
 import { GenerationOverlay, PHASE_WORDS } from '../components/GenerationOverlay';
 import { Icon } from '../components/Icon';
-import { CameraSession } from '../ar/camera';
-import { cornersToMatrix3d, type Corners, type TrackerState } from '../ar/PageTracker';
+import { camera, loadCamera } from '../ar/current';
+import { cornersToMatrix3d, type Corners, type TrackerState } from '../ar/geometry';
 import { executeTool, type Scene } from '@living-book/scene';
 import { QuizSheet } from '../components/QuizSheet';
 import { postToHost, onHostCommand, type HostCommand } from '../lib/embed';
@@ -152,7 +152,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const pausedRef = useRef(false);
   const [, setCamTick] = useState(0);  // the camera was opened or closed from this screen ("On my book")
   const [targetAt, setTargetAt] = useState(0); // when the camera began to look for this lesson's page
-  const session = CameraSession.current;
+  const session = camera.current;
   const arAvailable = !!session && session.tracker.state !== 'idle';
   const onBook = arAvailable && session!.onPage; // looking for a known page on the reader's printed book
   const revealed = revealedVersion > 0;
@@ -257,7 +257,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   useEffect(() => { const id = window.setInterval(() => setSpeaking((s) => (s === speechRef.current.busy ? s : speechRef.current.busy)), 250); return () => clearInterval(id); }, []);
   useEffect(() => () => {
     const c = conductor.current; c.phase = 'off'; if (c.timer) window.clearTimeout(c.timer); if (c.watchdog) window.clearTimeout(c.watchdog);
-    speechRef.current.clear(); for (const r of renderers.current) r?.destroy(); mixer.destroy(); CameraSession.current?.stop(); tutorRef.current?.stop();
+    speechRef.current.clear(); for (const r of renderers.current) r?.destroy(); mixer.destroy(); camera.current?.stop(); tutorRef.current?.stop();
   }, []);
 
   // ---------- the reveal: only a version that is verified, voiced and drawn becomes visible ----------
@@ -636,10 +636,10 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const [cameraNote, setCameraNote] = useState('');
   async function toggleBook() {
     mixer.unlock();
-    if (onBook) { CameraSession.current?.stop(); setTargetAt(0); targetFor.current = null; targetReady.current = false; setCamTick((n) => n + 1); return; }
+    if (onBook) { camera.current?.stop(); setTargetAt(0); targetFor.current = null; targetReady.current = false; setCamTick((n) => n + 1); return; }
     const q = new URLSearchParams(location.search), sim = Number(q.get('sim')) || 0;
     try {
-      await CameraSession.forPage({ sim, simPage: q.get('simpage') ?? (sim ? pageImageUrl : null) });
+      await (await loadCamera()).forPage({ sim, simPage: q.get('simpage') ?? (sim ? pageImageUrl : null) });
       everFound.current = false; setArLive(false); setLostLong(false); setSearchGaveUp(false); setCameraNote('');
       setCamTick((n) => n + 1);
     } catch (e: any) {

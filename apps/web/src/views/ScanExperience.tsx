@@ -4,26 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { mixer } from '../audio/mixer';
 import { quality } from '../lib/quality';
 import { CameraSession } from '../ar/camera';
+import { fileToCapture, type CaptureResult } from '../lib/capture';
+export { fileToCapture, type CaptureResult };
 import { readyStoryAudio } from '../lib/stories';
 import { Icon } from '../components/Icon';
 import { GeminiSpark } from '../components/GeminiSpark';
 
-export type CaptureResult = { blob: Blob; previewUrl: string; size: { w: number; h: number }; session: CameraSession | null };
 /** `embed`: the scanner inside a partner's app; leaving it closes the scanner there. */
 type Props = { onCapture: (r: CaptureResult) => void; onBack: () => void; autoStart?: boolean; embed?: boolean };
-
-/** A chosen picture becomes a capture (resized like a camera frame); null when the file is not an image. */
-export async function fileToCapture(f: File): Promise<CaptureResult | null> {
-  mixer.unlock();
-  const bmp = await createImageBitmap(f).catch(() => null);
-  if (!bmp) return null;
-  const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', 0.9));
-  CameraSession.current?.stop();
-  return { blob, previewUrl: URL.createObjectURL(blob), size: { w: c.width, h: c.height }, session: null };
-}
 
 // a hand-drawn rectangle: four slightly bowed sides with overshooting corners, like a quick pencil frame
 const FRAME_PATH = 'M 6 10 C 40 4, 70 7, 100 6 C 96 40, 98 70, 97 94 C 70 97, 36 96, 4 95 C 7 66, 5 38, 6 10 Z';

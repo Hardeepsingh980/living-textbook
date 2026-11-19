@@ -8,8 +8,8 @@
 // window grows out of it and follows the page as the phone moves; the words and choices stay on the screen.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getStory, shown, scannedStory, storyAudio, SILENT_WAV, type Story, type StoryChoice, type StoryLine, type StoryScan, type StoryShot } from '../lib/stories';
-import { CameraSession } from '../ar/camera';
-import { cornersToMatrix3d, type Corners } from '../ar/PageTracker';
+import { camera, loadCamera } from '../ar/current';
+import { cornersToMatrix3d, type Corners } from '../ar/geometry';
 import { LiveTutor, type TutorState } from '../audio/live';
 // trust and safety: report a mistake in a film; the microphone explained before the browser asks
 import { ReportSheet } from '../components/trust/ReportSheet';
@@ -35,7 +35,7 @@ export function StoryView({ id }: { id: string }) {
   // the scan is handed over in memory: a reload of this address opens the usual player
   const [scan] = useState<StoryScan | null>(() => {
     const s = scannedStory.current;
-    return s && s.match.storyId === id && s.session === CameraSession.current && s.session.stream && new URLSearchParams(location.search).get('ar') === '1' ? s : null;
+    return s && s.match.storyId === id && s.session === camera.current && s.session.stream && new URLSearchParams(location.search).get('ar') === '1' ? s : null;
   });
   useEffect(() => { scannedStory.current = null; }, []);
   const [story, setStory] = useState<Story | null>(scan?.story ?? null);
