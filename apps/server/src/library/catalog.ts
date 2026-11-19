@@ -173,6 +173,19 @@ export function hostedBook(b: any, base: string): ShelfBook | null {
   };
 }
 
+const lean = new WeakMap<ShelfCatalog, ShelfCatalog>();
+/** The catalogue as the shelves need it: each chapter's number, title and page count, without its summary and
+ *  topics (three quarters of the bytes; one book's own answer still has them). The shelves wait for this answer on a
+ *  slow phone line before they can draw a single book. */
+export function forShelves(cat: ShelfCatalog): ShelfCatalog {
+  let v = lean.get(cat);
+  if (!v) {
+    v = { ...cat, books: cat.books.map((b) => ({ ...b, chapters: b.chapters.map(({ summary: _s, topics: _t, ...c }) => c) })) };
+    lean.set(cat, v);
+  }
+  return v;
+}
+
 /** The library path behind a file address we serve ('/api/lib/files/books/x/cover.jpg' -> 'books/x/cover.jpg'). */
 export function relOfFileUrl(url: string | undefined): string | null {
   if (!url) return null;

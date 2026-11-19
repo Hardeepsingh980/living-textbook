@@ -25,7 +25,7 @@ export class BookModel {
   private open = 0; private fan = 0;
 
   constructor(shared: PaperShared, leafCount = 5) {
-    this.skin = paperMaterial({ shared, map: null, edges: 'face', reveal: 0 });
+    this.skin = paperMaterial({ shared, map: null, edges: 'face', reveal: 0, sketch: 1 }); // pencilled in until its skin comes
     this.inside = paperMaterial({ shared, map: null, edges: 'face', reveal: 0 });
     this.insideBoth = paperMaterial({ shared, map: null, edges: 'face', reveal: 0, side: 'double' });
     const empty = openBookGeometry(this.size);
@@ -62,7 +62,7 @@ export class BookModel {
     this.pose();
   }
 
-  /** The outside: `texture` is the book's skin; until it is there the book is one flat colour. */
+  /** The outside: `texture` is the book's skin; until it is there the book is pencilled in (paper and pencil). */
   setSkin(texture: Texture | null, flat: Rgb) {
     this.skin.uniforms.map!.value = texture;
     this.skin.uniforms.uReveal!.value = texture ? 1 : 0;

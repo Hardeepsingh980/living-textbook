@@ -3,13 +3,17 @@
 // heading, the same picker and the same books.
 //
 // The first paint needs nothing but this file: the heading, the picker and a pencil sketch of a bookcase are there
-// at once. The catalogue and the 3D code (its own chunk) arrive behind them, and the covers after that.
+// at once. The catalogue and the 3D code (its own chunk) arrive behind them. The covers of the bookcase the reader
+// arrives at, and of its neighbours, are asked for as soon as the catalogue is here, while the 3D code is still on its
+// way; the hall finds them waiting.
 import { Component, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
 import { OnboardingNote } from '../../components/onboarding/Onboarding'; // onboarding
 import { SiteFooter } from '../../components/SiteShell';
 import { Link } from '../../lib/nav';
-import { getCatalog, peekCatalog, rememberClass, rememberedClass, type Catalog, type ShelfBook } from '../../lib/books';
+import { getCatalog, peekCatalog, rememberClass, rememberedClass, shelfCover, type Catalog, type ShelfBook } from '../../lib/books';
+import { prefetchPictures } from '../../three/pictures';
+import { arrivalCaseOf } from './world/hall';
 import { profileClass } from '../../lib/profile';
 import { addressOf, arrivalPlace, findPlace, nearestClass, placeFromAddress, planOf, wingOf, type Place, type Wing } from './plan';
 import { Failed } from './parts';
@@ -17,7 +21,9 @@ import { Shelves } from './Shelves';
 import { noteShelf, useLibraryView, useViewStore, type ViewWhy } from './view';
 import type { Stage3DHandle } from './world/Stage3D';
 
-const Stage3D = lazy(() => import('./world/Stage3D'));
+// the 3D code is asked for as soon as the library opens in 3D, beside the catalogue, not after it
+const load3d = () => import('./world/Stage3D');
+const Stage3D = lazy(load3d);
 
 const HINT_KEY = 'lb.books.hint';
 const hintSeen = () => { try { return localStorage.getItem(HINT_KEY) === '1'; } catch { return true; } };
@@ -42,6 +48,7 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
   const load = useCallback(() => { setError(''); getCatalog().then(setCatalog, (e) => setError(String(e?.message || e))); }, []);
   useEffect(load, [load]);
   const wings = useMemo(() => (catalog ? planOf(catalog) : []), [catalog]);
+  useEffect(() => { if (is3d) void load3d().catch(() => { /* the lazy component reports it */ }); }, [is3d]);
 
   // ---- where the reader stands. The address says it (so a bookcase can be shared and Back returns to it); else
   // their class, remembered on this device or from their profile; else nowhere yet: they choose.
@@ -65,6 +72,17 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
   useEffect(() => { if (active && place) { noteShelf({ key: place.key, url: addressOf(wings, place), label: place.cls ? `Class ${place.cls} shelves` : place.label, bookIds: place.books.map((b) => b.id) }); if (location.pathname === '/books') { const to = addressOf(wings, place); if (location.pathname + location.search !== to) history.replaceState(null, '', to); } } }, [active, place, wings]);
 
   // ---- the hall
+
+  // the covers the reader will see first: their bookcase, then the ones beside it (once, when the plan is known)
+  useEffect(() => {
+    if (!is3d || !wings.length) return;
+    const all = wings.flatMap((w) => w.places);
+    const front = arrivalCaseOf(all, findPlace(wings, placeKey) ?? arrivalPlace(wings, rememberedClass() ?? profileClass()));
+    const i = front ? all.indexOf(front) : -1;
+    if (i < 0) return;
+    prefetchPictures(all[i]!.books.map(shelfCover), 0);
+    prefetchPictures([...(all[i - 1]?.books ?? []), ...(all[i + 1]?.books ?? [])].map(shelfCover), 1);
+  }, [is3d, wings]); // eslint-disable-line react-hooks/exhaustive-deps
   const [around, setAround] = useState(false);
   const [ready, setReady] = useState(false);
   const [hint, setHint] = useState(() => !hintSeen());

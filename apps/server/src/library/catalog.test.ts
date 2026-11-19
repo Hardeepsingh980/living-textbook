@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { LibBook, LibChapter, LibFigure } from '@living-book/scene';
-import { COLLECTIONS, Library, isListedBook, listedBooksOn, Memory, bestFigures, bookFile, catalogueBook, collectionCatalogFile, collectionOf, hostedBook, relOfFileUrl, catalogueBooks, chapterFile, chapterNo, fileUrl, isBookId, pageFile, readFigureId, readPageId } from './catalog.js';
+import { COLLECTIONS, Library, forShelves, isListedBook, listedBooksOn, Memory, bestFigures, bookFile, catalogueBook, collectionCatalogFile, collectionOf, hostedBook, relOfFileUrl, catalogueBooks, chapterFile, chapterNo, fileUrl, isBookId, pageFile, readFigureId, readPageId } from './catalog.js';
 import type { LibFiles } from './files.js';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -385,5 +385,16 @@ describe('the switch for listed-only books', () => {
     const cat = await new Library(files().lib, { catalogue, listed: true }).catalog();
     expect(cat.books.map((b) => b.id)).toEqual(['jesc1', 'hosted-listed', 'rd-sharma-10']);
     expect(cat.collections!.map((c) => c.id)).toEqual(['ncert', 'famous']);
+  });
+});
+
+describe('the catalogue for the shelves', () => {
+  it('keeps each chapter\'s number, title and pages, and leaves out summaries and topics', async () => {
+    const { lib } = memFiles({ 'catalog.json': JSON.stringify({ books: [ncert({ coverUrl: undefined, chapters: [{ n: 1, title: 'Light', pageCount: 2, summary: 'How light bends.', topics: ['refraction'] } as any] })] }) });
+    const cat = await new Library(lib).catalog();
+    const lean = forShelves(cat);
+    expect(lean.books[0]!.chapters).toEqual([{ n: 1, title: 'Light', pageCount: 2 }]);
+    expect(cat.books[0]!.chapters[0]!.summary).toBe('How light bends.'); // the library itself keeps them
+    expect(forShelves(cat)).toBe(lean);
   });
 });
