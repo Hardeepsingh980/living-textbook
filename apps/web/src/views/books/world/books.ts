@@ -13,7 +13,7 @@ import { makeCanvas } from '../../../three/pencil';
 import { colorsOf, type PictureLoader } from '../../../three/pictures';
 import type { Stage } from '../../../three/stage';
 import { rgb, type Rgb } from '../../../three/theme';
-import { SUBJECT_LOOK, bookHash, type ShelfBook } from '../../../lib/books';
+import { SUBJECT_LOOK, bookHash, isListed, shelfCover, type ShelfBook } from '../../../lib/books';
 import type { BookDims, Place } from '../plan';
 import { DIM, turn, type HallPlan, type Segment } from './hall';
 
@@ -34,22 +34,20 @@ export type Placement = {
   taken: boolean;
 };
 
-const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
 /** How the 3D toolkit should draw a library book. */
 export function lookOf(b: ShelfBook): BookLook {
   const subject = SUBJECT_LOOK[b.subject] ?? SUBJECT_LOOK.science;
-  const listed = b.source === 'catalogue';
+  // a book we would only list (none unless the server lists them) wears a cover we draw, never its publisher's
+  const listed = isListed(b);
   return {
     id: b.id, title: b.title, spineTitle: b.spineTitle, series: b.series || b.publisher || undefined,
-    imprint: listed ? (b.series ? initials(b.series) : undefined) : b.publisher || undefined,
+    imprint: b.publisher || undefined,
     badge: b.classLevel >= 1 ? String(b.classLevel) : undefined, badgeLabel: 'Class',
     subjectLabel: b.subjectLabel, pattern: subject.look as BookLook['pattern'], glyph: subject.glyph,
     colors: listed ? undefined : b.coverColors,
-    state: listed ? 'listed' : b.ready ? 'ready' : 'soon',
+    state: b.ready || listed ? 'ready' : 'soon',
   };
 }
-/** The address of a book's cover picture for a shelf: the small one when the server has it. */
-export const shelfCover = (b: ShelfBook) => (b.source === 'catalogue' ? undefined : b.coverThumbUrl || b.coverUrl);
 
 export class Shelves {
   readonly group = new Group();

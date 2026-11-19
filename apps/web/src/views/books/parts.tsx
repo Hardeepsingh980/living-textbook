@@ -2,12 +2,11 @@
 // loading and failure notes, all in the hand-drawn language.
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Icon } from '../../components/Icon';
-import { bookHash, SUBJECT_LOOK, type ShelfBook } from '../../lib/books';
+import { bookHash, isListed, SUBJECT_LOOK, type ShelfBook } from '../../lib/books';
 
 export const lookOf = (b: Pick<ShelfBook, 'subject'>) => SUBJECT_LOOK[b.subject] ?? SUBJECT_LOOK.science;
-/** What a book is called on its spine: the series for a commercial book, else the short title. */
+/** What a book is called on its spine: its short title. */
 export const spineTitle = (b: ShelfBook) => b.spineTitle || b.title;
-export const isListed = (b: ShelfBook) => b.source === 'catalogue';
 export const isOpenable = (b: ShelfBook) => b.ready || isListed(b);
 
 /** A spine's width in pixels on a wide screen (books.css narrows every spine by NARROW on a phone). Thicker books
@@ -43,13 +42,13 @@ export function SpineFace({ book }: { book: ShelfBook }) {
   );
 }
 const initials = (s: string) => s.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
-/** The few letters at the foot of a spine: the series of a listed book, the publisher of a hosted one. */
-const imprint = (b: ShelfBook) => (isListed(b) ? (b.series ? initials(b.series) : 'Book') : !b.publisher ? '' : b.publisher.length <= 7 ? b.publisher : initials(b.publisher));
+/** The few letters at the foot of a spine: the publisher. */
+const imprint = (b: ShelfBook) => (!b.publisher ? '' : b.publisher.length <= 7 ? b.publisher : initials(b.publisher));
 /** Where a book belongs, in words: its class, or its level when it has no class. */
 export const levelOf = (b: Pick<ShelfBook, 'classLevel' | 'level'>) => (b.classLevel >= 1 ? `Class ${b.classLevel}` : b.level || '');
 
-/** A cover we draw ourselves: the subject's paper and pattern, the title and the class. Used for books we only list
- *  (never their publisher's art) and for hosted books whose cover is not here yet. */
+/** A cover we draw ourselves: the subject's paper and pattern, the title and the class. Used for a book whose cover
+ *  we do not have, or whose picture did not load. */
 export function DrawnCover({ book, small = false }: { book: ShelfBook; small?: boolean }) {
   const look = lookOf(book);
   return (

@@ -6,7 +6,7 @@
 // This file and what it imports (three.js, the toolkit, the world) are loaded only when the hall is shown.
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
 import { announce } from '../../../lib/a11y';
-import { bookUrl, getBook, type ShelfBook } from '../../../lib/books';
+import { bookUrl, getBook, isListed, type ShelfBook } from '../../../lib/books';
 import type { Tier } from '../../../three/support';
 import { allPlaces, describeBook, type Place, type Wing } from '../plan';
 import { PROBE, markIntroSeen, introSeen } from '../view';
@@ -41,7 +41,7 @@ export type Stage3DProps = {
   onGesture(): void;
 };
 
-const opensHere = (b: ShelfBook) => b.ready || b.source === 'catalogue';
+const opensHere = (b: ShelfBook) => b.ready || isListed(b);
 const pid = (place: Place, b: ShelfBook) => `${place.key}/${b.id}`;
 
 export default function Stage3D(props: Stage3DProps) {
@@ -257,7 +257,7 @@ export default function Stage3D(props: Stage3DProps) {
       {tip && tipBook ? (
         <div ref={tipEl} className={`bk-tip ${tip.note ? 'is-note' : ''}`} aria-hidden="true">
           <b>{tipBook.title}</b>
-          <span>{tip.note ?? (tipBook.source === 'catalogue' ? `${tipBook.series || tipBook.publisher} · listed only` : !tipBook.ready ? 'Coming soon' : tipBook.subjectLabel.toLowerCase() === tipBook.title.toLowerCase() ? (tipBook.classLevel >= 1 ? `Class ${tipBook.classLevel}` : tipBook.level || 'Open the book') : tipBook.subjectLabel)}</span>
+          <span>{tip.note ?? (!opensHere(tipBook) ? 'Coming soon' : tipBook.subjectLabel.toLowerCase() === tipBook.title.toLowerCase() ? (tipBook.classLevel >= 1 ? `Class ${tipBook.classLevel}` : tipBook.level || 'Open the book') : tipBook.subjectLabel)}</span>
         </div>
       ) : null}
     </div>

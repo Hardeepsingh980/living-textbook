@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useReader } from '../lib/firebase';
 import { listJobs, getLibrary } from '../lib/api';
 import { getMe, getInsights, type Insights, type Lesson } from '../lib/progress';
-import { getCatalog, onShelfOf, shelfUrl, bookUrl, SUBJECT_LOOK, type ShelfBook } from '../lib/books';
+import { getCatalog, isListed, onShelfOf, shelfUrl, bookUrl, SUBJECT_LOOK, type ShelfBook } from '../lib/books';
 import { openOnboarding, useProfile, useProfileStore, type Profile } from '../lib/profile';
 import { listClasses } from '../components/onboarding/rules';
 import type { Job } from '../lib/types';
@@ -17,7 +17,7 @@ import { Icon } from '../components/Icon';
 import { GeminiSpark } from '../components/GeminiSpark';
 import { JobCard, active } from '../components/JobCard';
 import { SearchBar } from '../components/SearchBar';
-import { SpineFace, isListed, isOpenable, lookOf, spineShape } from './books/parts';
+import { SpineFace, isOpenable, lookOf, spineShape } from './books/parts';
 import '../books.css';
 import '../onboarding.css';
 
@@ -198,7 +198,7 @@ function useClassBooks(cls: number | undefined): ShelfBook[] | null | 'failed' {
     setBooks(null);
     getCatalog().then((c) => {
       if (off) return;
-      // books that open first; famous books we only list are on the full shelves, not here
+      // books whose pages are here (a book we would only list never stands on this shelf)
       const mine = c.books.filter((b) => onShelfOf(b, cls) && !isListed(b));
       setBooks([...mine.filter((b) => b.ready), ...mine.filter((b) => !b.ready)]);
     }, () => { if (!off) setBooks('failed'); });

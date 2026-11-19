@@ -152,8 +152,8 @@ export function buildScenery(stage: Stage, hall: HallPlan, opts: { extras: boole
           const blurb = fitText(ctx, wing.blurb || 'Take a book. Open any page.', cw - 20 * u, 3, [6.2 * u, 5.4 * u, 4.8 * u], body);
           ctx.fillStyle = cssOf(rgb(t.pencilSoft, t.white)); ctx.font = body(blurb.size);
           drawLines(ctx, blurb.lines, x + cw / 2, y + ch * 0.6, blurb.size, 1.2);
-          const tag = wing.kind === 'listed' ? 'Listed only' : wing.licence || wing.credit || '';
-          if (tag) { ctx.font = head(5 * u); ctx.fillStyle = wing.kind === 'listed' ? t.markerDeep : t.pen; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tag, x + cw / 2, y + ch * 0.85, cw - 20 * u); }
+          const tag = wing.licence || wing.credit || '';
+          if (tag) { ctx.font = head(5 * u); ctx.fillStyle = t.pen; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tag, x + cw / 2, y + ch * 0.85, cw - 20 * u); }
         });
         batch.add(labelFrame(f, 0, Math.min(1.45, hall.wallH * 0.55), 0.03, (rnd() - 0.5) * 0.03), w, h, cell);
         return;

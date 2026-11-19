@@ -23,7 +23,7 @@ The look is the product's own: warm paper, pencil lines along every edge, a few 
 | `pencil.ts` | Drawing by hand on a 2D canvas: `wobblyLine`, `wobblyRect`, `wobblyPath`, `hatch`, `dots`, `fitText`, `drawLines`, `strokeIcon`, `seeded`, `fontsReady` | no |
 | `pictures.ts` | `PictureLoader` (a few at a time, most wanted first, made small while decoding), `colorsOf(picture)` | no |
 | `book/layout.ts` | `BookLook` (how a book is described), `BookSize`, the skin layout `SKIN` | no |
-| `book/skin.ts` | `drawSkin(canvas, { look, theme, cover, scale })`: a real cover or a cover we draw, a matching spine, page edges, the marks for "listed" and "coming soon"; `skinColors()`; `drawInside()` | no |
+| `book/skin.ts` | `drawSkin(canvas, { look, theme, cover, scale })`: a real cover or a cover we draw, a matching spine, page edges, the mark for "coming soon"; `skinColors()`; `drawInside()` | no |
 | `stage.ts` | `createStage(host, { tier, onLost, onSlow, beforeDraw })`: canvas, renderer, scene, camera, loop, motion, theme, the shared material values; pixel-ratio cap, resize, pause when off screen or hidden, context loss | yes |
 | `paper.ts` | `paperMaterial(options)`: the one material of the look (flat colour or picture, toon shade, pencil edges, patterns, fade with distance); `PATTERN` | yes |
 | `boxes.ts` | `BoxBatch`: furniture made of boards, any number of them in one draw call | yes |

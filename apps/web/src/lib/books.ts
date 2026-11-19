@@ -17,6 +17,12 @@ export type PageView = LibPage & {
   chapterTitle: string; chapterPages: number;
 };
 
+/** A book we only list (another publisher's, never hosted). The server sends none unless it runs with LISTED_BOOKS=1;
+ *  such a book then opens its chapter list and always wears a cover we draw, never the publisher's. */
+export const isListed = (b: Pick<LibBook, 'source'>) => b.source === 'catalogue';
+/** The address of a book's cover picture for a shelf: the small one when the server has it. */
+export const shelfCover = (b: ShelfBook) => (isListed(b) ? undefined : b.coverThumbUrl || b.coverUrl);
+
 export class NotFound extends Error { constructor(message: string, public code = 'not-found') { super(message); } }
 
 // Answers are kept for the visit. A reader goes back and forth between the shelves, a book and its pages, and none of

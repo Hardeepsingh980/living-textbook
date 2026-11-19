@@ -95,7 +95,7 @@ describe('what a book says about itself', () => {
   it('says its state in words, never by colour alone', () => {
     expect(describeBook(book('a'))).toBe('Book a, Science, class 10.');
     expect(describeBook(book('a', { ready: false }))).toMatch(/Coming soon\.$/);
-    expect(describeBook(listed('r', 10))).toMatch(/RD Sharma.*Listed only\.$/);
+    expect(describeBook(listed('r', 10))).toBe('Book r, RD Sharma, Mathematics, class 10.'); // no "listed" mark: none are shown
     expect(describeBook(book('o', { classLevel: 0, level: 'College' }))).toBe('Book o, Science, College.');
   });
 });

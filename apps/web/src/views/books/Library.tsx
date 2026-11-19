@@ -115,7 +115,6 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
     : <>{wings[0]?.byClass === false ? 'Choose a shelf' : 'Which class are you in'}<span className="marker-dot">?</span></>;
   const soon = place ? place.books.length - place.opens : 0;
   const status = !place ? 'Pick your class and its bookcase comes to you. We remember it on this device.'
-    : wing?.kind === 'listed' ? `${place.books.length} well-known ${place.books.length === 1 ? 'book' : 'books'}, listed with chapters and topics. We never show their pages.`
     : `${place.opens} of ${place.books.length} books open here.${soon ? ' Pencilled-in books are coming soon.' : ''}`;
 
   const header = (
@@ -125,7 +124,7 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
         <OnboardingNote />
       </div>
       <h1>{heading}</h1>
-      <p className="bk-status">{status}{place && wing?.credit && wing.kind !== 'listed' ? <span className="bk-status-credit"> {wing.credit}, shown with credit.</span> : null}</p>
+      <p className="bk-status">{status}{place && wing?.credit ? <span className="bk-status-credit"> {wing.credit}, shown with credit.</span> : null}</p>
       <div className="bk-tools">
         <Link to="/search" className="round small bk-tool-search" aria-label="Search the library"><Icon name="search" size={20} /></Link>
         {is3d && place ? (
@@ -148,7 +147,7 @@ export function Library({ active, returning, onOpen, onTake, taking }: LibraryPr
           {wings.map((w) => (
             <label key={w.id} className={`bk-wing ${w.id === wing?.id ? 'is-on' : ''}`}>
               <input type="radio" name="bk-wing" value={w.id} checked={w.id === wing?.id} onChange={() => pickWing(w)} />
-              <span>{w.title}{w.kind === 'listed' ? <small> listed</small> : null}</span>
+              <span>{w.title}</span>
             </label>
           ))}
         </fieldset>

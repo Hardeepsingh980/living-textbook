@@ -214,9 +214,6 @@ a.bk-spine:focus-visible { outline: 3px dashed var(--pen); outline-offset: 4px; 
 .look-waves { background: linear-gradient(135deg, color-mix(in srgb, var(--pen) 26%, transparent) 25%, transparent 25%) -6px 0 / 12px 12px, linear-gradient(225deg, color-mix(in srgb, var(--pen) 26%, transparent) 25%, transparent 25%) -6px 0 / 12px 12px, var(--white); color: var(--pencil); }
 .look-leaf { background: repeating-linear-gradient(45deg, transparent 0 7px, color-mix(in srgb, var(--pen) 20%, transparent) 7px 9px), repeating-linear-gradient(-45deg, transparent 0 7px, color-mix(in srgb, var(--pen) 20%, transparent) 7px 9px), var(--white); color: var(--pencil); }
 
-/* a commercial book on the listed shelf: a ribbon bookmark and a dashed inner frame */
-.bk-spine.listed { box-shadow: 3px 0 0 0 var(--pencil), inset 0 0 0 3px color-mix(in srgb, var(--paper) 60%, transparent); }
-.bk-spine.listed .bk-spine-foot { background: var(--white); color: var(--pencil); padding: 2px 4px; border: 1.5px solid var(--pencil); border-radius: 4px 6px 3px 5px; }
 
 /* a book not processed yet: pencilled in, faint and dashed; it does not open */
 .bk-spine.is-soon { background: repeating-linear-gradient(120deg, transparent 0 6px, color-mix(in srgb, var(--pencil) 9%, transparent) 6px 7px), color-mix(in srgb, var(--paper) 80%, transparent); color: var(--pencil-soft); border: 2.5px dashed var(--pencil-faint); box-shadow: none; }
@@ -224,13 +221,9 @@ a.bk-spine:focus-visible { outline: 3px dashed var(--pen); outline-offset: 4px; 
 .bk-spine.is-soon .bk-spine-title { font-weight: 400; font-family: var(--font-body); }
 .bk-soon-tag { position: absolute; top: 40px; left: 50%; transform: translateX(-50%) rotate(-90deg); font-size: 11px; background: var(--paper); border: 1.5px dashed var(--pencil-faint); padding: 0 4px; border-radius: 6px; display: none; }
 
-/* the listed shelf: a dashed board, and a tag that says so */
-.bk-listed-wrap { padding-top: var(--space-4); border-top: 3px dashed var(--pencil-faint); }
-.bk-tag-listed { display: inline-flex; align-items: center; gap: 6px; background: var(--white); color: var(--marker); border: 2.5px solid var(--marker); border-radius: var(--wobbly-sm); padding: 2px 12px; font-family: var(--font-head); font-weight: 700; font-size: 17px; transform: rotate(-3deg); white-space: nowrap; }
-.bk-listed-note { font-size: 17px; color: var(--pencil-soft); max-width: 70ch; }
-.bk-bookcase.is-listed { border-style: dashed; box-shadow: var(--shadow); background: repeating-linear-gradient(90deg, transparent 0 150px, color-mix(in srgb, var(--pencil) 5%, transparent) 150px 152px), var(--paper); }
-.bk-bookcase.is-listed .bk-crown { border-style: dashed; background: var(--paper); }
-.bk-bookcase.is-listed .bk-board { border-top-style: dashed; background: repeating-linear-gradient(176deg, transparent 0 5px, color-mix(in srgb, var(--pencil) 10%, transparent) 5px 6px), var(--paper); }
+/* another wing's books for the same class, below the bookcase: a dashed board */
+.bk-also-wrap { padding-top: var(--space-4); border-top: 3px dashed var(--pencil-faint); }
+.bk-also-note { font-size: 17px; color: var(--pencil-soft); max-width: 70ch; }
 
 @media (max-width: 600px) {
   .bk-bookcase { padding: 0 6px; }
@@ -301,7 +294,6 @@ a.bk-spine:focus-visible { outline: 3px dashed var(--pen); outline-offset: 4px; 
 .bk-book-hero { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--space-7); align-items: start; }
 .bk-book-cover { position: relative; transform: rotate(-2deg); border: 3px solid var(--pencil); border-radius: 3px 10px 8px 3px; box-shadow: var(--shadow-lg); background: var(--white); }
 .bk-book-cover > img, .bk-book-cover > .bk-drawn-cover { border-radius: 2px 8px 6px 2px; overflow: hidden; }
-.bk-tag-listed.on-cover { position: absolute; right: -18px; bottom: 15%; background: var(--white); box-shadow: var(--shadow-sm); transform: rotate(6deg); z-index: 3; }
 .bk-book-info { display: grid; gap: var(--space-4); align-content: start; }
 .bk-book-info h1 { font-size: clamp(36px, 5.5vw, 56px); }
 .bk-book-by { font-size: 18px; color: var(--pencil-soft); }
@@ -314,8 +306,6 @@ a.bk-spine:focus-visible { outline: 3px dashed var(--pen); outline-offset: 4px; 
 .bk-out:hover { color: var(--marker); }
 .bk-out:focus-visible, .bk-topic:focus-visible, .bk-ch-link:focus-visible, .bk-fig-link:focus-visible, .rd-thumb:focus-visible, .rd-drawer a:focus-visible, .bk-crumbs a:focus-visible, .rd-bar a:focus-visible, .rd-figcard a:focus-visible, .rd-fig:focus-visible, .rd-edge:focus-visible { outline: 3px dashed var(--pen); outline-offset: 3px; }
 .bk-soon-note { background: var(--white); border: 2px dashed var(--pencil-faint); border-radius: var(--wobbly-md); padding: var(--space-3) var(--space-4); }
-.bk-listed-card { position: relative; display: grid; gap: var(--space-2); background: var(--postit); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); padding: var(--space-4) var(--space-5); font-size: 18px; transform: rotate(0.6deg); max-width: 60ch; }
-.bk-listed-card b { font-family: var(--font-head); }
 
 /* the contents: a ruled notebook list */
 .bk-chapters-wrap { display: grid; gap: var(--space-4); }
@@ -359,7 +349,6 @@ a.bk-ch-link:hover .bk-ch-title { text-decoration: underline wavy var(--marker);
   .bk-ch-title { font-size: 20px; }
   .bk-topics { padding-left: 52px; }
   .bk-chapters { padding: var(--space-2) var(--space-3); }
-  .bk-tag-listed.on-cover { right: -12px; }
 }
 
 /* ---------- the reader ---------- */

@@ -24,10 +24,10 @@ export type BookLook = {
   glyph?: string;
   /** colours taken from the real cover; without them the pattern's own colours are used */
   colors?: { main: string; dark: string; light: string };
-  /** 'ready': wears its real cover (or a drawn one when it has none). 'listed': always a drawn cover, marked as
-   *  listed. 'soon': a pencilled ghost of a book that is not here yet. */
-  state: 'ready' | 'listed' | 'soon';
-  /** words on the mark of a listed book ('Listed only') and of a ghost ('Coming soon') */
+  /** 'ready': wears its real cover (or a drawn one when it has none). 'soon': a pencilled ghost of a book that is
+   *  not here yet. */
+  state: 'ready' | 'soon';
+  /** words on the mark of a ghost ('Coming soon') */
   stateLabel?: string;
 };
 export type BookPattern = 'bands' | 'bubbles' | 'grid' | 'stripes' | 'dots' | 'waves' | 'leaf';

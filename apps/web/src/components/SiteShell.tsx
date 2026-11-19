@@ -51,7 +51,7 @@ export function SiteFooter() {
         <Link to="/terms">Terms</Link>
         <Link to="/developers">Developers</Link>
       </nav>
-      <p className="muted">Every page we show carries its book's own credit and a link to the original: school books are © NCERT, open textbooks are shown under their open licence. Famous books belong to their publishers; we list them and never show their pages.</p>
+      <p className="muted">Every page we show carries its book's own credit and a link to the original: school books are © NCERT, open textbooks are shown under their open licence.</p>
     </footer>
   );
 }
