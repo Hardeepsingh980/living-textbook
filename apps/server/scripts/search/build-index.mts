@@ -17,7 +17,7 @@ import type { LibCatalog, LibChapter } from '@living-book/scene';
 import { config } from '../../src/config.js';
 import { embedImage, embedText, withRetry, EMBED_DIMS } from '../../src/embed.js';
 import { generateJson } from '../../src/gemini.js';
-import { COLLECTIONS, collectionCatalogFile } from '../../src/library/catalog.js';
+import { COLLECTIONS, collectionCatalogFile, isListedBook, listedBooksOn } from '../../src/library/catalog.js';
 import { libFiles } from '../../src/library/files.js';
 import { assertBudget, spentUsd } from '../../src/spend.js';
 import { buildDocs, type BuildOptions, type CatalogueBook, type LibrarySnapshot } from '../../src/search/builddocs.js';
@@ -55,7 +55,9 @@ async function readLibrary(): Promise<LibrarySnapshot> {
   const others = await Promise.all(COLLECTIONS.filter((c) => c.kind === 'open').map((c) => libFiles.readJson<LibCatalog>(collectionCatalogFile(c.id))));
   if (!school && !others.some(Boolean)) throw new Error(`no catalog.json and no catalogs/*.json in ${libFiles.home}`);
   const seen = new Set<string>();
-  const books = [school, ...others].flatMap((c) => c?.books ?? []).filter((b) => !seen.has(b.id) && !!seen.add(b.id));
+  // listed-only books are left out unless LISTED_BOOKS=1 (the server takes them out of an older index on load too)
+  const listed = listedBooksOn();
+  const books = [school, ...others].flatMap((c) => c?.books ?? []).filter((b) => (listed || !isListedBook(b)) && !seen.has(b.id) && !!seen.add(b.id));
   const chapters: LibChapter[] = [];
   const text = new Map<string, string>();
   // only books the reader can open: a book still being processed is listed by its chapter titles alone
@@ -70,7 +72,7 @@ async function readLibrary(): Promise<LibrarySnapshot> {
   });
   const here = path.dirname(fileURLToPath(import.meta.url));
   const catFile = path.resolve(here, '../../src/library/catalogue/books.json');
-  const catalogue: CatalogueBook[] = fs.existsSync(catFile) ? JSON.parse(fs.readFileSync(catFile, 'utf8')) : [];
+  const catalogue: CatalogueBook[] = listed && fs.existsSync(catFile) ? JSON.parse(fs.readFileSync(catFile, 'utf8')) : [];
   return { books, chapters, text, catalogue };
 }
 

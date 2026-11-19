@@ -5,7 +5,7 @@
 // have is read from API_FALLBACK (the live site, read-only), like the rest of the dev server does. The live API never
 // sends a lesson's owner, so such a lesson only counts as indexable when it is a homepage sample.
 import type { LibBook, LibCatalog, LibChapter, LibFigureKind, LibPage } from '@living-book/scene';
-import { COLLECTIONS, collectionCatalogFile, collectionOf } from '../library/catalog.js';
+import { COLLECTIONS, collectionCatalogFile, collectionOf, isListedBook, listedBooksOn } from '../library/catalog.js';
 import { libFiles } from '../library/files.js';
 import { store } from '../store.js';
 import catalogueBooks from '../library/catalogue/books.json';
@@ -87,9 +87,9 @@ async function fromLive<T>(apiPath: string): Promise<T | null> {
 export const realFacts: Facts = {
   catalog: () => memo(catalogCache, catalogFlight, 'c', async () => {
     const books = new Map<string, BookFacts>();
-    // the famous commercial books (listed only) first, so a hosted book with the same id wins
-    // only books whose chapter list was confirmed are on the shelves (the library API applies the same rule)
-    for (const b of (catalogueBooks as unknown as (LibBook & { verified?: boolean })[]) ?? []) if (b?.id && ID_RE.test(b.id) && b.verified !== false) books.set(b.id, bookFacts({ ...b, source: 'catalogue', ready: false }));
+    // the famous commercial books (listed only, and only with LISTED_BOOKS=1) first, so a hosted book with the same id
+    // wins; only books whose chapter list was confirmed are on the shelves (the library API applies the same rule)
+    if (listedBooksOn()) for (const b of (catalogueBooks as unknown as (LibBook & { verified?: boolean })[]) ?? []) if (b?.id && ID_RE.test(b.id) && b.verified !== false) books.set(b.id, bookFacts({ ...b, source: 'catalogue', ready: false }));
     // hosted books: the school books' catalog, then every other collection's (open textbooks and later ones)
     const cats = await Promise.all(['catalog.json', ...COLLECTIONS.filter((c) => c.kind === 'open').map((c) => collectionCatalogFile(c.id))].map((f) => libFiles.readJson<LibCatalog>(f).catch(() => null)));
     for (const cat of cats) for (const b of cat?.books ?? []) if (b?.id && ID_RE.test(b.id)) books.set(b.id, bookFacts(b));
@@ -147,6 +147,18 @@ export const realFacts: Facts = {
 
   chapterUncached: (bookId, n) => readChapterUncached(bookId, n),
 };
+
+const visible = new WeakMap<CatalogFacts, CatalogFacts>();
+/** The catalogue as readers and search engines may see it: the listed-only books are left out unless LISTED_BOOKS=1,
+ *  so their addresses are "not found", get no card and are not in the sitemap. Tags, cards and the sitemap read the
+ *  catalogue through this. */
+export async function visibleCatalog(facts: Facts, listed = listedBooksOn()): Promise<CatalogFacts> {
+  const cat = await facts.catalog();
+  if (listed) return cat;
+  let v = visible.get(cat);
+  if (!v) { v = { ...cat, books: new Map([...cat.books].filter(([, b]) => !isListedBook(b))) }; visible.set(cat, v); }
+  return v;
+}
 
 /** For the sitemap: every chapter file of every book, read one book at a time, and only the ids kept. */
 export async function listFigureIds(books: BookFacts[], read: (bookId: string, n: number) => Promise<ChapterFacts | null>, concurrency = 6): Promise<{ bookId: string; ids: string[] }[]> {

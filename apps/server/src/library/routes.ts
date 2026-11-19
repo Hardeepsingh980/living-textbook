@@ -14,6 +14,9 @@
 // Pages and figures carry `lessonId` when their page already has its lesson. A book that is on the shelves of more
 // than one class carries `classLevels`. Types are in packages/scene/src/library.ts; the file layout is in files.ts;
 // reading and keeping the files is in catalog.ts; the one-lesson-per-page rule is in lessons.ts.
+//
+// Listed-only books (catalogue/books.json: other publishers' books we list, never host) are off unless the server
+// runs with LISTED_BOOKS=1: then they are in GET /api/books; without it they are in no answer and their address is 404.
 import type { Context, Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { createHash } from 'node:crypto';

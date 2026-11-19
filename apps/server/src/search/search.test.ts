@@ -7,6 +7,7 @@ import { fuse, pick, rankByDecision } from './rank.js';
 import { SearchEngine, type EngineDeps } from './engine.js';
 import { quantize, readIndex, readPointer, writeIndex, type IxDoc, type IxMeta, type IndexFiles } from './ixfile.js';
 import { conceptKey } from './builddocs.js';
+import { withoutListed } from './listed.js';
 
 const D = 8;
 const unit = (...xs: number[]) => { const v = new Float32Array(D); xs.forEach((x, i) => (v[i] = x)); let n = 0; for (const x of v) n += x * x; return v.map((x) => x / Math.sqrt(n)); };
@@ -226,5 +227,57 @@ describe('the index files', () => {
     store.set('vtest3/vectors.bin', bad);
     await (e as any).refresh();
     expect(e.pointer?.version).toBe('vtest2');
+  });
+});
+
+describe('listed-only books in an index built while they were on', () => {
+  // an index with RD Sharma's chapter, a concept named only by its topics, and Ohm's law taught in both books
+  function withListed() {
+    const m = meta();
+    const extra: IxDoc[] = [
+      { t: 'concept', id: 'c-quadratic-equation', title: 'Quadratic equations', key: 'quadratic equation', occ: [['rd-sharma-10', 1, 0]], n: 1, figs: 0 },
+      { t: 'chapter', id: 'rd-sharma-10-01', title: 'Quadratic Equations', b: 'rd-sharma-10', ch: 1, tags: ['quadratic equation', 'ohm law'], pages: 0 },
+    ];
+    const docs2 = [...m.meta.docs.map((d) => (d.id === 'c-ohm-law' ? { ...d, occ: [...(d as any).occ, ['rd-sharma-10', 1, 0]] } : d)), ...extra] as IxDoc[];
+    const vs = docs2.map((d) => vecOf[d.id] ?? unit(0, 0, 0, 0, 1, 0.1));
+    const { data, scale } = quantize(vs, D);
+    return { meta: { ...m.meta, scale, docs: docs2, rowDoc: docs2.map((_, i) => i), rowKind: docs2.map((d) => (d.t === 'concept' ? 1 : 0)), paths: { ...m.meta.paths, 'rd-sharma-10-01': ['quadratic equation', 'ohm law'] } }, vectors: data };
+  }
+
+  it('takes out the books, their chapters and the concepts only they name, keeping the rows in step', () => {
+    const before = withListed();
+    const { meta: m, vectors, removed } = withoutListed(before.meta, before.vectors);
+    expect(removed).toBe(3);
+    expect(m.books.map((b) => b.id)).toEqual(['jesc1', 'fees1']);
+    expect(m.docs.some((d) => d.id.startsWith('rd-sharma') || d.id === 'c-quadratic-equation')).toBe(false);
+    expect((m.docs.find((d) => d.id === 'c-ohm-law') as any).occ).toEqual([['jesc1', 11, 5]]);
+    expect(Object.keys(m.paths)).toEqual(['jesc1-11']);
+    expect(vectors.length).toBe(m.rowDoc.length * m.dims);
+    // every kept row is the same vector it was before
+    m.rowDoc.forEach((doc, r) => {
+      const was = before.meta.docs.findIndex((d) => d.id === m.docs[doc]!.id);
+      expect([...vectors.subarray(r * D, (r + 1) * D)]).toEqual([...before.vectors.subarray(was * D, (was + 1) * D)]);
+    });
+    // an index without listed books comes back as it was
+    const plain = meta(), hosted = { ...plain.meta, books: plain.meta.books.filter((b) => b.source !== 'catalogue') };
+    expect(withoutListed(hosted, plain.vectors).meta).toBe(hosted);
+  });
+
+  it('the engine leaves them out when it loads the index, unless the switch is on', async () => {
+    const store = new Map<string, Buffer>();
+    const files: IndexFiles = { home: 'mem', read: async (r) => store.get(r) ?? null, write: async (r, b) => { store.set(r, Buffer.isBuffer(b) ? b : Buffer.from(b)); } };
+    const m = withListed();
+    await writeIndex(files, m.meta, m.vectors, {});
+    const off = new SearchEngine(files, fakeDeps([]), { pollMs: 0, listed: false });
+    await off.ready();
+    const quad = await off.search({ q: 'quadratic equations' });
+    expect(quad.hits.some((h) => h.bookId === 'rd-sharma-10' || h.id.startsWith('rd-sharma'))).toBe(false);
+    const rd = await off.search({ q: 'RD Sharma class 10' });
+    expect(rd.hits.some((h) => h.bookId === 'rd-sharma-10')).toBe(false);
+    expect(off.suggest('quadr').length).toBe(0);
+    expect(off.suggest('rd sharma').some((x) => x.url?.includes('rd-sharma'))).toBe(false);
+    const on = new SearchEngine(files, fakeDeps([]), { pollMs: 0, listed: true });
+    await on.ready();
+    expect(on.suggest('quadr').some((x) => x.text === 'Quadratic equations')).toBe(true);
   });
 });

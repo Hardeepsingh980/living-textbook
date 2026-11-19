@@ -16,6 +16,8 @@ import { fuse, pick, rankByDecision, type Candidate } from './rank.js';
 import { bookTitle, toFigureCard, toHit, urls, type FigureCard, type RichHit } from './hits.js';
 import { parseQuery, stem, sentenceCase, type ParsedQuery } from './text.js';
 import { chapterId } from './builddocs.js';
+import { withoutListed } from './listed.js';
+import { listedBooksOn } from '../library/catalog.js';
 
 export type EngineDeps = {
   embed: (text: string) => Promise<Float32Array>;
@@ -65,7 +67,7 @@ export class SearchEngine {
   private lastUse = 0;
   error = '';
 
-  constructor(private files: IndexFiles, private deps: EngineDeps, private opts: { pollMs?: number; rankTimeoutMs?: number; embedTimeoutMs?: number; rewriteTimeoutMs?: number; skipRowKinds?: number[] } = {}) {}
+  constructor(private files: IndexFiles, private deps: EngineDeps, private opts: { pollMs?: number; rankTimeoutMs?: number; embedTimeoutMs?: number; rewriteTimeoutMs?: number; skipRowKinds?: number[]; /** keep the listed-only books (default: listedBooksOn()) */ listed?: boolean } = {}) {}
 
   /** Load the live version, then look for a newer one now and then. */
   start() {
@@ -86,11 +88,13 @@ export class SearchEngine {
       const p = await readPointer(this.files);
       if (!p || (this.pointer && p.version === this.pointer.version && p.sha256 === this.pointer.sha256)) { if (!p && !this.ix) this.error = 'no index yet'; return; }
       const t0 = Date.now();
-      const { meta, vectors } = await readIndex(this.files, p);
+      const read = await readIndex(this.files, p);
+      // listed-only books are taken out here when they are off: an index built with them needs no rebuild
+      const { meta, vectors, removed } = (this.opts.listed ?? listedBooksOn()) ? { ...read, removed: 0 } : withoutListed(read.meta, read.vectors);
       const ix = new SearchIndex(meta, vectors);
       this.ix = ix; this.pointer = p; this.error = '';
       this.vectors = new Lru(3000); // vectors of an older version may come from another model or size
-      console.log(`[search] index ${p.version}: ${p.docs} documents, ${p.rows} rows, loaded in ${Date.now() - t0} ms`);
+      console.log(`[search] index ${p.version}: ${p.docs} documents, ${p.rows} rows, loaded in ${Date.now() - t0} ms${removed ? ` (${removed} documents of listed-only books left out)` : ''}`);
     } catch (e: any) {
       this.error = String(e?.message || e);
       console.warn(`[search] could not load the index: ${this.error.slice(0, 200)}`);

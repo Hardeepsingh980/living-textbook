@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { LibBook, LibChapter, LibFigure } from '@living-book/scene';
-import { COLLECTIONS, Library, Memory, bestFigures, bookFile, catalogueBook, collectionCatalogFile, collectionOf, hostedBook, relOfFileUrl, catalogueBooks, chapterFile, chapterNo, fileUrl, isBookId, pageFile, readFigureId, readPageId } from './catalog.js';
+import { COLLECTIONS, Library, isListedBook, listedBooksOn, Memory, bestFigures, bookFile, catalogueBook, collectionCatalogFile, collectionOf, hostedBook, relOfFileUrl, catalogueBooks, chapterFile, chapterNo, fileUrl, isBookId, pageFile, readFigureId, readPageId } from './catalog.js';
 import type { LibFiles } from './files.js';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -135,7 +135,7 @@ describe('the library', () => {
 
   it('puts the NCERT books first and the listed books after them, each once', async () => {
     const { lib } = stock();
-    const cat = await new Library(lib, { catalogue }).catalog();
+    const cat = await new Library(lib, { catalogue, listed: true }).catalog();
     expect(cat.books.map((b) => b.id)).toEqual(['jesc1', 'kebo1', 'rd-sharma-10']);
     expect(cat.updatedAt).toBe('2026-11-18T10:00:00.000Z');
     expect(cat.version.startsWith('v7.')).toBe(true);
@@ -144,7 +144,7 @@ describe('the library', () => {
   });
   it('still lists the commercial books when the ingestion has written nothing yet', async () => {
     const { lib } = memFiles({});
-    expect((await new Library(lib, { catalogue }).catalog()).books.map((b) => b.id)).toEqual(['rd-sharma-10']);
+    expect((await new Library(lib, { catalogue, listed: true }).catalog()).books.map((b) => b.id)).toEqual(['rd-sharma-10']);
     expect((await new Library(lib).catalog()).books).toEqual([]);
   });
   it('does not call a book ready when none of its chapters has pages', async () => {
@@ -154,7 +154,7 @@ describe('the library', () => {
   it('gives a book from its own file when it has one', async () => {
     const { lib, files } = stock();
     files['books/jesc1/book.json'] = JSON.stringify(ncert({ title: 'Science (new)' }));
-    const library = new Library(lib, { catalogue });
+    const library = new Library(lib, { catalogue, listed: true });
     expect((await library.book('jesc1'))!.title).toBe('Science (new)');
     expect((await library.book('kebo1'))!.title).toBe('Biology');
     expect((await library.book('rd-sharma-10'))!.source).toBe('catalogue');
@@ -163,7 +163,7 @@ describe('the library', () => {
   });
   it('gives a chapter with clean pages: ids from the layout, boxes inside the page, no lesson ids and no text from the files', async () => {
     const { lib } = stock();
-    const library = new Library(lib, { catalogue });
+    const library = new Library(lib, { catalogue, listed: true });
     const one = (await library.chapter('jesc1', 1))!;
     expect(one.pages.map((p) => p.id)).toEqual(['jesc1-01-001', 'jesc1-01-002']);
     expect(one.pageCount).toBe(2);
@@ -181,7 +181,7 @@ describe('the library', () => {
   });
   it('has no chapters for a book that is only listed, is not ready, or does not have that chapter', async () => {
     const { lib, reads } = stock();
-    const library = new Library(lib, { catalogue });
+    const library = new Library(lib, { catalogue, listed: true });
     expect(await library.chapter('rd-sharma-10', 1)).toBeNull();
     expect(await library.chapter('kebo1', 1)).toBeNull();
     expect(await library.chapter('jesc1', 9)).toBeNull();
@@ -190,7 +190,7 @@ describe('the library', () => {
   });
   it('gives a page with its neighbours, stepping over a chapter with no pages', async () => {
     const { lib } = stock();
-    const library = new Library(lib, { catalogue });
+    const library = new Library(lib, { catalogue, listed: true });
     const first = (await library.page('jesc1-01-001'))!;
     expect(first.prev).toBeUndefined();
     expect(first.next).toEqual({ id: 'jesc1-01-002', chapter: 1, n: 2, printed: '102', thumbUrl: '/api/lib/files/books/jesc1/ch01/p002.t.webp' });
@@ -233,7 +233,7 @@ describe('the library', () => {
     files['books/jesc1/ch03.json'] = JSON.stringify(chapter(3, [page(1, { figures: [figure({ simScore: 3 }), figure({ simScore: 0 })] })]));
     const view = (await new Library(lib).bookView('jesc1'))!;
     expect(view.bestFigures.map((f) => f.id)).toEqual(['jesc1-01-001-f1', 'jesc1-03-001-f1', 'jesc1-01-001-f2']);
-    expect((await new Library(lib, { catalogue }).bookView('rd-sharma-10'))!.bestFigures).toEqual([]);
+    expect((await new Library(lib, { catalogue, listed: true }).bookView('rd-sharma-10'))!.bestFigures).toEqual([]);
     expect(await new Library(lib).bookView('nope')).toBeNull();
   });
 });
@@ -314,7 +314,7 @@ describe('collections', () => {
       'catalog.json': JSON.stringify({ updatedAt: '2026-11-18T10:00:00.000Z', books: [ncert({ credit: undefined, coverUrl: undefined })] }),
       [collectionCatalogFile('open-textbooks')]: JSON.stringify({ updatedAt: '2026-11-19T10:00:00.000Z', books: [open({ coverUrl: undefined }), open({ id: 'no-class', classLevel: 0, level: '' })] }),
     });
-    const cat = await new Library(lib, { catalogue }).catalog();
+    const cat = await new Library(lib, { catalogue, listed: true }).catalog();
     expect(cat.collections!.map((c) => c.id)).toEqual(['ncert', 'open-textbooks', 'famous']);
     expect(cat.books.map((b) => [b.id, b.collection])).toEqual([['jesc1', 'ncert'], ['openstax-biology-2e', 'open-textbooks'], ['rd-sharma-10', 'famous']]);
     expect(cat.books[0]).toMatchObject({ credit: '© NCERT', publisher: 'NCERT' }); // an older file gets the wing's credit
@@ -342,7 +342,48 @@ describe('collections', () => {
     expect(hostedBook(open({ coverColors: { main: 'red', dark: '#000000', light: '#ffffff' } }), '')!.coverColors).toBeUndefined();
     expect(relOfFileUrl('/api/lib/files/books/x/cover.jpg')).toBe('books/x/cover.jpg');
     expect(relOfFileUrl('https://elsewhere.example/cover.jpg')).toBeNull();
-    const cat = await new Library(memFiles({}).lib, { catalogue }).catalog();
+    const cat = await new Library(memFiles({}).lib, { catalogue, listed: true }).catalog();
     expect(cat.books[0]!.coverThumbUrl).toBeUndefined();
+  });
+});
+
+describe('the switch for listed-only books', () => {
+  const catalogue = [{ id: 'rd-sharma-10', series: 'RD Sharma', title: 'Mathematics for Class 10', classLevel: 10, subject: 'maths', verified: true, chapters: [{ n: 1, title: 'Real Numbers', topics: ['HCF and LCM'] }] }];
+  const files = () => memFiles({
+    'catalog.json': JSON.stringify({ books: [ncert({ coverUrl: undefined }), { ...ncert({ id: 'hosted-listed', coverUrl: undefined }), source: 'catalogue' }] }),
+    'books/rd-sharma-10/book.json': JSON.stringify({ ...catalogue[0], source: 'catalogue', subjectLabel: 'Mathematics', language: 'en' }),
+  });
+
+  it('is off unless LISTED_BOOKS is 1', () => {
+    expect(listedBooksOn({})).toBe(false);
+    expect(listedBooksOn({ LISTED_BOOKS: '0' })).toBe(false);
+    expect(listedBooksOn({ LISTED_BOOKS: 'yes' })).toBe(false);
+    expect(listedBooksOn({ LISTED_BOOKS: '1' })).toBe(true);
+    expect(isListedBook({ source: 'catalogue' })).toBe(true);
+    expect(isListedBook({ source: 'ncert', collection: 'famous' })).toBe(true);
+    expect(isListedBook({ source: 'open', collection: 'open-textbooks' })).toBe(false);
+  });
+
+  it('off: no listed book and no famous wing on the shelves, and a listed book is not found', async () => {
+    const library = new Library(files().lib, { catalogue, listed: false });
+    const cat = await library.catalog();
+    expect(cat.books.map((b) => b.id)).toEqual(['jesc1']);
+    expect(cat.collections!.map((c) => c.id)).toEqual(['ncert']);
+    expect(await library.book('rd-sharma-10')).toBeNull();
+    expect(await library.book('hosted-listed')).toBeNull();
+    expect(await library.bookView('rd-sharma-10')).toBeNull();
+  });
+
+  it('off by default when the environment does not ask for them', async () => {
+    const before = process.env.LISTED_BOOKS;
+    delete process.env.LISTED_BOOKS;
+    try { expect((await new Library(files().lib, { catalogue }).catalog()).books.some((b) => b.source === 'catalogue')).toBe(false); }
+    finally { if (before !== undefined) process.env.LISTED_BOOKS = before; }
+  });
+
+  it('on: they come back, in their own wing', async () => {
+    const cat = await new Library(files().lib, { catalogue, listed: true }).catalog();
+    expect(cat.books.map((b) => b.id)).toEqual(['jesc1', 'hosted-listed', 'rd-sharma-10']);
+    expect(cat.collections!.map((c) => c.id)).toEqual(['ncert', 'famous']);
   });
 });

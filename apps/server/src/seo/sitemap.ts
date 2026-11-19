@@ -2,7 +2,7 @@
 // diagrams (in files of at most 40,000 addresses). The parts are built from the library files once and kept for a few
 // hours; only the figure ids stay in memory between builds, not the chapters.
 import type { Facts } from './data.js';
-import { listFigureIds } from './data.js';
+import { listFigureIds, visibleCatalog } from './data.js';
 import { escXml } from './escape.js';
 import { TtlCache } from './cache.js';
 import { canonicalOrigin, pagesIndexable } from './meta.js';
@@ -49,7 +49,7 @@ let builds = 0;
 let building: Promise<Plan> | null = null;
 
 async function build(facts: Facts): Promise<Plan> {
-  const cat = await facts.catalog();
+  const cat = await visibleCatalog(facts);
   const books = [...cat.books.values()].sort((a, b) => a.classLevel - b.classLevel || a.id.localeCompare(b.id));
   const classes = [...new Set(books.map((b) => b.classLevel).filter((n) => n >= 1 && n <= 12))].sort((a, b) => a - b);
   const staticPaths = ['/', '/books', ...classes.map((n) => `/books?class=${n}`), '/diagrams', '/developers', '/privacy', '/terms', '/parents',
