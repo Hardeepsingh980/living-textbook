@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 process.env.GEMINI_API_KEY = 'test-key-not-real';
 delete process.env.SPEND_LEDGER;
-const { gradeItems, gradeLesson, gradeChecks, doubtedUnits, statusOf, GRADE_AT } = await import('./verify.js');
+const { gradeItems, gradeLesson, gradeChecks, doubtedUnits, statusOf, GRADE_AT, answerTolerance, sameAnswer, settleVerdict } = await import('./verify.js');
 
 // a small scene: enough of the shape for the grading helpers (the runtime is not needed: labels have no templates)
 const scene: any = {
@@ -67,5 +67,50 @@ describe('gradeLesson', () => {
   });
   it('needs a page', async () => {
     await expect(gradeLesson(scene, {})).rejects.toThrow(/no page/);
+  });
+});
+
+describe('a calculated value against the answer the page prints', () => {
+  const agrees = (answer: number, got: number) => Math.abs(got - answer) / Math.abs(answer) <= answerTolerance(answer) + 1e-9;
+
+  it('agrees when the page only rounded: 1.2 for 1.1547, 1.4 W for 1.44 W', () => {
+    expect(agrees(1.2, 1.1547)).toBe(true);
+    expect(agrees(1.4, 1.44)).toBe(true);
+    expect(agrees(12, 12.4)).toBe(true);
+    expect(agrees(4e-7, 4.1e-7)).toBe(true);
+  });
+
+  it('still fails a wrong value', () => {
+    expect(agrees(-248, 0)).toBe(false);
+    expect(agrees(1.2, 1.3)).toBe(false);
+    expect(agrees(248, 255)).toBe(false);
+    expect(agrees(5, 5.4)).toBe(false);
+    expect(agrees(0.44, 0.46)).toBe(false);
+  });
+
+  it('is 2 % at least and 5 % at most', () => {
+    for (const a of [1, 5, 1.2, 0.44, 248, 6500, 4e-7, 1e9, -3.25]) { expect(answerTolerance(a)).toBeGreaterThanOrEqual(0.02); expect(answerTolerance(a)).toBeLessThanOrEqual(0.05); }
+    expect(answerTolerance(248)).toBe(0.02);
+    expect(answerTolerance(0)).toBe(0.02);
+  });
+});
+
+describe("the verifier's own checks", () => {
+  it('are not failures when what was expected is what was got', () => {
+    expect(sameAnswer('True', 'True')).toBe(true);
+    expect(sameAnswer(' 5 units', '5 Units ')).toBe(true);
+    expect(sameAnswer('5 units', '6 units')).toBe(false);
+    expect(sameAnswer(undefined, undefined)).toBe(false);
+    expect(sameAnswer('', '')).toBe(false);
+  });
+
+  it('settle as passed in the verdict, and a real difference still fails', () => {
+    const sc: any = { vars: [], derived: [], elements: [], steps: [{ id: 's1', narration: '' }], audio: { lines: [], speakers: {}, sfx: [] } };
+    const ex: any = { text: 'A page.', values: [], worked: [], claims: [], equations: [] };
+    const settle = (checks: any[]) => settleVerdict({ checks, summary: 'ok' }, ex, sc, (x: any) => ({ scene: x, issues: [] }) as any).v;
+    const slip = settle([{ name: 'Faithfulness of the narration', method: 'faithfulness', expected: 'True', got: 'True', pass: false, detail: 'The steps accurately reflect the text.' }]);
+    expect(slip.status).toBe('faithful');
+    const real = settle([{ name: 'angle', method: 'independent', expected: '33.2', got: '33.6', pass: false, detail: 'the step says 33.6' }]);
+    expect(real.status).toBe('failed');
   });
 });

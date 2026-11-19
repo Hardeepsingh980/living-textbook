@@ -27,7 +27,7 @@ export function settleVerdict(json: any, ex: Extraction, sc: Scene, normalize: N
   let scene = sc;
   const r = { json: json ?? {} };
   const revoice: string[] = [];
-  const checks: VerificationCheck[] = Array.isArray(r.json.checks) ? r.json.checks.filter((c: any) => c && c.name).map((c: any) => ({ name: String(c.name), method: ['page-answer', 'independent', 'faithfulness'].includes(c.method) ? c.method : 'faithfulness', expected: c.expected, got: c.got, pass: !!c.pass, detail: String(c.detail ?? ''), ...(c.beyond === true && !c.pass ? { beyond: true } : {}) })) : [];
+  const checks: VerificationCheck[] = Array.isArray(r.json.checks) ? r.json.checks.filter((c: any) => c && c.name).map((c: any) => ({ name: String(c.name), method: ['page-answer', 'independent', 'faithfulness'].includes(c.method) ? c.method : 'faithfulness', expected: c.expected, got: c.got, pass: !!c.pass || sameAnswer(c.expected, c.got), detail: String(c.detail ?? ''), ...(c.beyond === true && !c.pass ? { beyond: true } : {}) })) : [];
   // deterministic page-answer checks from the model's variable mapping
   let repaired = false;
   const runMapping = (sc: Scene) => {
@@ -41,7 +41,7 @@ export function settleVerdict(json: any, ex: Extraction, sc: Scene, normalize: N
       const got = vals[m.derived];
       if (got === undefined) { out.push({ name: `worked example ${m.worked + 1}`, method: 'page-answer', expected: m.answer, got: 'n/a', pass: false, detail: `the lesson has no value "${m.derived}"` }); continue; }
       const rel = Math.abs(got - m.answer) / Math.max(Math.abs(m.answer), 1e-9);
-      out.push({ name: `worked example ${m.worked + 1}: ${m.derived}`, method: 'page-answer', expected: `${m.answer} ${m.unit ?? w.unit ?? ''}`.trim(), got: `${Number(got.toFixed(4))} ${m.unit ?? w.unit ?? ''}`.trim(), pass: rel <= 0.02, detail: `calculated with the lesson's formula and the page's numbers ${JSON.stringify(m.assign ?? {})}. Difference: ${(rel * 100).toFixed(1)}%` });
+      out.push({ name: `worked example ${m.worked + 1}: ${m.derived}`, method: 'page-answer', expected: `${m.answer} ${m.unit ?? w.unit ?? ''}`.trim(), got: `${Number(got.toFixed(4))} ${m.unit ?? w.unit ?? ''}`.trim(), pass: rel <= answerTolerance(m.answer) + 1e-9, detail: `calculated with the lesson's formula and the page's numbers ${JSON.stringify(m.assign ?? {})}. Difference: ${(rel * 100).toFixed(1)}%` });
     }
     return out;
   };
@@ -252,6 +252,26 @@ export function doubtedUnits(grades: Grade[], threshold: number): Map<string, Gr
 /** Grades as verification checks, each with its probability, for the seal's detail sheet. */
 export function gradeChecks(grades: Grade[], threshold: number): VerificationCheck[] {
   return grades.map((g) => ({ name: `${g.item.kind}: "${g.item.text.slice(0, 60)}${g.item.text.length > 60 ? '…' : ''}"`, method: 'faithfulness' as const, pass: g.supported >= threshold, detail: g.supported >= threshold ? 'the page supports this' : 'the page does not seem to support this', confidence: Math.round(g.supported * 1000) / 1000 }));
+}
+
+/** How far a calculated value may be from the answer the page prints, as a fraction of that answer. A page prints
+ *  its answer rounded ("1.2" for 1.1547, "1.4 W" for 1.44 W), so a value within half a unit of the last printed digit
+ *  agrees with the page; that is allowed up to 5 %. Otherwise 2 %, as before. (Measured 2026-11-19: of four pre-made
+ *  lessons that failed this check twice, two were right and only rounded differently from the page.) */
+export function answerTolerance(answer: number): number {
+  const m = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(String(Math.abs(answer)));
+  if (!m || !answer) return 0.02;
+  const decimals = (m[2]?.length ?? 0) - Number(m[3] ?? 0);
+  const half = 0.5 * 10 ** -decimals;
+  return Math.max(0.02, Math.min(0.05, half / Math.abs(answer)));
+}
+
+/** The verifier sometimes marks a check as failed although what it expected is exactly what it got ("True" and
+ *  "True", with a note that everything matches). That is not a failure. */
+export function sameAnswer(expected: unknown, got: unknown): boolean {
+  if (expected === undefined || expected === null || got === undefined || got === null) return false;
+  const a = String(expected).trim().toLowerCase(), b = String(got).trim().toLowerCase();
+  return a !== '' && a === b;
 }
 
 /** What the seal says, from the checks: any failure fails; else the strongest kind of check that was made. */
