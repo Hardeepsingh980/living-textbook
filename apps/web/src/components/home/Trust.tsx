@@ -1,8 +1,12 @@
 // Why a parent, a teacher or a school can trust it: the lesson is checked against the page, the app is made for
 // school students, and what we keep is written down plainly. Then one line for developers and the last call.
+import { Suspense, lazy, useRef, useState, type RefObject } from 'react';
 import { Link } from '../../lib/nav';
 import { Icon } from '../Icon';
 import { Tick } from './Doodles';
+import { useHome3d, useNear } from './use3d';
+
+const Hero3D = lazy(() => import('./hero3d/Hero3D'));
 
 export function Trust() {
   return (
@@ -44,15 +48,38 @@ export function DevelopersLine() {
   );
 }
 
-export function Closing({ onScan, mainLabel }: { onScan: () => void; mainLabel: string }) {
+export function Closing({ onScan, mainLabel, scroller }: { onScan: () => void; mainLabel: string; scroller: RefObject<HTMLElement | null> }) {
+  const ref = useRef<HTMLElement>(null);
   return (
-    <section className="hm-section hm-closing" aria-labelledby="hm-closing-title">
+    <section ref={ref} className="hm-section hm-closing" aria-labelledby="hm-closing-title">
       <h2 id="hm-closing-title">Open your book to any page<span className="marker-dot">.</span></h2>
+      <OpeningBook scroller={scroller} section={ref} />
       <div className="hm-closing-actions">
         <button type="button" className="primary big" onClick={onScan}><Icon name="camera" size={26} /> {mainLabel}</button>
         <Link to="/books" className="secondary"><Icon name="library" size={20} /> Browse the books</Link>
       </div>
       <p className="muted">Built with Gemini on Google Cloud.</p>
     </section>
+  );
+}
+
+/** What the call says, shown: the book opens as it comes into view, and its page comes alive. Only where the 3D
+ *  pictures are shown; the call is complete without it. */
+function OpeningBook({ scroller, section }: { scroller: RefObject<HTMLElement | null>; section: RefObject<HTMLElement | null> }) {
+  const [tier, fail] = useHome3d();
+  const card = useRef<HTMLDivElement>(null);
+  const near = useNear(card, scroller, 0.3, 1.2);
+  const [shown, setShown] = useState(false);
+  if (tier === 'plain' || tier === 'deciding') return null;
+  return (
+    <div ref={card} className={`hm-opening ${shown ? 'is-live' : ''}`} aria-hidden="true">
+      <div className="hm-stage3d-frame">
+        {near ? (
+          <Suspense fallback={null}>
+            <Hero3D tier={tier} still={false} opening pointerArea={card} scroller={scroller} section={section} onReady={() => setShown(true)} onFail={fail} />
+          </Suspense>
+        ) : null}
+      </div>
+    </div>
   );
 }

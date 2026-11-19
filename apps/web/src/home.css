@@ -434,6 +434,10 @@
 .hm-dev .link { padding: 4px 6px; }
 .hm-closing { display: grid; justify-items: center; text-align: center; gap: var(--space-5); padding-top: var(--space-7); }
 .hm-closing h2 { font-size: clamp(36px, 6.4vw, 64px); max-width: 16ch; }
+/* the book that opens under the last call */
+.hm-opening { position: relative; width: min(100%, 440px); aspect-ratio: 4 / 3; }
+.hm-opening .hm-stage3d-canvas { opacity: 0; }
+.hm-opening.is-live .hm-stage3d-canvas { opacity: 1; }
 .hm-closing-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-4); }
 .hm .site-foot { margin-top: var(--space-5); }
 

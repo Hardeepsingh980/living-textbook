@@ -8,7 +8,8 @@
 import { CanvasTexture, ConeGeometry, CylinderGeometry, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, ShaderMaterial, Vector3, Vector4, VideoTexture } from 'three';
 import { BoxBatch } from '../../../three/boxes';
 import { BookModel } from '../../../three/book/model';
-import { BOARD, INSIDE, OVERHANG } from '../../../three/book/layout';
+import { BOARD, INSIDE, OVERHANG, SKIN, type BookLook } from '../../../three/book/layout';
+import { drawSkin } from '../../../three/book/skin';
 import { clamp, ease, follow, lerp } from '../../../three/motion';
 import { PATTERN, paperMaterial } from '../../../three/paper';
 import { makeCanvas } from '../../../three/pencil';
@@ -35,7 +36,11 @@ export type HeroScene = {
   setAwake(on: boolean): void;
   dispose(): void;
 };
-export type HeroOptions = { tier: Tier; still: boolean; onReady(): void; onLost(): void };
+export type HeroOptions = {
+  tier: Tier; still: boolean; onReady(): void; onLost(): void;
+  /** the book starts closed, wearing its real cover, and opens when it comes into view (the closing call) */
+  opening?: boolean;
+};
 
 const WIPE_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -95,7 +100,7 @@ export function mountHero(host: HTMLElement, o: HeroOptions): HeroScene {
   book.setBook(BOOK);
   book.setSkin(null, rgb('#feb018')); // the cover's own yellow shows only on the edges of its boards
   book.setInside(null, rgb(t.white));
-  book.setOpen(1);
+  book.setOpen(o.opening ? 0 : 1);
   const lie = new Group();
   lie.rotation.x = -Math.PI / 2;
   lie.position.set(0, 0, BOOK.h / 2);
@@ -161,9 +166,9 @@ export function mountHero(host: HTMLElement, o: HeroOptions): HeroScene {
   const target = new Vector3(0.012, 0, 0.012), eye = new Vector3();
   const place = () => {
     const s = ease.inOut(clamp(view.scroll));
-    const elev = lerp(0.95, 1.2, s) + view.py * 0.05 + Math.sin(view.time * 0.6) * 0.006;
+    const elev = (o.opening ? 1.12 : lerp(0.95, 1.2, s)) + view.py * 0.05 + Math.sin(view.time * 0.6) * 0.006;
     const az = -0.06 + view.px * 0.08 + Math.sin(view.time * 0.37) * 0.008;
-    const dist = lerp(0.63, 0.56, s);
+    const dist = o.opening ? 0.66 : lerp(0.72, 0.62, s);
     eye.set(Math.sin(az) * Math.cos(elev) * dist, Math.sin(elev) * dist, Math.cos(az) * Math.cos(elev) * dist).add(target);
     camera.position.copy(eye);
     camera.lookAt(target.x, target.y - s * 0.02, target.z - s * 0.03);
@@ -174,12 +179,14 @@ export function mountHero(host: HTMLElement, o: HeroOptions): HeroScene {
   stage.onResize.add(() => { place(); stage.loop.invalidate(); });
 
   // ---- time: the sweep, the recording, the drift
-  let awake = false, ready = false, disposed = false, wiping = 0;
+  let awake = false, ready = false, disposed = false, wiping = 0, opened = o.opening ? 0 : 1;
   const offTick = stage.loop.add((dt) => {
     let moving = false;
     if (Math.abs(view.tx - view.px) > 0.002 || Math.abs(view.ty - view.py) > 0.002) { view.px = follow(view.px, view.tx, 5, dt); view.py = follow(view.py, view.ty, 5, dt); moving = true; }
     if (awake && !o.still) {
       view.time += dt;
+      // the cover swings open, then the page comes alive
+      if (opened > 0 && opened < 1) { opened = Math.min(1, opened + dt / 1.3); book.setOpen(ease.inOut(opened)); if (opened >= 1) startLive(); }
       if (wiping > 0 && wiping < 1) { wiping = Math.min(1, wiping + dt / 1.5); wipe.uniforms.uWipe!.value = ease.inOut(wiping); }
       moving = true;
     }
@@ -191,14 +198,28 @@ export function mountHero(host: HTMLElement, o: HeroOptions): HeroScene {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const big = host.clientWidth * 0.36 * dpr > 360; // a page shown wider than the small picture: the large one
   const pic = (name: string) => pictures.load(`${PAGES}${name}${big ? '.jpg' : '.t.webp'}`, big ? 720 : 360).catch(() => null);
-  void Promise.all([pic(LEFT), pic(RIGHT)]).then(([a, b]) => {
+  const cover = o.opening ? pictures.load('/api/lib/files/books/jesc1/cover.jpg', 600).catch(() => null) : Promise.resolve(null);
+  void Promise.all([pic(LEFT), pic(RIGHT), cover]).then(([a, b, c]) => {
     if (disposed) return;
     paintSpread(a, b);
+    if (c) {
+      const look: BookLook = { id: 'jesc1', title: 'Science', state: 'ready', colors: { main: '#feb018', dark: '#684b12', light: '#f2ead9' } };
+      const skin = makeCanvas(8, 8);
+      drawSkin(skin, { look, theme: t, cover: c, scale: Math.min(2.4, Math.max(1, c.width / SKIN.front.w)), aspect: BOOK.w / BOOK.h });
+      const tex = new CanvasTexture(skin);
+      tex.generateMipmaps = true; tex.minFilter = LinearMipmapLinearFilter; tex.magFilter = LinearFilter;
+      book.setSkin(tex, rgb('#feb018'));
+      disposers.push(() => tex.dispose());
+    }
     stage.renderer.compile(scene, camera);
     requestAnimationFrame(() => { if (disposed) return; ready = true; o.onReady(); if (awake) start(); });
   });
   const start = () => {
     if (o.still || !ready) return;
+    if (opened === 0) { opened = 0.0001; stage.loop.invalidate(); return; }
+    if (opened >= 1) startLive();
+  };
+  const startLive = () => {
     live.visible = true;
     void video.play().then(() => { if (!wiping) wiping = 0.0001; }, () => { /* autoplay refused: the printed page stays, as on paper */ });
     stage.loop.invalidate();

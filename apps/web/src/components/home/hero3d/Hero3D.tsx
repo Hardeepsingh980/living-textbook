@@ -13,11 +13,13 @@ type Props = {
   /** the scrolling page, and the hero section in it */
   scroller: RefObject<HTMLElement | null>;
   section: RefObject<HTMLElement | null>;
+  /** starts closed and opens when it comes into view */
+  opening?: boolean;
   onReady(): void;
   onFail(): void;
 };
 
-export default function Hero3D({ tier, still, pointerArea, scroller, section, onReady, onFail }: Props) {
+export default function Hero3D({ tier, still, pointerArea, scroller, section, opening = false, onReady, onFail }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef({ onReady, onFail }); latest.current = { onReady, onFail };
 
@@ -26,7 +28,7 @@ export default function Hero3D({ tier, still, pointerArea, scroller, section, on
     if (!el) return;
     let scene: HeroScene;
     try {
-      scene = mountHero(el, { tier, still, onReady: () => latest.current.onReady(), onLost: () => latest.current.onFail() });
+      scene = mountHero(el, { tier, still, opening, onReady: () => latest.current.onReady(), onLost: () => latest.current.onFail() });
     } catch (e) {
       console.warn('[home] the 3D picture did not start; showing the recording', e);
       latest.current.onFail();
@@ -37,7 +39,7 @@ export default function Hero3D({ tier, still, pointerArea, scroller, section, on
     // on screen and the tab is showing: awake. Else it holds still and the recording pauses.
     let seen = false;
     const awake = () => scene.setAwake(seen && !document.hidden);
-    const io = new IntersectionObserver((es) => { seen = es[es.length - 1]!.isIntersecting; awake(); }, { threshold: 0.05 });
+    const io = new IntersectionObserver((es) => { seen = es[es.length - 1]!.isIntersecting; awake(); }, { threshold: opening ? 0.6 : 0.05 }); // a book that opens waits until it is well in view
     io.observe(el);
     document.addEventListener('visibilitychange', awake);
     offs.push(() => { io.disconnect(); document.removeEventListener('visibilitychange', awake); });
@@ -78,7 +80,7 @@ export default function Hero3D({ tier, still, pointerArea, scroller, section, on
     }
     return () => { for (const off of offs) off(); scene.dispose(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tier, still]);
+  }, [tier, still, opening]);
 
   return <div ref={host} className="hm-stage3d-canvas" aria-hidden="true" />;
 }

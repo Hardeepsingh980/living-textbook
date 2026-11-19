@@ -171,7 +171,9 @@ export class Shelves {
   private fetch(p: Placement, priority: number) {
     const url = p.look.state === 'ready' ? shelfCover(p.book) : undefined;
     if (!url) { this.covers.set(p.id, null); return; }
-    this.pictures.load(url, Math.round(SKIN.front.w * this.skinScale), priority).then(
+    const maxW = Math.round(SKIN.front.w * this.skinScale), large = p.book.coverUrl;
+    // the small picture missing: the large one, before giving up on the real cover
+    this.pictures.load(url, maxW, priority).catch((e) => (large && large !== url ? this.pictures.load(large, maxW, priority) : Promise.reject(e))).then(
       (pic) => { if (!p.look.colors) { const c = colorsOf(pic); if (c) p.look = { ...p.look, colors: c }; } this.covers.set(p.id, pic); this.stage.loop.invalidate(); },
       () => { this.covers.set(p.id, null); this.stage.loop.invalidate(); }, // no picture: it wears a cover we draw
     );

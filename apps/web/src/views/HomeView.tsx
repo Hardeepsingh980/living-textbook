@@ -70,7 +70,7 @@ export function HomeView({ onScan, onPhoto }: Props) {
       {order}
       <Trust />
       <DevelopersLine />
-      <Closing onScan={scan} mainLabel="Scan a page" />
+      <Closing onScan={scan} mainLabel="Scan a page" scroller={rootRef} />
       <SiteFooter />
       <QrModal open={qr} url={`${location.origin}/scan`} onClose={() => setQr(false)} onContinue={() => { setQr(false); onScan(); }} />
     </main>
