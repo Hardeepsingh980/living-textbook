@@ -35,7 +35,7 @@ export function ScanExperience({ onCapture, onBack, autoStart = false, embed = f
       session.attach(stageRef.current!);
       setCameraOn(true);
       gateRef.current = window.setInterval(() => checkQuality(session), 700);
-      session.tracker.onLog = (m) => console.log('[tracker]', m);
+      if (new URLSearchParams(location.search).has('debug')) session.tracker.onLog = (m) => console.log('[tracker]', m); // the tracker's own notes only when asked
       setTrackerState('warming up');
       session.prewarm().then(() => setTrackerState('ready')).catch((e) => { console.warn('prewarm failed', e); setTrackerState('unavailable'); });
     } catch (e: any) {
