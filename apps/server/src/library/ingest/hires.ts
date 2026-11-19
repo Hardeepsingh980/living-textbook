@@ -83,9 +83,11 @@ export async function hiCrops(pdf: string, pdfPage: number, b: PageBox, boxes: F
   return out;
 }
 
-/** How alike two pictures of the same size are, in grey: mean absolute difference (0..255) and correlation (-1..1). */
+/** How alike two pictures are at size w x h, in grey: mean absolute difference (0..255) and correlation (-1..1).
+ *  Both are blurred a little first: thin lines drawn at two sizes differ pixel by pixel (anti-aliasing) though the
+ *  picture is the same, while another picture differs at every scale. */
 export async function likeness(a: Buffer, b: Buffer, w: number, h: number): Promise<{ mad: number; corr: number }> {
-  const grey = (x: Buffer) => sharp(x).resize({ width: w, height: h, fit: 'fill', kernel: 'lanczos3' }).greyscale().raw().toBuffer();
+  const grey = (x: Buffer) => sharp(x).resize({ width: w, height: h, fit: 'fill', kernel: 'lanczos3' }).greyscale().blur(1.5).raw().toBuffer();
   const [p, q] = await Promise.all([grey(a), grey(b)]);
   const n = Math.min(p.length, q.length);
   let sa = 0, sb = 0, sab = 0, saa = 0, sbb = 0, d = 0;

@@ -43,7 +43,7 @@ const SAMPLE = opt('--sample') ? Number(opt('--sample')) : 0;
 const OUT = opt('--out');
 const MIN_FREE_GB = Number(process.env.RECROP_MIN_FREE_GB || 4);
 /** a new crop shrunk to the old one's size must be this close to it, else it is not written */
-const MAX_MAD = 14, MIN_CORR = 0.9;
+const MAX_MAD = 12, MIN_CORR = 0.85;
 const MANIFESTS = path.resolve(import.meta.dirname, '../../src/library/open');
 
 if (SAMPLE && !OUT) { console.error('--sample needs --out <folder>'); process.exit(1); }
@@ -192,7 +192,6 @@ async function runSample() {
   const per = Math.max(1, Math.ceil(SAMPLE / books.length));
   let total = 0;
   for (const book of books) {
-    if (total >= SAMPLE) break;
     const all: { n: number; id: string }[] = [];
     for (const n of chaptersOf(book)) {
       const ch = await libFiles.readJson<LibChapter>(rel.chapter(book.id, n));
@@ -211,14 +210,23 @@ async function runSample() {
     total += pick.length;
     log(`sample: ${book.id} ${pick.length} figures (${total} so far)`);
   }
-  fs.writeFileSync(path.join(OUT!, 'sample.json'), JSON.stringify(sampleRows, null, 1));
   const cut = sampleRows.filter((r) => !r.left);
+  // the control: each new crop against ANOTHER figure's old crop (the next one cut), as a wrong page would give
+  const wrong: { mad: number; corr: number }[] = [];
+  for (const [i, r] of cut.entries()) {
+    const o = cut[(i + 1) % cut.length]!;
+    if (o === r) continue;
+    wrong.push(await likeness(fs.readFileSync(path.join(OUT!, `${r.id}.new.jpg`)), fs.readFileSync(path.join(OUT!, `${o.id}.old.jpg`)), o.oldW, o.oldH));
+  }
+  fs.writeFileSync(path.join(OUT!, 'sample.json'), JSON.stringify({ rows: sampleRows, wrong }, null, 1));
   const q = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))] ?? 0; };
   const mads = cut.map((r) => r.mad), corrs = cut.map((r) => r.corr);
   console.log(`sample: ${sampleRows.length} figures from ${new Set(sampleRows.map((r) => r.old.split('/')[1])).size} books; ${cut.length} cut again, ${sampleRows.length - cut.length} left as they were`);
   console.log(`  difference (mean abs, 0-255): median ${q(mads, 0.5).toFixed(2)}, 95% ${q(mads, 0.95).toFixed(2)}, max ${Math.max(0, ...mads).toFixed(2)}`);
   console.log(`  correlation: median ${q(corrs, 0.5).toFixed(4)}, 5% ${q(corrs, 0.05).toFixed(4)}, min ${Math.min(1, ...corrs).toFixed(4)}`);
   console.log(`  width: median ${q(sampleRows.map((r) => r.oldW), 0.5)} -> ${q(sampleRows.map((r) => r.newW), 0.5)}; bytes ${sampleRows.reduce((s, r) => s + r.oldBytes, 0)} -> ${sampleRows.reduce((s, r) => s + r.newBytes, 0)}`);
+  console.log(`  control (new crop vs another figure's old crop): mad median ${q(wrong.map((x) => x.mad), 0.5).toFixed(2)}, 5% ${q(wrong.map((x) => x.mad), 0.05).toFixed(2)}; corr median ${q(wrong.map((x) => x.corr), 0.5).toFixed(4)}, 95% ${q(wrong.map((x) => x.corr), 0.95).toFixed(4)}, max ${Math.max(...wrong.map((x) => x.corr)).toFixed(4)}; passing the check: ${wrong.filter((x) => x.mad <= MAX_MAD && x.corr >= MIN_CORR).length} of ${wrong.length}`);
+  console.log(`  left as they were, per book: ${Object.entries(sampleRows.filter((r) => r.left).reduce<Record<string, number>>((m, r) => { const b = r.old.split('/')[1]!; m[b] = (m[b] ?? 0) + 1; return m; }, {})).map(([b, k]) => `${b} ${k}`).join(', ')}`);
   console.log(`  failing the run's check (mad > ${MAX_MAD} or corr < ${MIN_CORR}): ${cut.filter((r) => r.mad > MAX_MAD || r.corr < MIN_CORR).map((r) => `${r.id} ${r.mad.toFixed(1)}/${r.corr.toFixed(3)}`).join(', ') || 'none'}`);
 }
 
