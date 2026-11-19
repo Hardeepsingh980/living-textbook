@@ -7,7 +7,8 @@ const subject = z.enum(['maths', 'science', 'physics', 'chemistry', 'biology', '
 const frac = z.number().min(0).max(1);
 export const fracBox = z.strictObject({ x: frac, y: frac, w: z.number().gt(0).max(1), h: z.number().gt(0).max(1) })
   .refine((b) => b.x + b.w <= 1.0001 && b.y + b.h <= 1.0001, 'box goes past the page');
-const url = z.string().regex(/^\/api\/lib\/files\/books\/[A-Za-z0-9._/-]+$/);
+// a figure's picture may carry the pictures version ('...-f1.jpg?v=2', see ../figureurl.ts)
+const url = z.string().regex(/^\/api\/lib\/files\/books\/[A-Za-z0-9._/-]+(\?v=\d+)?$/);
 const text = z.string().min(1);
 
 export const chapterRef = z.strictObject({
