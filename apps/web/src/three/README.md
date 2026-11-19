@@ -29,6 +29,7 @@ The look is the product's own: warm paper, pencil lines along every edge, a few 
 | `boxes.ts` | `BoxBatch`: furniture made of boards, any number of them in one draw call | yes |
 | `labels.ts` | `LabelSheet` and `LabelBatch`: all the lettering of a scene on one canvas, in one draw call | yes |
 | `book/geometry.ts` | `closedBookGeometry(size)` (one piece, for shelves), `openBookGeometry(size)` | yes |
+| `ambient.ts` | `DustBeam`: dust turning in a beam of light, moved in the shader from one time value (`step(dt)`, `fade`) | yes |
 | `book/model.ts` | `BookModel`: a book that opens (`setBook`, `setSkin`, `setInside`, `setOpen(0..1)`, `setFan(0..1)`, `pageCenter()`) | yes |
 
 ## A book on a page, in thirty lines
@@ -81,6 +82,9 @@ Fonts: lettering is drawn with the app's fonts, so wait for them once before the
 - **Patterns** (`PATTERN.grain`, `planks`, `dots`, `floor`, `shade`, `inset`, `glow`) are drawn by the shader per instance: no textures.
 - **One skin, one draw call.** A closed book is one mesh with one small texture (272 x 256 units times a scale). Paint on one shared canvas, call `renderer.initTexture(texture)`, and reuse the canvas for the next book (see `views/books/world/books.ts`).
 - **Tiers.** `full`: pixel ratio up to 2, antialiasing, extras. `light`: up to 1.5, no antialiasing; give up your extras and use smaller skins. `plain`: no stage at all. A stage does not step down by itself: it calls `onSlow` after two slow runs of frames (average over 30 ms), and the screen decides (see `views/books/view.ts`).
+- **Light and drawing in.** `shared.uPool` (x, z, radius, strength) lays a pool of warm lamplight on the floor and dims what is outside it; `shared.uDraw` (pencil height, colour height, softness) draws a scene in from the floor up: pencil lines first, then colour. `earthOf(theme)` gives the warm colour for wood, from the theme.
+- **Covers.** `drawSkin` takes `aspect` (the front face's width over height) and never stretches a cover; `spineStrip(picture)` finds the strip of spine many publishers' covers carry, and the skin wears it as the spine. `PictureLoader` never enlarges a picture.
+- **In a scrolling page** pass `touch: 'pan-y'` to `createStage`, so a vertical swipe scrolls the page.
 - **Calm mode.** `stage.motion.speed = 0` makes every tween end on its first frame.
 - **Measuring.** `stage.loop.times` holds the latest frame times in milliseconds, `stage.loop.frames` the frames drawn, `stage.renderer.info` the draw calls and what the graphics chip holds.
 - **Disposing.** `stage.dispose()` gives the graphics context back at once (browsers allow only a few). Dispose your own geometries, materials and textures first.
