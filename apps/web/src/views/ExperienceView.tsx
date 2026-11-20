@@ -28,7 +28,6 @@ import { getJob } from '../lib/api';
 import { OFFLINE, UNREACHABLE } from '../lib/net';
 import { navigate } from '../lib/nav';
 import { deskFor, deskMatch } from '../desk/catalog';
-import { DeskMark } from '../desk/parts';
 // the 3D model's view (and three.js with it) is loaded when a reader opens a model
 const DeskStage = lazy(() => import('../desk/DeskApp').then((m) => ({ default: m.DeskStage })));
 import { lessonOrigin } from '../lib/books';
@@ -817,6 +816,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
             <button className={`pill tutor ${tutor === 'off' || tutor === 'ready' || rest ? '' : tutor}`} onClick={toggleMic} aria-pressed={micOn} disabled={status !== 'ready'} title={tutorNote || (micOn ? 'The tutor is listening' : 'Ask the tutor by voice')}>{micOn ? <Icon name="mic" size={18} /> : <GeminiSpark size={18} state={tutor === 'unavailable' ? 'error' : 'idle'} />}{micLabel}</button>
             {sliders.length > 0 && <button className={`pill ${whatIf ? 'on' : ''}`} onClick={toggleWhatIf} aria-pressed={whatIf}><Icon name="knob" size={18} />What if?</button>}
             {experienceId && <button className={`pill quiz-pill ${lessonDone ? 'ready' : ''}`} onClick={openQuiz}><Icon name="check" size={18} />Quiz</button>}
+            {desk && revealed && <button className="pill book-pill" onClick={openDesk} title={`${desk.title}: a 3D model of this idea, which can stand on your desk`}><Icon name="shapes" size={18} />On my desk</button>}
             {canBook && <button className={`pill book-pill ${onBook ? 'on' : ''}`} onClick={() => void toggleBook()} aria-pressed={onBook} title={onBook ? 'Show the lesson on the photo again' : 'Point the camera at this page of your printed book'}><Icon name="camera" size={18} />On my book</button>}
             {experienceId && !CONTAIN && reader && (quickKind === 'story' || quickKind === 'picture-book') && <button className="pill film-pill" disabled={filming} onClick={() => void makeFilm()} title="Turn this story page into a film you can play with"><Icon name="film" size={18} />{filming ? 'Starting' : 'Make it a film'}</button>}
             {!reader && signInAvailable && <button className="pill save-pill narrow-only" onClick={() => { void signIn().catch(() => {}); }} title="Sign in with Google to keep this page and your progress"><Icon name="check" size={16} />Save</button>}
@@ -826,7 +826,6 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         {scene && scene.steps.length > 1 && !PRESENT && <div className="dots" aria-hidden="true">{scene.steps.map((s, i) => <span key={s.id} className={i === stepIndex ? 'on' : ''} />)}</div>}
         {scene && scene.steps.length > 1 && <p className="sr-only" aria-live="polite">Step {stepIndex + 1} of {scene.steps.length}{scene.steps[stepIndex]?.title ? `: ${scene.steps[stepIndex]!.title}` : ''}</p>}
       </div>}
-      {!PRESENT && desk && revealed && !deskOpen && <button className="dk-offer" onClick={openDesk}><DeskMark big /><span>{desk.title}: see it in 3D</span></button>}
       {deskOpen && desk && <Suspense fallback={null}><DeskStage key={desk.id} meta={desk} mode="layer" onClose={closeDesk} /></Suspense>}
       {reportOpen && experienceId && <ReportSheet target="lesson" id={experienceId} title={title} step={scene?.steps.length ? stepIndex : undefined} totalSteps={scene?.steps.length || undefined} stepTitle={step?.title} onClose={() => setReportOpen(false)} />}
       {micAsk && !reportOpen && !quizOpen && <MicNotice onChoose={onMicChosen} onClose={() => setMicAsk(false)} />}

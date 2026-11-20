@@ -83,7 +83,7 @@ export function DeskStage({ meta, mode, onClose }: { meta: DeskMeta; mode: 'inli
   const [tutorNote, setTutorNote] = useState('');
   const [heard, setHeard] = useState('');
   const tutorOn = tutorState !== 'off' && tutorState !== 'unavailable';
-  const live = useRef({ step, values, moving, auto, told: -1, ended: false });
+  const live = useRef({ step, values, moving, auto, told: -1, toldAt: 0, ended: false });
   live.current.step = step; live.current.values = values; live.current.moving = moving; live.current.auto = auto;
 
   useEffect(() => { if (mode !== 'page') return; document.title = `${meta.title} · Living Textbook`; return () => { document.title = 'Living Textbook'; }; }, [meta, mode]);
@@ -117,6 +117,7 @@ export function DeskStage({ meta, mode, onClose }: { meta: DeskMeta; mode: 'inli
 
   const setValue = useCallback((cid: string, v: number) => { setValues((old) => ({ ...old, [cid]: v })); player.current?.setValue(cid, v); }, []);
 
+  const hold = () => { live.current.auto = false; setAuto(false); };
   // what the tutor's tools may do to the model (the same things the reader's own buttons do)
   const handsRef = useRef<DeskHands | null>(null);
   handsRef.current = {
@@ -124,11 +125,12 @@ export function DeskStage({ meta, mode, onClose }: { meta: DeskMeta; mode: 'inli
     step: () => live.current.step, values: () => live.current.values, moving: () => live.current.moving,
     speed: () => player.current?.speed ?? 1, size: () => player.current?.shownSize ?? 1, onSurface: () => !!player.current?.onSurface,
     setStep: (i) => { setAuto(false); live.current.told = i; live.current.step = i; setStep(i); }, // the tutor moved it and speaks about it itself: no step message follows
-    setValue: (id, v) => { live.current.values = { ...live.current.values, [id]: v }; setValue(id, v); },
-    setMoving: (m) => { live.current.moving = m; setMoving(m); },
-    setSpeed: (v) => { if (player.current) player.current.speed = v; },
-    turn: (d) => player.current?.turnBy(d),
-    setSize: (v) => { player.current?.scaleTo(v); setBig(v >= 2); },
+    // once the tutor changes the model for the reader, the lesson waits for the reader (it no longer moves on by itself)
+    setValue: (id, v) => { hold(); live.current.values = { ...live.current.values, [id]: v }; setValue(id, v); },
+    setMoving: (m) => { hold(); live.current.moving = m; setMoving(m); },
+    setSpeed: (v) => { hold(); if (player.current) player.current.speed = v; },
+    turn: (d) => { hold(); player.current?.turnBy(d); },
+    setSize: (v) => { hold(); player.current?.scaleTo(v); setBig(v >= 2); },
   };
 
   // the short lesson. With the tutor: the app sends each step and the tutor explains it; the next step comes when the
@@ -138,7 +140,7 @@ export function DeskStage({ meta, mode, onClose }: { meta: DeskMeta; mode: 'inli
     if (!stepNow || state !== 'ready' || !tutorOn) return;
     const t = tutor.current, L = live.current;
     if (!t || L.told === step || tutorState === 'connecting' || tutorState === 'reconnecting') return;
-    L.told = step;
+    L.told = step; L.toldAt = performance.now();
     t.sendText(`LESSON STEP ${step + 1} OF ${meta.steps.length}: ${stepNow.title}. ${stepNow.say}`);
   }, [meta, stepNow, step, state, tutorOn, tutorState]);
   useEffect(() => {
@@ -160,12 +162,12 @@ export function DeskStage({ meta, mode, onClose }: { meta: DeskMeta; mode: 'inli
     const { LiveTutor } = await import('../audio/live');
     const t = new LiveTutor(`desk:${meta.id}`, () => live.current.values, {
       onState: (s) => { setTutorState(s); if (s === 'unavailable' || s === 'off') { const rest = tutor.current?.rest; if (rest) setTutorNote(rest.message); if (s === 'unavailable') { tutor.current = null; live.current.told = -1; } } },
-      onTranscript: (role, text) => { if (role === 'model') setHeard(text.slice(-220)); },
+      onTranscript: (role, text) => { if (role === 'model') setHeard(text.slice(-220)); else if (text.trim().length > 2) hold(); }, // the reader spoke: the lesson waits for them
       onTool: (name, args) => runDeskTool(handsRef.current!, name, args),
       onTurnDone: (spoke) => {
         // the tutor has finished explaining a step: the lesson moves on by itself, once, to its end
         const L = live.current;
-        if (!spoke || !L.auto) return;
+        if (!spoke || !L.auto || L.told !== L.step || performance.now() - L.toldAt < 2500) return; // only the turn that explained this step moves the lesson on
         if (L.step < meta.steps.length - 1) window.setTimeout(() => { if (live.current.auto && tutor.current) setStep(live.current.step + 1); }, 700);
         else if (!L.ended) { L.ended = true; setAuto(false); tutor.current?.sendText('LESSON ENDED'); }
       },
