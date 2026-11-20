@@ -106,13 +106,13 @@ export class Kit {
     const g = new Group() as Arrow;
     const shaft = this.cyl(thickness, 1, m, 10), head = this.cone(thickness * 2.6, thickness * 7, m, 14);
     g.add(shaft, head);
-    const dir = new Vector3(), q = new Quaternion(), up = new Vector3(0, 1, 0);
+    const dir = new Vector3(), unit = new Vector3(), q = new Quaternion(), up = new Vector3(0, 1, 0);
     g.set = (a, b) => {
       dir.subVectors(b, a);
       const len = dir.length(), headLen = Math.min(thickness * 7, len * 0.5);
       g.visible = len > 1e-5;
       if (!g.visible) return;
-      q.setFromUnitVectors(up, dir.clone().normalize());
+      q.setFromUnitVectors(up, unit.copy(dir).normalize());
       g.position.copy(a); g.quaternion.copy(q);
       shaft.scale.set(1, Math.max(1e-5, len - headLen), 1); shaft.position.set(0, (len - headLen) / 2, 0);
       head.scale.set(1, headLen / (thickness * 7), 1); head.position.set(0, len - headLen / 2, 0);
@@ -141,7 +141,9 @@ export class Kit {
       const lines = t.split('\n');
       ctx.font = font;
       const w = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + pad * 2, h = Math.ceil(lines.length * px * 1.18) + pad * 1.4;
-      canvas.width = w; canvas.height = h;
+      // a picture of another size needs new storage on the graphics chip: let go of the old one first
+      if (canvas.width !== w || canvas.height !== h) { tex.dispose(); canvas.width = w; canvas.height = h; }
+      else ctx.clearRect(0, 0, w, h);
       ctx.font = font; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
       if (o.bg !== null) {
         ctx.fillStyle = hex(o.bg ?? 'paper'); ctx.strokeStyle = hex('ink'); ctx.lineWidth = 5;

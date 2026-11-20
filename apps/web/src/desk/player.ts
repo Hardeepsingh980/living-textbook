@@ -4,7 +4,7 @@
 //         floor, the reader taps to put the model down, then turns it with one finger and sizes it with two
 // (Apple's devices have no WebXR. They get the model as a file for Apple's own AR viewer: see usdz.ts.)
 import {
-  CircleGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Quaternion,
+  Box3, CircleGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Quaternion,
   RingGeometry, Scene, ShadowMaterial, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -58,6 +58,7 @@ export class DeskPlayer {
   private io: IntersectionObserver;
   private yaw = 0;
   private size = 1;
+  private sizeTo = 1; // the size the model is growing or shrinking to (a button asked for it)
   private grow = 1; // 0..1 while the model pops up after it is put down
   private session: XRSession | null = null;
   private hitSource: XRHitTestSource | null = null;
@@ -93,6 +94,7 @@ export class DeskPlayer {
     this.floor.rotation.x = -Math.PI / 2; this.floor.position.y = 0.0005; this.floor.receiveShadow = true;
     this.holder.add(this.floor);
 
+    this.measure();
     this.model = opts.build(this.kit);
     this.pivot.add(this.model.root);
     this.holder.add(this.pivot);
@@ -123,6 +125,33 @@ export class DeskPlayer {
     this.wake();
   }
 
+  private centre = new Vector3();
+  private radius = 0.3;
+  /** How much room the model takes over all its steps (a part may lift, a note may appear above it): measured once on a
+   *  copy of the model, so the first look shows all of it and the copy's steps do not disturb the real one. */
+  private measure() {
+    const { meta, build } = this.opts;
+    const box = new Box3(), part = new Box3(), kit = new Kit();
+    try {
+      const copy = build(kit);
+      const values = Object.fromEntries((meta.controls ?? []).map((c) => [c.id, c.init]));
+      for (let step = 0; step < meta.steps.length; step++) {
+        for (let k = 0; k < 6; k++) copy.update({ t: 1 + step * 2 + k * 0.5, dt: 0.5, step, values, exporting: false });
+        copy.root.updateMatrixWorld(true);
+        box.union(visibleBox(copy.root, part));
+      }
+      copy.dispose?.();
+    } catch { /* an odd model: the size it states is used */ }
+    kit.dispose();
+    const s = meta.size;
+    if (box.isEmpty() || !Number.isFinite(box.max.y)) { this.centre.set(0, s * 0.16, 0); this.radius = s * 0.6; return; }
+    box.min.y = Math.max(0, box.min.y);
+    box.getCenter(this.centre);
+    this.centre.x = 0; this.centre.z = 0; // the model turns about its own middle
+    const wide = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z)), tall = (box.max.y - box.min.y) / 2;
+    this.radius = clamp(Math.hypot(wide, tall) * 1.04, s * 0.4, s * 1.4);
+  }
+
   /** The part of the window the words leave free: its share of the width and of the height, and where its middle is. */
   private free(w: number, h: number) {
     if (this.session || this.opts.alone) return { fw: 1, fh: 0.92, dx: 0, dy: 0 };
@@ -134,9 +163,9 @@ export class DeskPlayer {
   /** the first look: from the front, a little from above, the whole model in the free part of the window */
   home() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight), f = this.free(w, h);
-    const half = Math.tan((this.camera.fov * Math.PI) / 360), r = this.opts.meta.size * (this.opts.alone ? 0.5 : 0.6);
+    const half = Math.tan((this.camera.fov * Math.PI) / 360), r = this.radius * (this.opts.alone ? 0.84 : 1);
     const d = r / Math.sin(Math.atan(Math.min(half * f.fh, half * (w / h) * f.fw)));
-    this.controls.target.set(0, this.opts.meta.size * 0.16, 0);
+    this.controls.target.copy(this.centre);
     this.camera.position.set(0.29, 0.4, 0.87).normalize().multiplyScalar(d).add(this.controls.target);
     this.controls.minDistance = d * 0.4; this.controls.maxDistance = d * 2.5;
     this.controls.update();
@@ -152,7 +181,9 @@ export class DeskPlayer {
   setPlaying(p: boolean) { this.playing = p; }
   /** the reader's size of the model: 1 is its own size */
   get scale() { return this.size; }
-  setScale(v: number) { this.size = clamp(v, SIZES.min, SIZES.max); }
+  setScale(v: number) { this.size = this.sizeTo = clamp(v, SIZES.min, SIZES.max); }
+  /** grow or shrink to a size over a moment (desk size is 1, floor size is 3) */
+  scaleTo(v: number) { this.sizeTo = clamp(v, SIZES.min, SIZES.max); }
 
   private fit() {
     if (this.session) return; // the camera picture decides the size in AR
@@ -182,6 +213,7 @@ export class DeskPlayer {
     this.model.update(st);
     if (this.session && xr) this.arFrame(xr);
     else this.controls.update();
+    if (this.size !== this.sizeTo) { this.size += (this.sizeTo - this.size) * Math.min(1, dt * 6); if (Math.abs(this.size - this.sizeTo) < 0.004) this.size = this.sizeTo; }
     if (this.grow < 1) this.grow = Math.min(1, this.grow + dt / 0.45);
     const pop = this.grow >= 1 ? 1 : backOut(this.grow);
     this.pivot.rotation.y = this.yaw;
@@ -228,7 +260,7 @@ export class DeskPlayer {
     const viewer = await session.requestReferenceSpace('viewer');
     this.hitSource = (await session.requestHitTestSource?.({ space: viewer })) ?? null;
     this.pivot.visible = false; this.floor.visible = false;
-    this.yaw = 0; this.size = 1;
+    this.yaw = 0; this.size = this.sizeTo = 1;
     this.setPhase('finding');
 
     const onSelect = () => { if (this.phase === 'ready') this.place(); };
@@ -243,7 +275,7 @@ export class DeskPlayer {
       this.reticle.visible = false;
       this.holder.position.set(0, 0, 0); this.holder.quaternion.identity();
       this.pivot.visible = true; this.floor.visible = true;
-      this.yaw = 0; this.size = 1; this.grow = 1;
+      this.yaw = 0; this.size = this.sizeTo = 1; this.grow = 1;
       this.controls.enabled = true;
       this.setPhase('off');
       this.fit(); this.home();
@@ -271,6 +303,7 @@ export class DeskPlayer {
     // an anchor keeps the model on its spot while the phone learns more about the room
     const hit = this.lastHit as (XRHitTestResult & { createAnchor?: () => Promise<XRAnchor> }) | null;
     hit?.createAnchor?.().then((a) => { if (this.phase === 'placed') this.anchor = a; else a.delete?.(); }).catch(() => {});
+    try { navigator.vibrate?.(12); } catch { /* no buzz on this device */ }
     this.setPhase('placed');
   }
 
@@ -342,6 +375,23 @@ export class DeskPlayer {
     this.renderer.forceContextLoss(); // browsers allow only a few graphics contexts: give this one back now
     this.renderer.domElement.remove();
   }
+}
+
+/** The box around everything of a model that shows now (a hidden part, wherever it waits, does not count). */
+function visibleBox(root: Object3D, out: Box3): Box3 {
+  out.makeEmpty();
+  const part = new Box3();
+  const walk = (o: Object3D) => {
+    if (!o.visible) return;
+    const m = o as Mesh & { isInstancedMesh?: boolean; computeBoundingBox?: () => void; boundingBox?: Box3 | null };
+    if (m.isMesh && m.geometry) {
+      if (m.isInstancedMesh) { m.computeBoundingBox?.(); if (m.boundingBox) out.union(part.copy(m.boundingBox).applyMatrix4(m.matrixWorld)); }
+      else { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); out.union(part.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld)); }
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(root);
+  return out;
 }
 
 const backOut = (k: number) => { const c = 1.70158; return 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2; };

@@ -94,6 +94,7 @@ function DeskView({ id }: { id: string }) {
   const [moving, setMoving] = useState(true);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [arError, setArError] = useState('');
+  const [big, setBig] = useState(false);
 
   useEffect(() => { if (meta) document.title = `${meta.title} · On your desk · Living Textbook`; return () => { document.title = 'Living Textbook'; }; }, [meta]);
 
@@ -142,7 +143,7 @@ function DeskView({ id }: { id: string }) {
   const startAr = async () => {
     setArError('');
     if (kind === 'webxr' && root.current && player.current) {
-      try { await player.current.startAr(root.current); }
+      try { setBig(false); await player.current.startAr(root.current); }
       catch { setArError('The camera did not start. Allow the camera for this site, then try again.'); }
     } else if (kind === 'quicklook') quick.current?.click();
     else setPhoneOpen(true);
@@ -207,7 +208,12 @@ function DeskView({ id }: { id: string }) {
               <Icon name="camera" size={22} /> {kind === 'none' ? 'See it on your desk' : 'Put it on my desk'}
             </button>
           )}
-          {inAr && phase === 'placed' && <button className="secondary small" onClick={() => player.current?.lift()}>Move it</button>}
+          {inAr && phase === 'placed' && (
+            <span className="dk-ar-tools">
+              <button className="secondary small" onClick={() => { const p = player.current; if (!p) return; const big = p.scale < 2; p.scaleTo(big ? 3 : 1); setBig(big); }}>{big ? 'Desk size' : 'Floor size'}</button>
+              <button className="secondary small" onClick={() => { setBig(false); player.current?.lift(); }}>Move it</button>
+            </span>
+          )}
         </div>
         {arError && <p className="dk-error" role="alert">{arError}</p>}
         {!inAr && meta.source && <p className="dk-source muted small">From {meta.source.book}, {meta.source.where}.{meta.source.url ? <> <Link to={meta.source.url} className="link">Find it in the books</Link></> : null}</p>}
