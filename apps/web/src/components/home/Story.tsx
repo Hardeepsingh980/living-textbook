@@ -164,7 +164,7 @@ export function Story({ scroller, onScan }: Props) {
       const tops = beats.current.map((b) => (b ? b.getBoundingClientRect().top - top : 0));
       const lastBeat = beats.current[beats.current.length - 1];
       // a part begins when its card comes to rest (the middle of the screen on a computer, its place at the bottom on a phone)
-      starts = tops.map((t, i) => (i === 0 ? 0 : t - (wide ? H * 0.5 : H - cardH[i]! - 10)));
+      starts = tops.map((t, i) => (i === 0 ? 0 : t + (cards[i]?.offsetTop ?? 0) - (wide ? H * 0.5 : H - cardH[i]! - 10)));
       end = lastBeat ? lastBeat.getBoundingClientRect().top - top + lastBeat.offsetHeight - H : starts[starts.length - 1]! + H;
       const hc = heroCopy.current;
       heroBottom = hc ? hc.offsetTop + hc.offsetHeight : 260;
@@ -204,7 +204,7 @@ export function Story({ scroller, onScan }: Props) {
       const kFull = Math.min(area.w / OHM.w, area.h / OHM.h);
       // (a computer's wide window shows the figure with the page round it; a phone fills its screen with the figure)
       const fill = wide ? 0.66 : 0.96;
-      const kFocus = Math.min((area.w * fill) / (f[2]! - f[0]!), (area.h * 0.92) / (f[3]! - f[1]!), kFull * 2.7, 1.3);
+      const kFocus = Math.min((area.w * fill) / (f[2]! - f[0]!), (area.h * 0.92) / (f[3]! - f[1]!), kFull * (wide ? 1.45 : 2.7), 1.3);
       const k = lerp(kFull, Math.max(kFull, kFocus), zoom);
       const cx = lerp(OHM.w / 2, (f[0]! + f[2]!) / 2, zoom), cy = lerp(OHM.h / 2, (f[1]! + f[3]!) / 2, zoom);
       const lift = smooth(3.02, 3.62, s);
@@ -338,7 +338,6 @@ export function Story({ scroller, onScan }: Props) {
               ))}
             </ol>
           </div>
-          {still && <Still kind="page" />}
         </section>
 
         <section id="ask" ref={(el) => { beats.current[2] = el; }} className="st-beat" style={{ '--len': BEATS[2].len } as CSSProperties} aria-labelledby="st-ask-title">
@@ -351,7 +350,6 @@ export function Story({ scroller, onScan }: Props) {
             </div>
             <p className="fineprint muted">In the app you ask out loud, and the tutor answers in a voice.</p>
           </div>
-          {still && <Still kind="ask" answer={answer} />}
         </section>
 
         <section id="stands-up" ref={(el) => { beats.current[3] = el; }} className="st-beat" style={{ '--len': BEATS[3].len } as CSSProperties} aria-labelledby="st-up-title">
@@ -384,20 +382,12 @@ export function Story({ scroller, onScan }: Props) {
 }
 
 /** The story as still pictures: what the stage shows at each part, for a reader who wants nothing to move. */
-function Still({ kind, model, answer }: { kind: 'page' | 'ask' | 'model' | 'parade'; model?: DeskMeta; answer?: string }) {
+function Still({ kind, model }: { kind: 'page' | 'model' | 'parade'; model?: DeskMeta }) {
   if (kind === 'page') {
     return (
       <figure className="st-still st-still-page">
         <img src={OHM.image} width={OHM.w} height={OHM.h} alt="Page 175 of the class 10 Science book (NCERT): section 11.4, Ohm's law, with the circuit of cells, a key, an ammeter, a voltmeter and the nichrome wire XY, and the table of readings below it." loading="lazy" decoding="async" />
       </figure>
-    );
-  }
-  if (kind === 'ask') {
-    return (
-      <div className="st-still st-still-talk" aria-hidden="true">
-        <p className="st-bubble you">{QUESTION}</p>
-        <p className="st-bubble tutor">{answer}</p>
-      </div>
     );
   }
   if (kind === 'model' && model) {

@@ -57,7 +57,7 @@ export class PageLesson {
   private shown = { step: -1, asked: false };
   private want: Want = { step: 0, asked: false, running: true };
   private replay = 0;
-  private tools: typeof import('@living-book/scene') | null = null;
+  private tools: typeof import('../../render/SceneRenderer') | null = null;
   /** the voltage the tool reported for four cells (6 V on this page) */
   volts = 6;
 
@@ -67,10 +67,10 @@ export class PageLesson {
 
   private async start() {
     try {
-      // the scene package comes with the renderer (it is in the renderer's chunk), not with the homepage
-      const [rec, mod, img, tools] = await Promise.all([ohmRecord(), loadRenderer(), picture(OHM.image), import('@living-book/scene')]);
+      // the scene tools come with the renderer's code, not with the homepage
+      const [rec, mod, img] = await Promise.all([ohmRecord(), loadRenderer(), picture(OHM.image)]);
       if (this.gone) return;
-      this.tools = tools;
+      this.tools = mod;
       const r = new mod.SceneRenderer({ scene: rec.scene, pageImage: img, assetUrls: Object.fromEntries(rec.assets.map((a) => [a.id, a.url])), resolution: this.opts.resolution, maxFps: this.opts.maxFps });
       this.r = r;
       await r.init(this.canvas);

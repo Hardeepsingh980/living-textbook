@@ -4,6 +4,9 @@ import { Application, Container, Sprite, Texture, Graphics, Text, TextStyle, Rec
 import { SceneRuntime, renderTemplate, compile, createColourMapper, parseColour, colourNumber, formatColour, contrastRatio, readableOn, relativeLuminance, daltonizeValues, type Scene, type Element, type ResolvedElement, type BoxT, type ColourMapper } from '@living-book/scene';
 import { getA11y, onA11yChange, type ReaderA11y } from '../lib/a11y';
 
+/** The tutor's scene tools, for a page that drives a lesson without the tutor (the homepage): they come with the renderer. */
+export { executeTool } from '@living-book/scene';
+
 export type RendererOptions = {
   scene: Scene;
   pageImage: HTMLImageElement | ImageBitmap | null; // for crop assets

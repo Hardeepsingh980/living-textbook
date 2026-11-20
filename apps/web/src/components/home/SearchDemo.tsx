@@ -60,6 +60,7 @@ export function SearchDemo() {
         <h2 id="hm-search-title">Find anything, in your own words<span className="marker-dot">.</span></h2>
         <p className="hm-head-line">Type the way you talk: English, Hindi or Hinglish. One box finds the idea, the page and the diagram.</p>
       </header>
+      <div className="hm-search-grid">
       <div ref={ref} className="hm-search-card">
         <span className="tape" aria-hidden="true" />
         <form className="hm-search-form" role="search" onSubmit={go}>
@@ -95,6 +96,7 @@ export function SearchDemo() {
           </ul>
         )}
         <Link to="/diagrams" className="secondary"><Icon name="grid" size={20} /> Open the diagrams</Link>
+      </div>
       </div>
     </section>
   );
