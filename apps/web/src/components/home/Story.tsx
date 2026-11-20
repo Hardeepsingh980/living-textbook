@@ -105,6 +105,7 @@ export function Story({ scroller, onScan }: Props) {
   const [lessonFailed, setLessonFailed] = useState(false);
   const [deskReady, setDeskReady] = useState(false);
   const [deskWanted, setDeskWanted] = useState(false);
+  const wantDesk = useRef(false);
 
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -172,13 +173,16 @@ export function Story({ scroller, onScan }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draw3d, tier, light]);
 
-  // the 3D code is fetched and run in a quiet moment a little after the page is alive (not in the middle of a scroll)
+  // the 3D code is fetched and run in a quiet moment a little after the page is alive (not in the middle of a scroll);
+  // it draws nothing until the circuit stands up
   useEffect(() => {
     if (still || !alive || (tier !== 'full' && tier !== 'light')) return;
     let idleId = 0;
     const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     const t = window.setTimeout(() => {
-      const go = () => { void import('./desk3d').then((m) => m.prefetchDesk(liveModels.map((x) => x.id))).catch(() => {}); };
+      // (and the 3D window is made then too: building the model is one short piece of work that should not fall in
+      // the middle of a scroll)
+      const go = () => { void import('./desk3d').then((m) => { m.prefetchDesk(liveModels.map((x) => x.id)); if ((scroller.current?.scrollTop ?? 0) < innerHeight * 2) { wantDesk.current = true; setDeskWanted(true); } }).catch(() => {}); };
       if (ric) idleId = ric(go, { timeout: 4000 }); else go();
     }, 2500);
     return () => { clearTimeout(t); if (idleId) (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback?.(idleId); };
@@ -194,7 +198,7 @@ export function Story({ scroller, onScan }: Props) {
     let cardEls: (HTMLElement | null)[] = [], cardHs: number[] = [];
     let starts: number[] = [], end = 1, W = 1, H = 1, wide = false, heroBottom = 260, topBar = 64, cardMax = 300;
     let size: PhoneSize = phoneSize(500), heroSize: PhoneSize = size, answerH = 140;
-    let sNow = -1, sWant = 0, frame = 0, last = 0, spin = 0, onScreen = true, wantDesk = false;
+    let sNow = -1, sWant = 0, frame = 0, last = 0, spin = 0, onScreen = true;
     const t0 = performance.now();
     const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     const measure = () => {
@@ -326,12 +330,12 @@ export function Story({ scroller, onScan }: Props) {
       // (on a phone, once the circuit has had its turn), or back up to the first steps
       // (it is made in a quiet moment while the steps are read: building the model takes a moment)
       const near3d = onScreen && s > 1.4 && s < (light ? 4.15 : 5.1);
-      const far3d = !onScreen || s < 0.9 || s > (light ? 4.4 : 5.2);
-      if (near3d && !wantDesk) {
-        wantDesk = true;
-        const go = () => { if (wantDesk) setDeskWanted(true); };
+      const far3d = !onScreen || s > (light ? 4.4 : 5.2);
+      if (near3d && !wantDesk.current) {
+        wantDesk.current = true;
+        const go = () => { if (wantDesk.current) setDeskWanted(true); };
         if (s > 2.2 || !ric) go(); else ric(go, { timeout: 2500 });
-      } else if (far3d && wantDesk) { wantDesk = false; setDeskWanted(false); }
+      } else if (far3d && wantDesk.current) { wantDesk.current = false; setDeskWanted(false); }
       return arrive < 1 || (awake && !!desk.current);
     };
 
