@@ -56,6 +56,10 @@ function DeskGallery() {
 // --------------------------------------------------------------------------------------------------- one model
 
 type Kind = 'webxr' | 'quicklook' | 'none';
+/** `?poster` in the address: the model alone, for taking its stored picture */
+const POSTER = new URLSearchParams(location.search).has('poster');
+// a handle for the script that makes the stored files (scripts/desk-store.mjs)
+(window as unknown as { __deskList?: unknown }).__deskList = DESK.map(({ id, title, blurb, subject, level, posterStep }) => ({ id, title, blurb, subject, level, posterStep: posterStep ?? 0 }));
 const HINT: Record<ArPhase, string> = {
   off: '', starting: 'Starting the camera…',
   finding: 'Point the camera at your desk or the floor, and move the phone slowly from side to side.',
@@ -83,9 +87,9 @@ function DeskView({ id }: { id: string }) {
   const [state, setState] = useState<'loading' | 'ready' | 'plain' | 'failed'>('loading');
   const [kind, setKind] = useState<Kind>('none');
   const [phase, setPhase] = useState<ArPhase>('off');
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(POSTER ? meta?.posterStep ?? 0 : 0);
   const [values, setValues] = useState<Record<string, number>>(() => Object.fromEntries((meta?.controls ?? []).map((c) => [c.id, c.init])));
-  const [auto, setAuto] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [auto, setAuto] = useState(() => !POSTER && !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [voice, setVoice] = useState(false);
   const [moving, setMoving] = useState(true);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -103,7 +107,7 @@ function DeskView({ id }: { id: string }) {
       try {
         const [{ DeskPlayer, arKind }, build] = await Promise.all([import('./player'), loadDeskBuild(meta.id), fontsReady(['700 64px "Kalam"']).catch(() => {})]);
         if (gone || !build || !host.current) { if (!build) setState('failed'); return; }
-        const p = new DeskPlayer(host.current, { meta, build, light: tier === 'light', onAr: (ph) => setPhase(ph) });
+        const p = new DeskPlayer(host.current, { meta, build, light: tier === 'light', alone: POSTER, onAr: (ph) => setPhase(ph) });
         player.current = p;
         // handles for checks and for making the stored files (the picture, the file for Apple's AR viewer)
         const w = window as unknown as { __desk?: DeskPlayer; __deskUsdz?: () => Promise<string> };
@@ -154,7 +158,7 @@ function DeskView({ id }: { id: string }) {
   const inAr = phase !== 'off';
   const last = step === meta.steps.length - 1;
   return (
-    <div ref={root} className={`desk paper ${inAr ? 'in-ar' : ''} ${state}`}>
+    <div ref={root} className={`desk paper ${inAr ? 'in-ar' : ''} ${POSTER ? 'is-poster' : ''} ${state}`}>
       <header className="dk-top" data-ar-ui>
         {inAr
           ? <button className="round" onClick={() => player.current?.endAr()} aria-label="Leave AR"><Icon name="close" size={24} /></button>
@@ -224,14 +228,19 @@ function PhoneDialog({ meta, onClose }: { meta: DeskMeta; onClose: () => void })
   const [svg, setSvg] = useState('');
   useEffect(() => { QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2d2d2d', light: '#ffffff' } }).then(setSvg).catch(() => setSvg('')); }, [url]);
   const box = useDialog<HTMLDivElement>(onClose, true);
+  const touch = matchMedia('(pointer: coarse)').matches;
   return (
     <div className="modal-back" onClick={onClose}>
       <div ref={box} className="modal-card enter" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="dk-phone-title">
         <span className="tape" aria-hidden="true" />
-        <h2 id="dk-phone-title">Open it on a phone or a tablet<span className="marker-dot" aria-hidden="true">.</span></h2>
-        <p className="muted">This device cannot place a model in the room. Scan the code with an Android phone, an iPhone or an iPad, then tap "Put it on my desk".</p>
-        <div className="qr" role="img" aria-label={`QR code that opens ${url.replace(/^https?:\/\//, '')}`} dangerouslySetInnerHTML={{ __html: svg }} />
-        <p className="muted small">{url.replace(/^https?:\/\//, '')}</p>
+        <h2 id="dk-phone-title">{touch ? 'This browser cannot do it' : 'Open it on a phone or a tablet'}<span className="marker-dot" aria-hidden="true">.</span></h2>
+        {touch
+          ? <p className="muted">This browser cannot place a model in the room. On an Android phone, open this page in Chrome. On an iPhone or an iPad, open it in Safari. You can still turn the model here with your finger.</p>
+          : <>
+            <p className="muted">A computer cannot place a model in the room. Scan the code with an Android phone, an iPhone or an iPad, then tap "Put it on my desk".</p>
+            <div className="qr" role="img" aria-label={`QR code that opens ${url.replace(/^https?:\/\//, '')}`} dangerouslySetInnerHTML={{ __html: svg }} />
+            <p className="muted small">{url.replace(/^https?:\/\//, '')}</p>
+          </>}
         <div className="modal-actions"><button className="primary" onClick={onClose}>Close</button></div>
       </div>
     </div>

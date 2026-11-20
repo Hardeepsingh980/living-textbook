@@ -9,6 +9,7 @@ export const meta: DeskMeta = {
   source: { book: 'The Earth: Our Habitat (NCERT)', where: 'Motions of the Earth', url: '/search?q=revolution%20of%20the%20earth%20and%20seasons' },
   size: 0.46,
   loopSeconds: 16,
+  posterStep: 2,
   steps: [
     { id: 'orbit', title: 'Round the Sun', say: 'The Earth spins like a top, once a day. At the same time it travels round the Sun, once a year.' },
     { id: 'tilt', title: 'A tilted axis', say: 'The axis of the Earth is tilted. It points the same way all year, wherever the Earth is on its path.' },

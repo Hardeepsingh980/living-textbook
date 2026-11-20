@@ -15,6 +15,7 @@ import { Journey } from '../components/home/Journey';
 import { Shelf } from '../components/home/Shelf';
 import { SearchDemo } from '../components/home/SearchDemo';
 import { EveryLearner } from '../components/home/EveryLearner';
+import { DeskModels } from '../components/home/DeskModels';
 import { Stories } from '../components/home/Stories';
 import { Teachers } from '../components/home/Teachers';
 import { Trust, DevelopersLine, Closing } from '../components/home/Trust';
@@ -58,9 +59,10 @@ export function HomeView({ onScan, onPhoto }: Props) {
   const learner = <EveryLearner key="learner" />;
   const stories = <Stories key="stories" stories={show.stories} />;
   const teachers = <Teachers key="teachers" audience={audience} />;
+  const desk = <DeskModels key="desk" />;
   const order: ReactNode[] = audience === 'teacher'
-    ? [teachers, shelf, learner, journey, search, stories]
-    : [journey, shelf, search, learner, stories, teachers];
+    ? [teachers, shelf, desk, learner, journey, search, stories]
+    : [journey, shelf, desk, search, learner, stories, teachers];
 
   return (
     <main ref={rootRef} className={`hm paper for-${audience}`} id="top">

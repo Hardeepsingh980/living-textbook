@@ -52,8 +52,11 @@
 .dk-hint { position: absolute; z-index: 3; left: 50%; top: calc(84px + var(--safe-top)); translate: -50% 0; width: max-content; max-width: calc(100% - 2 * var(--space-4)); text-align: center; }
 .dk-hint.small { font-size: 16px; }
 
+/* the stored picture: the model alone on the paper */
+.desk.is-poster .dk-top, .desk.is-poster .dk-panel, .desk.is-poster .dk-hint { display: none; }
+
 /* in AR the camera picture is behind everything: nothing of the page may cover it */
-.desk.in-ar, .desk.in-ar.paper { background: transparent !important; background-image: none !important; }
+.desk.in-ar, .desk.in-ar.paper { background: transparent !important; background-image: none !important; touch-action: none; }
 .desk.in-ar .dk-stage { visibility: hidden; }
 .desk.in-ar .dk-panel { padding: var(--space-3); gap: var(--space-2); background: color-mix(in srgb, var(--white) 92%, transparent); }
 .desk.in-ar .dk-step { min-height: 0; }

@@ -24,6 +24,8 @@ export type DeskMeta = {
   size: number;
   steps: DeskStep[];
   controls?: DeskControl[];
+  /** the step shown in the model's stored picture (the gallery card): the most telling one; the first when left out */
+  posterStep?: number;
   /** the motion repeats after this many seconds (the file for Apple's AR viewer holds one such loop) */
   loopSeconds: number;
 };

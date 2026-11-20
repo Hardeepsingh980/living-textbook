@@ -6,6 +6,7 @@ import { Link } from '../../lib/nav';
 import { figure, type FigurePage } from '../../lib/search';
 import { Credit, FigureTile, KindTag, MovesWell, Working, fromLine } from './parts';
 import { OFFLINE, UNREACHABLE } from '../../lib/net';
+import { deskFor } from '../../desk/catalog';
 
 export function FigureView({ id }: { id: string }) {
   const [data, setData] = useState<{ id: string; page?: FigurePage; error?: string }>({ id: '' });
@@ -26,6 +27,7 @@ export function FigureView({ id }: { id: string }) {
   }
   const { figure: f, related } = data.page;
   const printed = [f.label, f.caption].filter(Boolean).join(' ');
+  const desk = deskFor(f.id, f.pageId); // a 3D model of what this figure (or its page) shows, when we have one
   return (
     <div className="site-page sr-page">
       <nav className="sr-crumbs" aria-label="Breadcrumb">
@@ -55,6 +57,7 @@ export function FigureView({ id }: { id: string }) {
           <div className="sr-actions">
             <Link to={f.aliveUrl} className="primary"><Icon name="spark" size={22} /> Bring it alive</Link>
             <Link to={f.pageUrl} className="secondary"><Icon name="bookOpen" size={20} /> Open in the book</Link>
+            {desk && <Link to={`/ar/${desk.id}`} className="secondary"><Icon name="shapes" size={20} /> See it in 3D, on your desk</Link>}
           </div>
           {f.concepts.length > 0 && (
             <div className="sr-fig-concepts">

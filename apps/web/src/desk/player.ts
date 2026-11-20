@@ -20,6 +20,8 @@ export type ArPhase = 'off' | 'starting' | 'finding' | 'ready' | 'placed';
 export type PlayerOptions = {
   meta: DeskMeta;
   build: DeskBuild;
+  /** nothing lies over the model (the stored picture is taken this way): it gets the whole window */
+  alone?: boolean;
   /** fewer pixels and no soft shadows on a weak device */
   light?: boolean;
   onAr?: (phase: ArPhase) => void;
@@ -106,7 +108,7 @@ export class DeskPlayer {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enablePan = false; this.controls.enableDamping = true; this.controls.dampingFactor = 0.08;
     this.controls.minPolarAngle = 0.15; this.controls.maxPolarAngle = Math.PI / 2 - 0.06;
-    this.controls.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; this.controls.autoRotateSpeed = 0.9;
+    this.controls.autoRotate = !opts.alone && !matchMedia('(prefers-reduced-motion: reduce)').matches; this.controls.autoRotateSpeed = 0.9;
     this.controls.addEventListener('start', () => { this.controls.autoRotate = false; opts.onTouch?.(); });
     this.home();
 
@@ -123,7 +125,7 @@ export class DeskPlayer {
 
   /** The part of the window the words leave free: its share of the width and of the height, and where its middle is. */
   private free(w: number, h: number) {
-    if (this.session) return { fw: 1, fh: 1, dx: 0, dy: 0 };
+    if (this.session || this.opts.alone) return { fw: 1, fh: 0.92, dx: 0, dy: 0 };
     if (w >= 900 && w / h >= 0.9) return { fw: (w - 470) / w, fh: 0.9, dx: 235, dy: h * 0.03 };   // a card of words on the left
     if (w / h >= 0.9) return { fw: 1, fh: 0.62, dx: 0, dy: -h * 0.12 };                           // a low wide window: the card is at the bottom
     return { fw: 1, fh: 0.62, dx: 0, dy: -h * 0.13 };                                             // a phone held upright: the words are a sheet at the bottom
@@ -132,7 +134,7 @@ export class DeskPlayer {
   /** the first look: from the front, a little from above, the whole model in the free part of the window */
   home() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight), f = this.free(w, h);
-    const half = Math.tan((this.camera.fov * Math.PI) / 360), r = this.opts.meta.size * 0.6;
+    const half = Math.tan((this.camera.fov * Math.PI) / 360), r = this.opts.meta.size * (this.opts.alone ? 0.5 : 0.6);
     const d = r / Math.sin(Math.atan(Math.min(half * f.fh, half * (w / h) * f.fw)));
     this.controls.target.set(0, this.opts.meta.size * 0.16, 0);
     this.camera.position.set(0.29, 0.4, 0.87).normalize().multiplyScalar(d).add(this.controls.target);
