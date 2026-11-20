@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Physics',
   level: 'Class 10',
   blurb: 'A narrow beam of white light goes through a glass prism and comes out as a band of seven colours on a screen.',
+  match: ["dispersion of white light", "dispersion of light", "glass prism", "spectrum of white light", "vibgyor", "वर्ण विक्षेपण"],
   source: { book: 'Science, Class 10 (NCERT)', where: 'The Human Eye and the Colourful World, Figure 10.5', url: '/diagrams/jesc1-10-007-f1', figureId: 'jesc1-10-007-f1' },
   size: 0.44,
   loopSeconds: 8.75,

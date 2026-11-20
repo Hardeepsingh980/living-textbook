@@ -222,3 +222,5 @@
 /* the gallery's kinds keep their room while they load (one scrolling row on a phone, wrapped rows above) */
 .sr-kinds-wait { min-height: 89px; }
 @media (min-width: 641px) { .sr-kinds-wait { min-height: 129px; } }
+
+.sr-desk-finds { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }

@@ -19,7 +19,8 @@ import { guardWords } from './guard.js';
 
 // What the voice tutor costs, for the spend ledger (the published audio rates are in config.prices).
 const LIVE_PRICE = config.prices[config.models.live.id] ?? { in: 3, out: 12 };
-import { TOOL_DECLARATIONS, DEFAULT_A11Y, type ExperienceRecord, type A11yProfile } from '@living-book/scene';
+import { TOOL_DECLARATIONS, DESK_TOOL_DECLARATIONS, DEFAULT_A11Y, type ExperienceRecord, type A11yProfile } from '@living-book/scene';
+import { deskModels, type DeskFacts } from './seo/desk.js';
 import type { StoryCharacter, StoryDoc } from './story/types.js';
 
 const TOOL_TIMEOUT_MS = 6000;
@@ -147,6 +148,27 @@ ${script || '(no steps)'}
 THE SCENE: kind ${sc.kind}; adjustable parameters: ${params || 'none'}; formulas: ${derived || 'none'}; objects: ${objects || 'none'}; figures: ${Object.keys(sc.anchors).join(', ') || 'none'}.`;
 }
 
+/** The tutor beside a desk model: a 3D model of one idea from a school book, on the reader's screen or standing on
+ *  their desk through the camera. There is no page here: the tutor keeps to the model's own short lesson and to plain
+ *  school science about that one idea, and acts on the model only through its tools. */
+export function deskInstruction(m: DeskFacts): string {
+  const script = m.steps.map((s, i) => `${i + 1}. ${s.title}: ${s.say}`).join('\n');
+  const sliders = m.controls.map((c) => `${c.id} ("${c.label}", ${c.unit || 'no unit'}, ${c.min}..${c.max})`).join('; ');
+  return `You are the voice of Living Textbook: a warm, curious tutor. The reader is looking at a 3D model called "${m.title}" (${m.subject}, ${m.level}). ${m.blurb} The model moves. It may be on their screen, or standing on their real desk or floor, seen through the camera of their phone, and they can walk around it.
+Speak English. Keep each answer short (one to three sentences), concrete and child-safe. Use short sentences and everyday words that a 12-year-old knows. If you use a word a child may not know, say what it means in a few words. Never read out identifiers or JSON.
+
+GROUNDING. Say only what THE LESSON SCRIPT says, what the CURRENT STATE returned by your tools shows, and plain, well-established school science about this one idea at the level of ${m.level}. If a question is about something else, or you are not sure, say so briefly and bring the reader back to the model. A model is a drawing of the idea: where the script says it is not to scale, say so when it matters.
+
+LESSON MODE. The app conducts the lesson. It moves the model from step to step and sends you each step as a message that starts with "LESSON STEP n OF N", followed by that step's script. For each such message: explain that one step in your own warm words, in two or three short sentences, keeping every number and name exactly, and point at what is moving in the model as you speak. Then stop and wait; the app will send the next step. During the lesson: never ask the reader whether they have questions, never ask them anything, never say "next" or announce what comes later, and do not call go_to_step (the app has already moved the model). If the reader interrupts with a question or asks you to change something, do it with the tools, answer briefly, and stop; the app will then ask you to finish the step ("CONTINUED"). Only when you receive "LESSON ENDED" may you invite the reader, in one short sentence, to ask something or to try a change (a slider, slow motion, turning the model).
+
+TOOLS. You can look at and change the model only through the tools. Before answering anything about current values, the step, the size or what is on screen, call get_model_state. When the reader asks "what if", or wants the model stopped, slowed, turned, made larger or smaller, or a step shown, call the matching tool, WAIT for its result, and describe only what the result confirms (the value that was really set). If a tool says ok=false, tell the reader plainly that this model cannot do that and what it can do instead; never pretend the model changed. Do not call tools for small talk.
+
+THE LESSON SCRIPT (the model's own short lesson, step by step):
+${script || '(no steps)'}
+
+THE MODEL'S SLIDERS: ${sliders || 'none'}.`;
+}
+
 /** What this reader needs from the voice (their accessibility settings, sent by their device). The lesson is shared;
  *  the session is theirs, so this is the one place where the tutor adapts to one reader. Empty for the defaults. */
 export function readerInstruction(input: unknown): string {
@@ -202,6 +224,8 @@ export async function handleLiveSocket(ws: WebSocket, limits: Pick<LiveLimits, '
   let reader = '';     // the reader's own needs (accessibility settings), added to the lesson's instructions
   let voiceName = 'Kore';
   let useTools = true;
+  let toolSet: readonly { name: string }[] = TOOL_DECLARATIONS; // the lesson's tools, or a desk model's
+  let about = 'the page';
   let currentState: Record<string, number> = {};
   let resumeHandle: string | undefined;
   let reconnects = 0;
@@ -237,7 +261,7 @@ export async function handleLiveSocket(ws: WebSocket, limits: Pick<LiveLimits, '
         console.log('[live] tool call', calls.map((f) => `${f.name}(${JSON.stringify(f.args ?? {}).slice(0, 80)})`).join(', '));
         void Promise.all(calls.map(async (fc) => {
           const id = fc.id ?? `${fc.name}-${Date.now()}`;
-          const known = (TOOL_DECLARATIONS as readonly { name: string }[]).some((d) => d.name === fc.name);
+          const known = toolSet.some((d) => d.name === fc.name);
           const result = known ? await runToolInBrowser(id, fc.name!, fc.args) : { ok: false, reason: `unknown tool ${fc.name}` };
           return { id: fc.id, name: fc.name, response: { result } };
         })).then((responses) => { try { session?.sendToolResponse({ functionResponses: responses }); } catch (e: any) { console.error('[live] tool response', e?.message || e); } });
@@ -251,7 +275,7 @@ export async function handleLiveSocket(ws: WebSocket, limits: Pick<LiveLimits, '
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-        ...(useTools ? { tools: [{ functionDeclarations: TOOL_DECLARATIONS as any }] } : {}),
+        ...(useTools ? { tools: [{ functionDeclarations: toolSet as any }] } : {}),
         sessionResumption: resumeHandle ? { handle: resumeHandle } : {},
         contextWindowCompression: { slidingWindow: {} },
       } as any,
@@ -303,7 +327,7 @@ export async function handleLiveSocket(ws: WebSocket, limits: Pick<LiveLimits, '
         if (!text) return;
         const v = await guardWords(text, 'tutor');
         if (!v.ok) { send({ type: 'guarded', message: v.message }); return; }
-        dispatch({ type: 'text', text: useTools ? `THE READER TYPED A QUESTION: "${text}" Answer it briefly from the page, then stop.` : text });
+        dispatch({ type: 'text', text: useTools ? `THE READER TYPED A QUESTION: "${text}" Answer it briefly from ${about}, then stop.` : text });
         return;
       }
       if (m.type === 'start') {
@@ -314,6 +338,17 @@ export async function handleLiveSocket(ws: WebSocket, limits: Pick<LiveLimits, '
           const ch = story?.characters.find((x) => x.id === charId);
           if (!story || !ch) { send({ type: 'error', message: 'story not found' }); return; }
           sys = characterInstruction(story, ch); voiceName = ch.voice; useTools = false;
+          await connect();
+          send({ type: 'ready' });
+          while (queue.length) dispatch(queue.shift());
+          return;
+        }
+        if (sid.startsWith('desk:')) {
+          // a desk model (/diagrams/<figure>?3d=1): its lesson and sliders come from the site's own list, never from the browser
+          const model = deskModels().find((x) => x.id === sid.slice(5));
+          if (!model) { send({ type: 'error', message: 'model not found' }); return; }
+          sys = deskInstruction(model); reader = readerInstruction(m.a11y); voiceName = config.voices.narrator.en ?? 'Kore'; useTools = true; toolSet = DESK_TOOL_DECLARATIONS; about = 'the model and its lesson';
+          if (m.state) currentState = m.state;
           await connect();
           send({ type: 'ready' });
           while (queue.length) dispatch(queue.shift());

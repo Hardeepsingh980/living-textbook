@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Physics',
   level: 'Class 10',
   blurb: 'Cells push electrons round a loop through a resistor and two meters. Add cells and see the volts and the amperes rise together.',
+  match: ["ohms law", "ohm law", "ammeter", "voltmeter", "ओम का नियम"],
   source: { book: 'Science, Class 10 (NCERT)', where: 'Figure 11.2', url: '/diagrams/jesc1-11-005-f2', figureId: 'jesc1-11-005-f2' },
   size: 0.44,
   loopSeconds: 8,

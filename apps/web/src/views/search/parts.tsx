@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import type { LibFigureKind } from '@living-book/scene';
 import { Icon } from '../../components/Icon';
 import { Link } from '../../lib/nav';
+import { deskForFigure } from '../../desk/catalog';
+import { DeskMark } from '../../desk/parts';
 import { KIND_ICON, KIND_LABEL, SUBJECT_LABEL, movesWell, type BookCredit, type FigureCard } from '../../lib/search';
 
 export function KindTag({ kind, small }: { kind: LibFigureKind; small?: boolean }) {
@@ -29,7 +31,7 @@ export function FigureTile({ f, headingLevel = 3 }: { f: FigureCard; headingLeve
         <span className="sr-tile-pic">
           <img src={f.thumbUrl} alt="" loading="lazy" decoding="async" width={f.w} height={f.h} />
         </span>
-        <span className="sr-tile-tags"><KindTag kind={f.kind} small /><MovesWell simScore={f.simScore} /></span>
+        <span className="sr-tile-tags"><KindTag kind={f.kind} small /><MovesWell simScore={f.simScore} />{deskForFigure(f) && <DeskMark />}</span>
         <H className="sr-tile-title">{f.title}</H>
         <span className="sr-tile-from">{[fromLine(f), f.credit].filter(Boolean).join(' · ')}</span>
       </Link>

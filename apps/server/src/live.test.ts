@@ -22,3 +22,17 @@ describe('the tutor adapts to the reader', () => {
     expect(s).toMatch(/THE READER TYPED/);
   });
 });
+
+describe('the tutor beside a desk model', () => {
+  it('is told the model, its lesson and its sliders, and to act only through the tools', async () => {
+    const { deskInstruction } = await import('./live.js');
+    const text = deskInstruction({ id: 'circuit', title: 'A circuit and Ohm\'s law', blurb: 'Cells push electrons round a loop.', subject: 'Physics', level: 'Class 10',
+      steps: [{ title: 'A closed loop', say: 'Electrons go round the loop.' }, { title: 'Add cells', say: 'More cells, more volts.' }], controls: [{ id: 'cells', label: 'Cells', min: 1, max: 4, step: 1 }] });
+    expect(text).toContain('A circuit and Ohm\'s law');
+    expect(text).toContain('1. A closed loop: Electrons go round the loop.');
+    expect(text).toContain('cells ("Cells", no unit, 1..4)');
+    for (const tool of ['get_model_state', 'go_to_step']) expect(text).toContain(tool);
+    expect(text).toContain('LESSON STEP n OF N');
+    expect(text).toMatch(/child-safe/);
+  });
+});

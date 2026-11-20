@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Biology',
   level: 'Class 12',
   blurb: 'Two strands wind round each other like a twisted ladder. See how the bases pair, and how the helix unzips to be copied.',
+  match: ["double helix", "structure of dna", "dna structure", "dna double helix", "base pairs", "polynucleotide"],
   source: { book: 'Biology, Class 12 (NCERT)', where: 'Molecular Basis of Inheritance, Figure 5.3', url: '/diagrams/lebo1-05-004-f2', figureId: 'lebo1-05-004-f2' },
   size: 0.42,
   loopSeconds: 16,

@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Astronomy',
   level: 'Class 8',
   blurb: 'The Moon goes round the Earth with one half always lit by the Sun. See why we see a crescent, a half Moon and a full Moon.',
+  match: ["phases of the moon", "phases of moon", "moon phases", "new moon", "full moon", "crescent moon", "gibbous", "waxing", "waning", "चंद्रमा की कलाएँ", "अमावस्या", "पूर्णिमा"],
   source: { book: 'Curiosity, Class 8 (NCERT)', where: 'Keeping Time with the Skies, Fig. 11.5', url: '/diagrams/hecu1-11-007-f1', figureId: 'hecu1-11-007-f1' },
   size: 0.45,
   loopSeconds: 16,

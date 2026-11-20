@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Geography',
   level: 'Class 7',
   blurb: 'A globe with a slice cut out turns on your desk. See the crust, the mantle, the outer core and the inner core, one inside the other.',
+  match: ["interior of the earth", "layers of the earth", "structure of the earth", "inner core", "outer core", "crust mantle", "पृथ्वी की आंतरिक संरचना"],
   source: { book: 'Science, Class 8 (NCERT)', where: 'Some Natural Phenomena, Fig. 12.9', url: '/diagrams/hesc1-12-009-f1', figureId: 'hesc1-12-009-f1' },
   size: 0.4,
   loopSeconds: 20,

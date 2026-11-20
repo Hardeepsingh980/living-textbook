@@ -22,6 +22,8 @@ export type PlayerOptions = {
   build: DeskBuild;
   /** nothing lies over the model (the stored picture is taken this way): it gets the whole window */
   alone?: boolean;
+  /** the model sits in a box of its own inside a page (the words are beside it, not over it) */
+  inline?: boolean;
   /** fewer pixels and no soft shadows on a weak device */
   light?: boolean;
   onAr?: (phase: ArPhase) => void;
@@ -43,6 +45,8 @@ export class DeskPlayer {
   readonly model: DeskModel;
   readonly state: DeskState;
   playing = true;
+  /** how fast the model's own time runs: 1 is normal, 0.25 is slow motion */
+  speed = 1;
   phase: ArPhase = 'off';
 
   private controls: OrbitControls;
@@ -57,6 +61,8 @@ export class DeskPlayer {
   private ro: ResizeObserver;
   private io: IntersectionObserver;
   private yaw = 0;
+  private yawTo = 0;   // the turn the model is easing to (the tutor asked for it)
+  private homeDist = 1; // how far the first look stands from the model
   private size = 1;
   private sizeTo = 1; // the size the model is growing or shrinking to (a button asked for it)
   private grow = 1; // 0..1 while the model pops up after it is put down
@@ -154,7 +160,7 @@ export class DeskPlayer {
 
   /** The part of the window the words leave free: its share of the width and of the height, and where its middle is. */
   private free(w: number, h: number) {
-    if (this.session || this.opts.alone) return { fw: 1, fh: 0.92, dx: 0, dy: 0 };
+    if (this.session || this.opts.alone || this.opts.inline) return { fw: 1, fh: 0.92, dx: 0, dy: 0 };
     if (w >= 900 && w / h >= 0.9) return { fw: (w - 470) / w, fh: 0.9, dx: 235, dy: h * 0.03 };   // a card of words on the left
     if (w / h >= 0.9) return { fw: 1, fh: 0.62, dx: 0, dy: -h * 0.12 };                           // a low wide window: the card is at the bottom
     return { fw: 1, fh: 0.62, dx: 0, dy: -h * 0.13 };                                             // a phone held upright: the words are a sheet at the bottom
@@ -167,7 +173,8 @@ export class DeskPlayer {
     const d = r / Math.sin(Math.atan(Math.min(half * f.fh, half * (w / h) * f.fw)));
     this.controls.target.copy(this.centre);
     this.camera.position.set(0.29, 0.4, 0.87).normalize().multiplyScalar(d).add(this.controls.target);
-    this.controls.minDistance = d * 0.4; this.controls.maxDistance = d * 2.5;
+    this.homeDist = d;
+    this.controls.minDistance = d * 0.25; this.controls.maxDistance = d * 2.5;
     this.controls.update();
   }
 
@@ -182,8 +189,22 @@ export class DeskPlayer {
   /** the reader's size of the model: 1 is its own size */
   get scale() { return this.size; }
   setScale(v: number) { this.size = this.sizeTo = clamp(v, SIZES.min, SIZES.max); }
-  /** grow or shrink to a size over a moment (desk size is 1, floor size is 3) */
-  scaleTo(v: number) { this.sizeTo = clamp(v, SIZES.min, SIZES.max); }
+  /** grow or shrink to a size over a moment (desk size is 1, floor size is 3). On the screen the model keeps its
+   *  size and the view comes closer or goes further instead, so it never grows out of the picture's frame. */
+  scaleTo(v: number) {
+    const size = clamp(v, SIZES.min, SIZES.max);
+    if (this.session) { this.sizeTo = size; return; }
+    this.controls.autoRotate = false;
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.camera.position.copy(this.controls.target).addScaledVector(dir, clamp(this.homeDist / size, this.controls.minDistance, this.controls.maxDistance));
+    this.viewSize = size;
+  }
+  private viewSize = 1;
+  /** the size the reader sees: the model's own in AR, the closeness of the view on the screen */
+  get shownSize() { return this.session ? this.size : this.viewSize; }
+  /** turn the model round its upright axis, over a moment; positive is anticlockwise seen from above */
+  turnBy(degrees: number) { this.controls.autoRotate = false; this.yawTo += (degrees * Math.PI) / 180; }
+  get onSurface() { return this.phase === 'placed'; }
 
   private fit() {
     if (this.session) return; // the camera picture decides the size in AR
@@ -209,13 +230,14 @@ export class DeskPlayer {
     const now = ms / 1000, dt = this.last ? clamp(now - this.last, 0, 0.1) : 0;
     this.last = now;
     const st = this.state;
-    st.dt = this.playing ? dt : 0; st.t += st.dt;
+    st.dt = this.playing ? dt * this.speed : 0; st.t += st.dt;
     this.model.update(st);
     if (this.session && xr) this.arFrame(xr);
     else this.controls.update();
     if (this.size !== this.sizeTo) { this.size += (this.sizeTo - this.size) * Math.min(1, dt * 6); if (Math.abs(this.size - this.sizeTo) < 0.004) this.size = this.sizeTo; }
     if (this.grow < 1) this.grow = Math.min(1, this.grow + dt / 0.45);
     const pop = this.grow >= 1 ? 1 : backOut(this.grow);
+    if (this.yaw !== this.yawTo) { this.yaw += (this.yawTo - this.yaw) * Math.min(1, dt * 4); if (Math.abs(this.yaw - this.yawTo) < 0.002) this.yaw = this.yawTo; }
     this.pivot.rotation.y = this.yaw;
     this.pivot.scale.setScalar(Math.max(1e-4, this.size * pop));
     this.faceLabels();
@@ -260,7 +282,7 @@ export class DeskPlayer {
     const viewer = await session.requestReferenceSpace('viewer');
     this.hitSource = (await session.requestHitTestSource?.({ space: viewer })) ?? null;
     this.pivot.visible = false; this.floor.visible = false;
-    this.yaw = 0; this.size = this.sizeTo = 1;
+    this.yaw = this.yawTo = 0; this.size = this.sizeTo = 1;
     this.setPhase('finding');
 
     const onSelect = () => { if (this.phase === 'ready') this.place(); };
@@ -275,7 +297,7 @@ export class DeskPlayer {
       this.reticle.visible = false;
       this.holder.position.set(0, 0, 0); this.holder.quaternion.identity();
       this.pivot.visible = true; this.floor.visible = true;
-      this.yaw = 0; this.size = this.sizeTo = 1; this.grow = 1;
+      this.yaw = this.yawTo = 0; this.size = this.sizeTo = 1; this.viewSize = 1; this.grow = 1;
       this.controls.enabled = true;
       this.setPhase('off');
       this.fit(); this.home();
@@ -343,12 +365,12 @@ export class DeskPlayer {
       if (!p || this.phase !== 'placed') return;
       const dx = e.clientX - p.x;
       p.x = e.clientX; p.y = e.clientY;
-      if (pts.size === 1) { this.yaw += dx * 0.012; this.opts.onTouch?.(); }
+      if (pts.size === 1) { this.yaw += dx * 0.012; this.yawTo = this.yaw; this.opts.onTouch?.(); }
       else if (pts.size === 2) {
         const now = two();
         if (dist > 0) this.setScale(this.size * (now.d / dist));
         let turn = now.a - angle; if (turn > Math.PI) turn -= 2 * Math.PI; if (turn < -Math.PI) turn += 2 * Math.PI;
-        this.yaw -= turn;
+        this.yaw -= turn; this.yawTo = this.yaw;
         dist = now.d; angle = now.a;
         this.opts.onTouch?.();
       }

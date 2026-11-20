@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Chemistry',
   level: 'Class 9',
   blurb: 'Sodium ions and chloride ions sit in turn on a cube grid. See the six neighbours of one ion and watch the crystal grow.',
+  match: ["sodium chloride crystal", "crystal of sodium chloride", "structure of sodium chloride", "nacl crystal", "crystal lattice", "ionic lattice"],
   source: { book: 'Exploration (NCERT Science, Class 9)', where: 'Atomic Foundations of Matter, Fig. 9.14', url: '/diagrams/iesc1-09-012-f3', figureId: 'iesc1-09-012-f3' },
   size: 0.42,
   loopSeconds: 16,

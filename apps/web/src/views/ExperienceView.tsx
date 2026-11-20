@@ -4,7 +4,7 @@
 // version cross-fades in later. From the reveal the tutor narrates the lesson over Gemini Live, moving the scene
 // through its steps with the scene tools, listening for the reader all the while; recorded narration is the
 // fallback when the live session is not available.
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useCallback } from 'react';
 import { useStore, type AudioClip, type Phase } from '../lib/store';
 import { SceneRenderer } from '../render/SceneRenderer';
 import { mixer } from '../audio/mixer';
@@ -27,7 +27,10 @@ import { storyFromLesson } from '../lib/stories';
 import { getJob } from '../lib/api';
 import { OFFLINE, UNREACHABLE } from '../lib/net';
 import { navigate } from '../lib/nav';
-import { deskFor } from '../desk/catalog';
+import { deskFor, deskMatch } from '../desk/catalog';
+import { DeskMark } from '../desk/parts';
+// the 3D model's view (and three.js with it) is loaded when a reader opens a model
+const DeskStage = lazy(() => import('../desk/DeskApp').then((m) => ({ default: m.DeskStage })));
 import { lessonOrigin } from '../lib/books';
 import { getA11y, useA11y, announce } from '../lib/a11y';
 import { A11yButton } from '../components/A11yButton';
@@ -727,9 +730,14 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   // a lesson opened from a page of the library goes back to that page
   const bookPage = embed ? null : lessonOrigin(experienceId);
   const goBack = () => { if (bookPage) { useStore.getState().reset(); navigate(bookPage); } else onBack(); };
-  // a library page whose idea we also have as a 3D model: a way to put that model on the desk
+  // A 3D model of what this page is about: the page's own model (a library page), or one about the same idea, found by
+  // the words the page was read as (a page scanned from any book). It opens over the lesson and the lesson waits.
   const pageAt = bookPage ? /^\/books\/([^/]+)\/(\d+)\/(\d+)/.exec(bookPage) : null;
-  const desk = pageAt ? deskFor(undefined, `${pageAt[1]}-${pageAt[2]!.padStart(2, '0')}-${pageAt[3]!.padStart(3, '0')}`) : undefined;
+  const desk = (pageAt ? deskFor(undefined, `${pageAt[1]}-${pageAt[2]!.padStart(2, '0')}-${pageAt[3]!.padStart(3, '0')}`) : undefined) ?? deskMatch(quick?.title, quick?.subject, quick?.gist);
+  const [deskOpen, setDeskOpen] = useState(false);
+  const deskPaused = useRef(false);
+  const openDesk = () => { deskPaused.current = !pausedRef.current; if (deskPaused.current) togglePause(); setDeskOpen(true); };
+  const closeDesk = () => { setDeskOpen(false); if (deskPaused.current && pausedRef.current) togglePause(); deskPaused.current = false; };
   const sliders = scene?.interactions.filter((i) => i.type === 'slider') ?? [];
   const fitTransform = `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})`;
   const working = !revealed && status !== 'error';
@@ -770,7 +778,6 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         {!PRESENT && <button className="round small" onClick={() => setMuted(!muted)} aria-label="Sound" aria-pressed={!muted} title={muted ? 'Sound is off' : 'Sound is on'}><Icon name={muted ? 'soundOff' : 'sound'} size={20} /></button>}
         {!PRESENT && !REVIEW && <A11yButton />}
         {!PRESENT && !reader && revealed && signInAvailable && <button className="pill save-pill wide-only" onClick={() => { void signIn().catch(() => {}); }} title="Sign in with Google to keep this page and your progress"><Icon name="check" size={16} />Save</button>}
-        {!PRESENT && desk && revealed && <button className="round small" onClick={() => { useStore.getState().reset(); navigate(`/ar/${desk.id}`); }} aria-label={`See it in 3D, on your desk: ${desk.title}`} title="See it in 3D, on your desk"><Icon name="shapes" size={22} /></button>}
         {!PRESENT && experienceId && revealed && <button className="round small report-button" onClick={() => setReportOpen(true)} aria-label="Report a mistake" title="Report a mistake"><Icon name="flag" size={20} /></button>}
         {!PRESENT && <button className={`round small spark-button ${theatreOpen ? 'on' : ''}`} onClick={() => setTheatre(!theatreOpen)} aria-label="How it was made" title="How it was made"><GeminiSpark state={spark} size={22} /></button>}
         <ValidationStatus compact />
@@ -819,6 +826,8 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         {scene && scene.steps.length > 1 && !PRESENT && <div className="dots" aria-hidden="true">{scene.steps.map((s, i) => <span key={s.id} className={i === stepIndex ? 'on' : ''} />)}</div>}
         {scene && scene.steps.length > 1 && <p className="sr-only" aria-live="polite">Step {stepIndex + 1} of {scene.steps.length}{scene.steps[stepIndex]?.title ? `: ${scene.steps[stepIndex]!.title}` : ''}</p>}
       </div>}
+      {!PRESENT && desk && revealed && !deskOpen && <button className="dk-offer" onClick={openDesk}><DeskMark big /><span>{desk.title}: see it in 3D</span></button>}
+      {deskOpen && desk && <Suspense fallback={null}><DeskStage key={desk.id} meta={desk} mode="layer" onClose={closeDesk} /></Suspense>}
       {reportOpen && experienceId && <ReportSheet target="lesson" id={experienceId} title={title} step={scene?.steps.length ? stepIndex : undefined} totalSteps={scene?.steps.length || undefined} stepTitle={step?.title} onClose={() => setReportOpen(false)} />}
       {micAsk && !reportOpen && !quizOpen && <MicNotice onChoose={onMicChosen} onClose={() => setMicAsk(false)} />}
       {quizOpen && experienceId && <QuizSheet experienceId={experienceId} meta={meta()} onClose={closeQuiz} onExplain={tutorLive.current ? explainInLesson : undefined} onScore={embed ? (score, total) => postToHost('quiz.completed', { lessonId: experienceId, score, total }) : undefined} />}

@@ -5,6 +5,8 @@ import type { LibFigureKind, LibSubject, SearchSuggestion } from '@living-book/s
 import { Icon } from '../../components/Icon';
 import { Link, navigate } from '../../lib/nav';
 import { EXAMPLES, KIND_LABEL, SUBJECT_LABEL, TYPE_ICON, TYPE_LABEL, TYPE_ONE, rememberSearch, search, type Filters, type Hit, type Results } from '../../lib/search';
+import { deskForFigure, deskSearch } from '../../desk/catalog';
+import { DeskFind, DeskMark } from '../../desk/parts';
 import { ChipChoice, Credit, KindTag, MovesWell, Select, Working, fromLine } from './parts';
 
 const TYPES = ['figure', 'page', 'chapter', 'concept', 'book'] as const;
@@ -53,6 +55,7 @@ export function SearchView({ params }: { params: URLSearchParams }) {
   const r = state.r;
   const loading = state.key !== key || (!r && !state.error);
   const best = r?.hits[0];
+  const desks = deskSearch(q).slice(0, 2); // 3D models about what was searched for (matched on this device: no call to the server)
   const filtered = !!(f.class || f.subject || f.type || f.kind);
   const order = r?.understood?.intent === 'book' ? (['chapter', 'book', 'figure', 'page', 'concept'] as const) : (['figure', 'page', 'chapter', 'concept', 'book'] as const);
 
@@ -93,6 +96,9 @@ export function SearchView({ params }: { params: URLSearchParams }) {
       {loading && <Working text="Looking through the books…" />}
       {!loading && state.error && <div className="sr-note-card" role="alert"><b>The search did not answer.</b><span>{state.error}</span><button type="button" className="secondary small" onClick={() => setState({ key: '' })}>Try again</button></div>}
       {!loading && r && !best && (r.code === 'not-for-search' && r.notice ? <HeldBack notice={r.notice} /> : <Empty q={q} filtered={filtered} onClear={() => setFilter({})} />)}
+
+      {/* an idea we have as a 3D model: offered whatever the books' own results are */}
+      {!loading && q && desks.length > 0 && <div className="sr-desk-finds">{desks.map((m) => <DeskFind key={m.id} meta={m} />)}</div>}
 
       {!loading && r && best && (
         <div className="sr-layout">
@@ -175,7 +181,7 @@ function Group({ type, hits }: { type: string; hits: Hit[] }) {
             <li className="sr-tile" key={h.id}>
               <Link to={h.url} className="sr-tile-link">
                 <span className="sr-tile-pic"><img src={h.thumbUrl} alt="" loading="lazy" decoding="async" width={h.w} height={h.h} /></span>
-                <span className="sr-tile-tags">{h.figureKind && <KindTag kind={h.figureKind} small />}{h.simScore !== undefined && <MovesWell simScore={h.simScore} />}</span>
+                <span className="sr-tile-tags">{h.figureKind && <KindTag kind={h.figureKind} small />}{h.simScore !== undefined && <MovesWell simScore={h.simScore} />}{deskForFigure({ id: h.id, pageId: h.pageId, title: h.title, caption: h.snippet }) && <DeskMark />}</span>
                 <h3 className="sr-tile-title">{h.title}</h3>
                 <span className="sr-tile-from">{[fromLine(h), h.credit].filter(Boolean).join(' · ')}</span>
               </Link>

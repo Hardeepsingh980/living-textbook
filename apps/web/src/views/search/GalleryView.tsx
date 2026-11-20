@@ -5,6 +5,7 @@ import type { LibFigureKind, LibSubject } from '@living-book/scene';
 import { navigate } from '../../lib/nav';
 import { KIND_ICON, KIND_LABEL, SUBJECT_LABEL, gallery, type FigureCard, type Gallery } from '../../lib/search';
 import { ChipChoice, FigureTile, Select, Working } from './parts';
+import { DeskRow } from '../../desk/parts';
 
 const KIND_ORDER: LibFigureKind[] = ['diagram', 'graph', 'chart', 'circuit', 'map', 'geometry', 'apparatus', 'flowchart', 'timeline', 'table', 'illustration', 'photo', 'other'];
 
@@ -70,6 +71,8 @@ export function GalleryView({ params }: { params: URLSearchParams }) {
         <h1>Diagrams, graphs and charts</h1>
         <p className="sr-lede">Every figure in the books, the ones that move best first. Pick one to see it large, or bring its page alive.</p>
       </header>
+
+      {!kind && !cls && !subject && <DeskRow />}
 
       <div className="sr-filters" role="group" aria-label="Filters">
         {meta ? (

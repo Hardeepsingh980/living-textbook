@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Geography',
   level: 'Class 7',
   blurb: 'A small sea, a hill, a river and a cloud. Watch water rise from the sea, gather in the cloud, fall as rain and run back to the sea.',
+  match: ["water cycle", "hydrological cycle", "evaporation and condensation", "जल चक्र"],
   source: { book: 'Curiosity, Class 7 (NCERT)', where: 'Heat Transfer in Nature, Fig. 7.9', url: '/diagrams/gecu1-07-010-f1', figureId: 'gecu1-07-010-f1' },
   size: 0.44,
   loopSeconds: 12,

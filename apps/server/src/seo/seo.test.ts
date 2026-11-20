@@ -398,21 +398,17 @@ group('books that are not school books', () => {
   });
 });
 
-group('the desk models (/ar)', () => {
-  const none: Facts = { catalog: async () => ({ books: [] }) } as unknown as Facts;
-  beforeEach(() => setDeskModels([{ id: 'seasons', title: 'Why we have seasons', blurb: 'The Earth goes round the Sun on a tilted axis.', subject: 'Geography', level: 'Class 6' }]));
+group('a diagram that has a 3D model', () => {
   afterEach(() => setDeskModels(null));
 
-  it('the gallery and a model have their own title, description and picture, and may be indexed', async () => {
-    const all = await describe('/ar', ORIGIN, none);
-    expect(all).toMatchObject({ status: 200, index: true, canonical: `${ORIGIN}/ar` });
-    const one = await describe('/ar/seasons', ORIGIN, none);
-    expect(one).toMatchObject({ status: 200, index: true, canonical: `${ORIGIN}/ar/seasons`, image: `${ORIGIN}/models/seasons.jpg` });
-    expect(one.title).toContain('Why we have seasons');
-    expect(one.description).toContain('tilted axis');
-  });
-
-  it('an unknown model is not found, and so is anything under a model', async () => {
-    for (const p of ['/ar/nope', '/ar/seasons/more', '/ar/%3Cscript%3E']) expect((await describe(p, ORIGIN, none)).status, p).toBe(404);
+  it('says so in its description, and other diagrams do not', async () => {
+    const f = fakeFacts();
+    const plainOne = await describe('/diagrams/jesc1-01-001-f1', ORIGIN, f);
+    expect(plainOne.status).toBe(200);
+    expect(plainOne.description).not.toContain('3D');
+    setDeskModels([{ id: 'seasons', title: 'Why we have seasons', blurb: 'The Earth goes round the Sun.', subject: 'Geography', level: 'Class 6', figureId: 'jesc1-01-001-f1', steps: [], controls: [] }]);
+    const withModel = await describe('/diagrams/jesc1-01-001-f1', ORIGIN, f);
+    expect(withModel.description).toContain('See it in 3D too');
+    expect(withModel.canonical).toBe(`${ORIGIN}/diagrams/jesc1-01-001-f1`);
   });
 });

@@ -5,5 +5,6 @@ export * from './runtime.js';
 export * from './protocol.js';
 export * from './layout.js';
 export * from './tools.js';
+export * from './desk-tools.js';
 export * from './library.js';
 export * from './colour.js';

@@ -5,7 +5,6 @@ import type { Facts } from './data.js';
 import { listFigureIds, visibleCatalog } from './data.js';
 import { escXml } from './escape.js';
 import { TtlCache } from './cache.js';
-import { deskModels } from './desk.js';
 import { canonicalOrigin, pagesIndexable } from './meta.js';
 import { SHOWCASE_LESSONS, showcaseStories } from './showcase-ids.js';
 
@@ -53,7 +52,7 @@ async function build(facts: Facts): Promise<Plan> {
   const cat = await visibleCatalog(facts);
   const books = [...cat.books.values()].sort((a, b) => a.classLevel - b.classLevel || a.id.localeCompare(b.id));
   const classes = [...new Set(books.map((b) => b.classLevel).filter((n) => n >= 1 && n <= 12))].sort((a, b) => a - b);
-  const staticPaths = ['/', '/books', ...classes.map((n) => `/books?class=${n}`), '/diagrams', '/ar', ...deskModels().map((m) => `/ar/${m.id}`), '/developers', '/privacy', '/terms', '/parents',
+  const staticPaths = ['/', '/books', ...classes.map((n) => `/books?class=${n}`), '/diagrams', '/developers', '/privacy', '/terms', '/parents',
     ...[...SHOWCASE_LESSONS].map((id) => `/x/${id}`), ...[...showcaseStories()].map((id) => `/story/${id}`)];
   const bookPaths = books.map((b) => `/books/${encodeURIComponent(b.id)}`);
   const chapters = books.flatMap((b) => b.chapters.map((c) => `/books/${encodeURIComponent(b.id)}/${c.n}`));

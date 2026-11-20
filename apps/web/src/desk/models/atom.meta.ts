@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Chemistry',
   level: 'Class 9',
   blurb: 'Protons and neutrons sit in the nucleus and electrons go round it in shells. Pick an element and watch the shells fill.',
+  match: ["bohr model", "bohrs model", "structure of an atom", "structure of the atom", "atomic structure", "electron shells", "electronic configuration", "परमाणु की संरचना", "बोर मॉडल"],
   source: { book: 'Exploration (NCERT Science, Class 9)', where: 'Journey Inside the Atom, Fig. 8.11', url: '/diagrams/iesc1-08-012-f1', figureId: 'iesc1-08-012-f1' },
   size: 0.42,
   loopSeconds: 16,

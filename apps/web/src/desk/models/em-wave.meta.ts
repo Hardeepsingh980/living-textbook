@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Physics',
   level: 'Class 12',
   blurb: 'A wave of light moves along a rod. Red arrows are its electric field, swinging up and down; blue arrows are its magnetic field, swinging side to side.',
+  match: ["electromagnetic wave", "electromagnetic waves", "विद्युत चुंबकीय तरंग"],
   source: { book: 'Physics Part I, Class 12 (NCERT)', where: 'Figure 8.3', url: '/diagrams/leph1-08-006-f2', figureId: 'leph1-08-006-f2' },
   size: 0.44,
   loopSeconds: 6,

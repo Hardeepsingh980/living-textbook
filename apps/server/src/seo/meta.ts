@@ -49,7 +49,6 @@ const STATIC: Record<string, Static> = {
   '/scan': { title: `Scan a page | ${SITE}`, description: 'Point your camera at a page of your school book. In about 15 seconds it becomes a lesson on the paper.', index: false, card: 's/scan' },
   '/books': { title: `The library: school books, open textbooks and more | ${SITE}`, ogTitle: 'A library of books that come alive', description: 'School books for classes 1 to 12, free open textbooks and more. Take a book from the shelf, open any page and learn it as a lesson that moves, with a tutor who explains it.', index: true, card: 's/books' },
   '/diagrams': { title: `Diagrams, graphs and charts from the library's books | ${SITE}`, ogTitle: 'Diagrams, graphs and charts', description: 'Find a diagram, a graph or a chart from the books in the library, and see it move on the page.', index: true, card: 's/diagrams' },
-  '/ar': { title: `On your desk: 3D models that stand on your desk and move | ${SITE}`, ogTitle: 'Models that stand on your desk', description: 'Ideas from school books as 3D models that move: the seasons, a circuit, the heart, DNA. Turn one on the screen, or put it on your desk through the camera.', index: true, card: 's/ar' },
   '/search': { title: `Search | ${SITE}`, description: 'Find a concept, a diagram or a chapter. Type in English, Hindi or Hinglish.', index: false, card: 's/search' },
   '/developers': { title: `For developers | ${SITE}`, ogTitle: 'Living Textbook for developers', description: 'Add Living Textbook to your learning app with one script tag or a REST API. A photo of a page goes in, a lesson that moves comes out.', index: true, card: 's/developers' },
   '/privacy': { title: `Privacy policy | ${SITE}`, description: 'What Living Textbook collects, why, where it goes, how long we keep it and how you can delete it.', index: true, card: 's/privacy' },
@@ -63,7 +62,6 @@ export const STATIC_CARDS: Record<string, { title: string; sub: string; tag: str
   home: { title: 'Your school book, alive on the page', sub: 'Point your phone at a page. In about 15 seconds its diagram moves on the paper.', tag: 'Scan any page' },
   'books': { title: 'School books, open textbooks and more', sub: 'Take a book from the shelf. Any page becomes a lesson.', tag: 'The library' },
   'diagrams': { title: 'Diagrams, graphs and charts', sub: 'Find a figure from your book and see it move.', tag: 'Diagrams' },
-  'ar': { title: 'Models that stand on your desk', sub: 'Ideas from the books in 3D. Put one on your desk through the camera.', tag: 'On your desk' },
   'scan': { title: 'Scan a page of your book', sub: 'In about 15 seconds it becomes a lesson on the paper.', tag: 'Scan' },
   'search': { title: 'Find a concept, a diagram or a chapter', sub: 'Type in English, Hindi or Hinglish.', tag: 'Search' },
   'developers': { title: 'A page in, a lesson out', sub: 'One script tag or a REST API for your learning app.', tag: 'Developers' },
@@ -224,19 +222,6 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
     };
   }
 
-  if (path === '/ar') return fromStatic('/ar');
-  if (top === '/ar') {
-    const m = seg.length === 2 ? deskModels().find((x) => x.id === seg[1]) : undefined;
-    if (!m) return notFound('Model');
-    const description = plain(`${m.blurb} Turn it on the screen, or put it on your desk through the camera.`, 200);
-    const image = abs(`/models/${m.id}.jpg`);
-    return {
-      title: `${m.title}, in 3D on your desk | ${SITE}`, ogTitle: `${m.title}, in 3D on your desk`, description, canonical: abs(`/ar/${m.id}`), image, imageAlt: `A 3D model: ${m.title}`,
-      type: 'article', index: true, status: 200,
-      jsonLd: [{ '@context': 'https://schema.org', '@type': 'LearningResource', name: m.title, description, url: abs(`/ar/${m.id}`), image, inLanguage: 'en', learningResourceType: '3D model', ...(m.level ? { educationalLevel: m.level } : {}), ...(m.subject ? { about: m.subject } : {}) }],
-    };
-  }
-
   if (path === '/diagrams') return fromStatic('/diagrams');
   if (top === '/diagrams' && seg.length === 2) {
     const fid = seg[1]!;
@@ -250,7 +235,9 @@ export async function describe(rawPath: string, originArg: string, facts: Facts)
     if (!book || !ch || !fig) return notFound('Diagram');
     const name = bookName(book);
     const figTitle = plain(fig.caption ? `${fig.label ? `${fig.label} ` : ''}${fig.caption}` : fig.label ? `${fig.label}: ${fig.shows}` : fig.shows, 110) || 'A diagram';
-    const description = plain(`${fig.shows} From ${name}, chapter ${ch.n}: ${ch.title}.`, 200);
+    // a diagram that has a 3D model (it opens in this page) says so where people find the page
+    const in3d = deskModels().some((x) => x.figureId === fig!.id);
+    const description = plain(`${fig.shows}${in3d ? ' See it in 3D too: it can stand on your desk and move.' : ''} From ${name}, chapter ${ch.n}: ${ch.title}.`, 240);
     const fPath = `/diagrams/${encodeURIComponent(fig.id)}`;
     const image = abs(cardPath(`d/${fig.id}`, [figTitle, fig.imageUrl, name]));
     const figImage = /^https?:\/\//.test(fig.imageUrl) ? fig.imageUrl : abs(fig.imageUrl.startsWith('/') ? fig.imageUrl : `/${fig.imageUrl}`);

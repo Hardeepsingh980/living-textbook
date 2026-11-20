@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Biology',
   level: 'Class 10',
   blurb: 'A beating heart with four chambers, the lungs above it and the body below. Follow the blood round its two loops.',
+  match: ["double circulation", "human heart", "structure of the heart", "chambers of the heart", "pulmonary", "दोहरा परिसंचरण", "मानव हृदय"],
   source: { book: 'Science, Class 10 (NCERT)', where: 'Life Processes, Figure 5.11', url: '/diagrams/jesc1-05-014-f2', figureId: 'jesc1-05-014-f2' },
   size: 0.46,
   loopSeconds: 12,

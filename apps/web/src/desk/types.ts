@@ -20,6 +20,11 @@ export type DeskMeta = {
   blurb: string;
   /** where the idea is printed in the library, when it is (a link back to the book) */
   source?: { book: string; where: string; url?: string; figureId?: string };
+  /** Words or short phrases (lower case, English and Hindi) that name this idea and nothing else: "ohm's law",
+   *  "phases of the moon", "चंद्रमा की कलाएँ". A diagram, a search or a scanned page whose words hold one of them is
+   *  about the same idea, and is offered this model. Whole words are matched, in order. No general words ("circuit",
+   *  "light", "cell" alone): a wrong offer is worse than none. */
+  match?: string[];
   /** metres: how wide the model is on the desk at its own size */
   size: number;
   steps: DeskStep[];

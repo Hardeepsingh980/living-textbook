@@ -23,7 +23,6 @@ export function SiteShell({ place, children, searchText, bare = false }: { place
         <nav className="site-nav" aria-label="Main">
           {link('/books', 'books', 'Books')}
           {link('/diagrams', 'diagrams', 'Diagrams')}
-          {link('/ar', 'ar', 'On your desk')}
           <Link to="/scan">Scan a page</Link>
         </nav>
         <div className="site-search"><SearchBar key={searchText ?? ''} initial={searchText ?? ''} /></div>
@@ -46,7 +45,6 @@ export function SiteFooter() {
       <nav aria-label="More">
         <Link to="/books">Books</Link>
         <Link to="/diagrams">Diagrams</Link>
-        <Link to="/ar">On your desk</Link>
         <Link to="/settings/accessibility">Accessibility</Link>
         <Link to="/parents">For parents and teachers</Link>
         <Link to="/privacy">Privacy</Link>

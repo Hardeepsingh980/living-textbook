@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Physics',
   level: 'Class 10',
   blurb: 'A bar magnet with its field lines on every side of it, not only flat on paper. Beads run along the lines and compass needles turn to follow them.',
+  match: ["magnetic field lines", "bar magnet", "field of a bar magnet", "compass needle", "चुंबकीय क्षेत्र रेखाएँ", "छड़ चुंबक"],
   source: { book: 'Science, Class 10 (NCERT)', where: 'Figure 12.4', url: '/diagrams/jesc1-12-003-f2', figureId: 'jesc1-12-003-f2' },
   size: 0.4,
   loopSeconds: 20,

@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Mathematics',
   level: 'Class 9',
   blurb: 'A cone and a cylinder have the same base and height. Pour sand from the cone three times and the cylinder is full.',
+  match: ["volume of a cone", "volume of cone", "volume of the cone", "cone and cylinder", "शंकु का आयतन"],
   source: { book: 'Ganita Manjari, Part II (NCERT Mathematics, Class 9)', where: 'Surface Area and Volume, Fig. 14.10', url: '/diagrams/iemh2-06-010-f1', figureId: 'iemh2-06-010-f1' },
   size: 0.44,
   loopSeconds: 20,

@@ -13,6 +13,7 @@ import { runPipeline } from './pipeline.js';
 import { store } from './store.js';
 import { warmTracking } from './tracking.js';
 import { WebSocketServer } from 'ws';
+import { deskModels } from './seo/desk.js';
 import { handleLiveSocket, LiveGate, LIVE_LIMITS, liveAddress } from './live.js';
 // trust and safety: report a mistake, "Your data", the child-safe check on a reader's words
 import { mountReports } from './reports.js';
@@ -477,6 +478,14 @@ if (fs.existsSync(webDist)) {
       await done.catch(() => packed.delete(`/assets/${name}`));
     }
   })();
+  // A 3D model lives in its diagram's page. The addresses it once had of its own lead there (the picture-taking and
+  // checking views, ?poster and ?lab, stay).
+  app.get('/ar', (c) => c.redirect('/diagrams', 301));
+  app.get('/ar/:id', async (c, next) => {
+    if (c.req.query('poster') !== undefined || c.req.query('lab') !== undefined) return next();
+    const m = deskModels().find((x) => x.id === c.req.param('id'));
+    return c.redirect(m?.figureId ? `/diagrams/${m.figureId}?3d=1` : '/diagrams', m ? 301 : 302);
+  });
   // the desk models' files for Apple's AR viewer: it opens a .usdz only when the file is sent as one
   app.get('/models/:name{[a-z0-9-]+\\.usdz}', (c) => {
     const file = path.join(webDist, 'models', c.req.param('name'));

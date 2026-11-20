@@ -6,6 +6,7 @@ export const meta: DeskMeta = {
   subject: 'Physics',
   level: 'Class 11',
   blurb: 'A launcher throws a ball over the desk. Two arrows on the ball show its sideways velocity, which stays the same, and its up-and-down velocity, which changes.',
+  match: ["projectile", "projectile motion", "प्रक्षेप्य"],
   source: { book: 'Physics Part I, Class 11 (NCERT)', where: 'Fig. 3.17', url: '/diagrams/keph1-03-013-f2', figureId: 'keph1-03-013-f2' },
   size: 0.44,
   loopSeconds: 4.4,
