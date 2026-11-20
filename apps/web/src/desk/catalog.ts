@@ -7,8 +7,10 @@ const metas = import.meta.glob<{ meta: DeskMeta }>('./models/*.meta.ts', { eager
 const builds = import.meta.glob<{ build: (kit: Kit) => DeskModel }>(['./models/*.ts', '!./models/*.meta.ts']);
 
 /** the order on the gallery page; a model that is not named here comes after these */
-const ORDER = ['seasons', 'solar-system', 'moon-phases', 'eclipses', 'circuit', 'electric-motor', 'magnet', 'atom', 'molecule-shapes', 'water-cycle', 'volcano', 'plant-cell', 'heart', 'human-eye', 'dna', 'mitosis', 'neuron', 'breathing',
-  'projectile', 'convex-lens', 'prism', 'wave-types', 'em-wave', 'hydraulic-lift', 'earth-layers', 'tides', 'globe-grid', 'salt-crystal', 'diamond-graphite', 'states-of-matter', 'electrolysis', 'cone-volume', 'conic-sections', 'cube-net'];
+const ORDER = ['seasons', 'solar-system', 'moon-phases', 'eclipses', 'day-night', 'circuit', 'electric-motor', 'magnet', 'solenoid', 'atom', 'ionic-bond', 'molecule-shapes', 'water-cycle', 'volcano', 'earthquake', 'plant-cell', 'heart',
+  'human-eye', 'human-ear', 'digestive-system', 'dna', 'mitosis', 'neuron', 'breathing', 'joints', 'stomata', 'flower-pollination', 'projectile', 'pendulum', 'convex-lens', 'concave-mirror', 'prism', 'refraction-slab', 'wave-types',
+  'em-wave', 'ac-generator', 'hydraulic-lift', 'satellite-orbit', 'earth-layers', 'plate-tectonics', 'tides', 'sea-breeze', 'globe-grid', 'salt-crystal', 'diamond-graphite', 'states-of-matter', 'electrolysis', 'galvanic-cell',
+  'distillation', 'cone-volume', 'sphere-volume', 'pythagoras', 'conic-sections', 'cube-net'];
 const rank = (id: string) => { const i = ORDER.indexOf(id); return i < 0 ? ORDER.length : i; };
 
 export const DESK: DeskMeta[] = Object.values(metas).map((m) => m.meta).sort((a, b) => rank(a.id) - rank(b.id) || a.title.localeCompare(b.title));
