@@ -76,7 +76,8 @@ export class DeskPlayer {
     const { meta } = opts;
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true'); // the model is a picture: its words are real elements beside it
-    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none';
+    // inside a page that scrolls, a swipe up or down scrolls the page and a sideways one turns the model
+    canvas.style.cssText = `position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:${opts.inline ? 'pan-y' : 'none'}`;
     host.appendChild(canvas);
     this.renderer = new WebGLRenderer({ canvas, antialias: !opts.light, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.outputColorSpace = SRGBColorSpace;

@@ -123,3 +123,8 @@
 /* ---- in a lesson: "this page's idea stands on your desk" (a scanned page, or a library page) */
 .dk-offer { position: absolute; z-index: 6; right: calc(var(--space-3) + var(--safe-right)); top: calc(72px + var(--safe-top)); display: inline-flex; align-items: center; gap: 8px; max-width: min(92%, 420px); padding: 6px 12px 6px 6px; font-size: 16px; color: var(--pencil); background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: var(--shadow-sm); }
 .dk-offer > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .dk-tabs { flex-wrap: nowrap; } .dk-tab { font-size: 15px; padding: 4px 9px; min-height: 44px; gap: 4px; white-space: nowrap; }
+  .desk.is-inline .dk-stage { height: clamp(260px, 42vh, 420px); }
+}
