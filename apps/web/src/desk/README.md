@@ -1,7 +1,10 @@
 # On your desk
 
 3D models of ideas from the books. A reader turns a model on the screen, walks through its short lesson, and puts it on a
-real desk or floor through the camera. Pages: `/ar` (the gallery) and `/ar/<id>` (one model).
+real desk or floor through the camera. A model has no place of its own: it lives in the page of its diagram
+(`/diagrams/<figureId>?3d=1`), is marked in the gallery and in the search ("Stands on your desk"), and is offered in a
+lesson of a page about the same idea, a scanned page too. `/ar/<id>?lab` shows a model alone, for checks.
+The live tutor works beside a model and acts on it through tools (`packages/scene/src/desk-tools.ts`).
 
 | Device | What "Put it on my desk" does |
 |---|---|
@@ -29,7 +32,9 @@ Copy `models/seasons.meta.ts` and `models/seasons.ts`. The two files are found b
 1. **Metres, on the desk.** `size` 0.30 to 0.50. Centred on the origin, base on y = 0, +y up, seen first from +z.
 2. **It moves, and the motion is the lesson.** Each step (`state.step`) changes what is shown, held or pointed out.
    Allocate nothing in `update()`.
-3. **Steps:** 4 to 6; `say` under about 160 characters, plain words, correct for the class the book is for.
+3. **Source and match words (required):** `source.figureId` is the library figure whose page shows the model;
+   `match` is 4 to 10 phrases that name the idea and nothing else (they offer the model to similar diagrams,
+   searches and scanned pages). 3b. **Steps:** 4 to 6; `say` under about 160 characters, plain words, correct for the class the book is for.
 4. **Only meshes** with the kit's materials, groups, and `kit.flow` beads. No lines, points, sprites, shaders, textures
    (except `kit.label`) or lights: they cannot go into the Apple file.
 5. **Animate by moving things** (position, rotation, scale, `visible`). When `state.exporting` is true the motion must

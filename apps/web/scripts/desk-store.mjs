@@ -26,7 +26,7 @@ const checker = has('usdchecker');
 const browser = await chromium.launch({ args: ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 960, height: 720 }, deviceScaleFactor: 2 });
 const first = await ctx.newPage();
-await first.goto(`${base}/ar`, { waitUntil: 'domcontentloaded' });
+await first.goto(`${base}/ar/seasons?lab=1`, { waitUntil: 'domcontentloaded' });
 await first.waitForFunction(() => Array.isArray(window.__deskList), null, { timeout: 30000 });
 const list = await first.evaluate(() => window.__deskList);
 await first.close();
