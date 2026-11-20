@@ -1,12 +1,13 @@
 // Stories become films: a story book's page, photographed, plays as a short film that grows out of its printed
 // picture, in the book's own pictures. Each tile is a real story on the site: its opening page with the first seconds
-// of its film playing over the printed picture, as the scanner shows it on the page. Only one or two play at a time
+// of its film playing over the printed picture, as the scanner shows it on the page. Only one plays at a time on a phone, two on a computer
 // (the ones most in view; when a film ends the next one takes its turn), and none plays off screen. With less motion
 // the page and the film's first picture are shown still. A tap opens the story.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '../Icon';
-import { useMotionOK } from './motion';
+import { useMotionOK, playFilm, filmsAtOnce } from './motion';
 import type { StoryItem } from './data';
+import { isLight } from './tier';
 
 /** Small copies of the showcase stories' opening pages and of the first seconds of the film that opens from the printed
  *  picture (made from the stored stories: 480 px wide, 6 s, no sound). `box` is the printed picture on the page,
@@ -24,7 +25,6 @@ const STORY_PREVIEWS: Record<string, StoryPreview> = Object.fromEntries([
   preview('f19b0659-9163-4f1a-b4eb-5bd5331fb03f', 1050, 1500, [481, 111, 856, 843]),
 ]);
 
-const AT_ONCE = 2;
 
 export function Stories({ stories }: { stories: StoryItem[] }) {
   const motionOK = useMotionOK();
@@ -48,7 +48,9 @@ export function Stories({ stories }: { stories: StoryItem[] }) {
   }, [stories.length]);
 
   if (!stories.length) return null;
-  const playing = new Set(seen.length <= AT_ONCE ? seen : Array.from({ length: AT_ONCE }, (_, k) => seen[(turn + k) % seen.length]!));
+  // a phone plays one film at a time, a computer two (the ones most in view, taking turns)
+  const most = filmsAtOnce();
+  const playing = new Set(seen.length <= most ? seen : Array.from({ length: most }, (_, k) => seen[(turn + k) % seen.length]!));
   const next = () => setTurn((t) => t + 1);
 
   return (
@@ -89,14 +91,14 @@ function StoryPage({ pv, play, load, round, onEnded }: { pv: StoryPreview; play:
   const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
   useEffect(() => {
     const v = video.current; if (!v) return;
-    if (play) { v.currentTime = 0; v.play().catch(() => {}); } else v.pause();
+    if (play) { v.currentTime = 0; playFilm(v, filmsAtOnce()); } else v.pause();
   }, [play, round]);
   return (
     <span className={`hm-story-page ${play ? 'is-playing' : ''}`} style={{ aspectRatio: `${pv.w} / ${pv.h}` } as CSSProperties}>
       <img src={pv.page} alt="" loading="lazy" decoding="async" width={pv.w} height={pv.h} />
       <span className="hm-story-mark" style={{ left: pct(left / 1000), top: pct(top / 1000), width: pct(pw), height: pct(ph) }} />
       <span className="hm-story-film" style={{ left: pct(fx), top: pct(fy), width: pct(fw), height: pct(fh) }}>
-        <video ref={video} src={load ? pv.film : undefined} poster={pv.still} muted playsInline preload={load ? 'auto' : 'none'} onEnded={onEnded} aria-hidden="true" />
+        <video ref={video} src={load ? pv.film : undefined} poster={pv.still} muted playsInline preload={load && (play || !isLight()) ? 'auto' : 'none'} onEnded={onEnded} aria-hidden="true" />
       </span>
     </span>
   );

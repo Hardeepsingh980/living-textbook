@@ -2,6 +2,9 @@
 // CSS follows :root[data-motion="reduced"] and prefers-reduced-motion by itself; the hooks here are for what
 // JavaScript drives (typing, clips that play on their own, the pencil that follows the scroll).
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { isLight } from './tier';
+/** how many films may play at once on this device */
+export const filmsAtOnce = () => (isLight() ? 1 : 2);
 
 const query = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -14,6 +17,19 @@ function onMotionChange(fn: () => void) {
   const mo = new MutationObserver(fn);
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
   return () => { query?.removeEventListener?.('change', fn); mo.disconnect(); };
+}
+
+/** Films playing on the page at once: a phone decodes one at a time (the light tier), a computer two. Starting one
+ *  past the limit pauses the one that started first. Every homepage video plays through `playFilm`. */
+const films: HTMLVideoElement[] = [];
+export function playFilm(v: HTMLVideoElement, most: number) {
+  const i = films.indexOf(v); if (i >= 0) films.splice(i, 1);
+  while (films.length >= Math.max(1, most)) films.shift()?.pause();
+  films.push(v);
+  const off = () => { const k = films.indexOf(v); if (k >= 0) films.splice(k, 1); };
+  v.addEventListener('pause', off, { once: true });
+  v.addEventListener('ended', off, { once: true });
+  v.play().catch(off);
 }
 
 /** False when the system or the reader asks for less motion: then nothing moves on its own. */

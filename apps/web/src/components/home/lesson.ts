@@ -25,6 +25,9 @@ export type LessonPage = {
   short?: string;
   /** what the page is about, for words beside the picture and for screen readers */
   about: string;
+  /** a short recording of this page's real lesson (the real renderer, over the printed page), for phones: the region of
+   *  the page it covers (page units), the film and its first picture */
+  clip?: { box: readonly [number, number, number, number]; src: string; poster: string };
 };
 
 /** Science, class 10, chapter 11, page 175: "11.4 Ohm's law". The library page jesc1-11-005 and its lesson. */

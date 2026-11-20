@@ -20,7 +20,11 @@ type Loaded = { meta: DeskMeta; kit: Kit; model: DeskModel; state: DeskState; la
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Tier; onReady(): void; onLost(): void; values?: Record<string, Record<string, number>>; steps?: Record<string, number> }): DeskView {
+/** The models' code is fetched and run ahead of time (in a quiet moment on the first screen), so the moment the circuit
+ *  stands up does not wait for it. */
+export function prefetchDesk(ids: string[]) { for (const id of ids) void loadDeskBuild(id).catch(() => {}); }
+
+export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Tier; fps?: number; onReady(): void; onLost(): void; values?: Record<string, Record<string, number>>; steps?: Record<string, number> }): DeskView {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
@@ -87,7 +91,11 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
           const wide = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z));
           radius = clamp(Math.hypot(wide, (box.max.y - box.min.y) / 2) * 1.02, meta.size * 0.4, meta.size * 1.3);
         }
-        return store(meta, { meta, kit, model, state, labels, centre, radius, foot, tall });
+        const l: Loaded = { meta, kit, model, state, labels, centre, radius, foot, tall };
+        // its shaders are made in the background (where the browser can) before it is first drawn, so the frame that
+        // shows it does not stop to make them
+        const compile = (renderer as WebGLRenderer & { compileAsync?: (o: Object3D, c: PerspectiveCamera, s: Scene) => Promise<unknown> }).compileAsync;
+        return (compile ? compile.call(renderer, model.root, camera, scene).catch(() => {}) : Promise.resolve()).then(() => (gone ? null : store(meta, l)));
       }).catch((e) => { console.warn('[home] a desk model did not load', meta.id, e); return null; });
       loading.set(meta.id, p);
     }
@@ -100,7 +108,9 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
   let readySent = false;
   const camQ = new Quaternion(), parQ = new Quaternion();
   const look = new Vector3();
-  let running = false, last = 0;
+  let running = false, last = 0, drawn = 0;
+  /** the least time between two drawn frames (a phone draws 30 a second) */
+  const gap = opts.fps && opts.fps < 60 ? 1000 / opts.fps - 4 : 0;
 
   const fit = () => {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
@@ -114,6 +124,8 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
   fit();
 
   const frame = (ms: number) => {
+    if (gap && ms - drawn < gap) return;
+    drawn = ms;
     const now = ms / 1000, dt = last ? clamp(now - last, 0, 0.1) : 0;
     last = now;
     const meta = metas[want.index];

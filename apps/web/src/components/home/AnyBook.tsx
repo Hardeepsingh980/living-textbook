@@ -3,11 +3,13 @@
 // passes. Three short beats in words say what to do: open the camera, hold it over a page, watch, listen and ask.
 //
 // The scroll drives it; nothing is chosen. Each page's lesson is fetched only when the phone comes near that page, and
-// only the page under the phone draws. With less motion (or large text) the three pages are still pictures beside the
-// words.
+// only the page under the phone draws (on a computer at most two lessons are kept, the page under the phone and the
+// next). On a phone (the light homepage) each page plays a short recording of its real lesson instead, one at a time.
+// With less motion (or large text) the three pages are still pictures beside the words.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Icon } from '../Icon';
-import { useMotionOK } from './motion';
+import { useMotionOK, playFilm, filmsAtOnce } from './motion';
+import { useHomeTier } from './tier';
 import { useA11y } from '../../lib/a11y';
 import { useHome3d, useNear } from './use3d';
 import { PageLesson, lessonRecord, type LessonPage } from './lesson';
@@ -33,11 +35,14 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
   const bigText = useA11y((st) => st.profile.textScale >= 1.4);
   const still = !motionOK || bigText;
   const [tier] = useHome3d();
+  const light = useHomeTier() === 'light';
   const sec = useRef<HTMLElement>(null);
+  const clips = useRef<(HTMLVideoElement | null)[]>([]);
   const near = useNear(sec, scroller, !still, 0.8, 1.6);
   const [on, setOn] = useState(-1);     // the page under the phone (-1: none yet)
   const [inside, setInside] = useState(false); // the part fills the screen (its lessons draw only then)
-  const [want, setWant] = useState(-1); // the furthest page whose lesson is wanted
+  const [want, setWant] = useState(-1); // the furthest page whose lesson is wanted now
+  const [reach, setReach] = useState(-1); // the furthest page the phone has come near (its recording is fetched)
   const [alive, setAlive] = useState<boolean[]>([false, false, false]);
   const [says, setSays] = useState<string[]>(['', '', '']);
   const stage = useRef<HTMLDivElement>(null);
@@ -49,21 +54,32 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
   const lessons = useRef<(PageLesson | null)[]>([null, null, null]);
   const onRef = useRef(-1); onRef.current = on;
 
-  // each page's lesson: made when the phone comes near its page, while this part is near the screen
-  const drawLessons = !still && near && tier !== 'plain' && tier !== 'deciding';
+  // each page's lesson: made when the phone comes near its page, while this part is near the screen; a page the phone
+  // has left behind lets its lesson go (a computer keeps two at most)
+  const drawLessons = !light && !still && near && tier !== 'plain' && tier !== 'deciding';
   useEffect(() => {
     if (!drawLessons) return;
     const made: PageLesson[] = [];
-    for (let i = 0; i <= Math.min(want, LIST.length - 1); i++) {
+    for (let i = 0; i < LIST.length; i++) {
+      const keep = i <= want && i >= want - 1;
+      if (!keep) { if (lessons.current[i]) { lessons.current[i]!.dispose(); lessons.current[i] = null; setAlive((a) => a.map((v, j) => (j === i ? false : v))); } continue; }
       if (lessons.current[i]) continue;
       const c = canvases.current[i]; if (!c) continue;
       const pg = LIST[i]!, idx = i;
       const l = new PageLesson(c, { lesson: pg.lesson, image: pg.image, resolution: 0.75, maxFps: 45, onAlive: () => setAlive((a) => a.map((v, j) => (j === idx ? true : v))), onFail: () => {} });
       l.set({ step: 0, asked: false, running: onRef.current === idx });
       lessons.current[i] = l; made.push(l);
-      lessonRecord(pg.lesson).then((rec) => { const say = rec.scene.steps[0]?.narration ?? ''; setSays((s) => s.map((v, j) => (j === idx ? say : v))); }).catch(() => {});
     }
   }, [drawLessons, want]);
+  // what the tutor says first on each page the phone has come near (the lesson's own words)
+  useEffect(() => {
+    if (still || reach < 0) return;
+    let gone = false;
+    for (let i = 0; i <= reach; i++) {
+      lessonRecord(LIST[i]!.lesson).then((rec) => { const say = rec.scene.steps[0]?.narration ?? ''; if (!gone) setSays((s) => (s[i] === say ? s : s.map((v, j) => (j === i ? say : v)))); }).catch(() => {});
+    }
+    return () => { gone = true; };
+  }, [still, reach]);
   // all of them go when this part is far from the screen
   useEffect(() => {
     if (drawLessons) return;
@@ -74,11 +90,16 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
   useEffect(() => () => { lessons.current.forEach((l) => l?.dispose()); }, []);
   // only the page under the phone draws
   useEffect(() => { lessons.current.forEach((l, i) => l?.set({ step: 0, asked: false, running: inside && i === on })); }, [on, alive, inside]);
+  // a phone: only the recording under the phone plays (and none while this part is off the screen)
+  useEffect(() => {
+    if (!light) return;
+    clips.current.forEach((v, i) => { if (!v) return; if (motionOK && inside && i === on) playFilm(v, filmsAtOnce()); else if (!v.paused) v.pause(); });
+  }, [light, on, inside, reach, motionOK]);
 
   useLayoutEffect(() => {
     const st = stage.current, el = sec.current, sc = scroller.current;
     if (still || !st || !el || !sc) return;
-    let W = 1, H = 1, wide = false, topBar = 64, cardH = 240, size: PhoneSize = phoneSize(480), frame = 0, sNow = -1, last = 0;
+    let W = 1, H = 1, wide = false, topBar = 64, cardH = 240, size: PhoneSize = phoneSize(480), frame = 0, sNow = -1, last = 0, lastP = -1, wasInside: boolean | null = null, wanted = -1, reached = -1;
     const measure = () => {
       W = st.clientWidth; H = st.clientHeight; wide = W >= 900;
       topBar = sc.querySelector<HTMLElement>('.hm-top')?.offsetHeight ?? 64;
@@ -87,6 +108,8 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
       size = phoneSize(Math.max(280, room));
       const ph = phone.current;
       if (ph) { ph.style.width = `${size.w}px`; ph.style.height = `${size.h}px`; ph.style.setProperty('--bx', `${size.bx}px`); ph.style.setProperty('--by', `${size.by}px`); ph.style.setProperty('--sw', `${size.sw}px`); ph.style.setProperty('--sh', `${size.sh}px`); }
+
+      lastP = -1;
     };
     const progress = () => { const r = el.getBoundingClientRect(), top = sc.getBoundingClientRect().top; return clamp((top - r.top) / Math.max(1, r.height - H)); };
     const apply = (p: number) => {
@@ -109,18 +132,21 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
       st.dataset.at = p.toFixed(3);
       const r = restOn(p);
       if (r !== onRef.current) setOn(r);
-      setInside(p > 0 && p < 1);
+      const ins = p > 0 && p < 1;
+      if (ins !== wasInside) { wasInside = ins; setInside(ins); st.toggleAttribute('data-off', !ins); }
       // a page's lesson is wanted a little before the phone gets there
       const w = p > MOVES[2]![0] - 0.1 ? 2 : p > MOVES[1]![0] - 0.1 ? 1 : p > MOVES[0]![0] - 0.05 ? 0 : -1;
-      setWant((old) => Math.max(old, w));
+      if (w !== wanted) { wanted = w; setWant(w); }
+      if (w > reached) { reached = w; setReach(w); }
     };
     const loop = (ms: number) => {
       frame = 0;
       const dt = last ? Math.min(0.1, (ms - last) / 1000) : 0; last = ms;
       const want = progress();
-      if (sNow < 0 || Math.abs(want - sNow) > 0.3) sNow = want; else sNow += (want - sNow) * (1 - Math.exp(-dt * 9));
+      if (sNow < 0 || Math.abs(want - sNow) > 0.3) sNow = want; else sNow += (want - sNow) * (1 - Math.exp(-dt * 5));
       if (Math.abs(want - sNow) < 0.0005) sNow = want;
-      apply(sNow);
+      // (far from the screen the progress stays at 0 or 1: nothing is written again)
+      if (sNow !== lastP) { lastP = sNow; apply(sNow); }
       if (sNow !== want) frame = requestAnimationFrame(loop); else last = 0;
     };
     const kick = () => { if (!frame) frame = requestAnimationFrame(loop); };
@@ -155,7 +181,9 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
               <Books worldRef={lens} live>
                 {(i) => (
                   <div className={`ab-live ${alive[i] ? 'is-alive' : ''} ${on === i ? 'is-found' : ''}`}>
-                    <canvas ref={(el) => { canvases.current[i] = el; }} className="lw-canvas" width={LIST[i]!.w} height={LIST[i]!.h} />
+                    {light && LIST[i]!.clip
+                      ? <Clip page={LIST[i]!} load={reach >= i} onAlive={() => setAlive((a) => (a[i] ? a : a.map((v, j) => (j === i ? true : v))))} videoRef={(el) => { clips.current[i] = el; }} />
+                      : <canvas ref={(el) => { canvases.current[i] = el; }} className="lw-canvas" width={LIST[i]!.w} height={LIST[i]!.h} />}
                     <FoundMarks box={LIST[i]!.figure} label="Found it" />
                   </div>
                 )}
@@ -172,6 +200,15 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
         </div>
       </div>
     </section>
+  );
+}
+
+/** A recording of the page's real lesson, laid exactly over its region of the printed page (page units). */
+export function Clip({ page, load, onAlive, videoRef }: { page: LessonPage; load: boolean; onAlive: () => void; videoRef: (el: HTMLVideoElement | null) => void }) {
+  const c = page.clip!; const [x0, y0, x1, y1] = c.box;
+  return (
+    <video ref={videoRef} className="lw-clip" style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }} src={load ? c.src : undefined} poster={load ? c.poster : undefined}
+      muted loop playsInline preload={load ? 'auto' : 'none'} disablePictureInPicture aria-hidden="true" tabIndex={-1} onPlaying={onAlive} />
   );
 }
 

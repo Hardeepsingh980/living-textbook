@@ -9,7 +9,7 @@ import { planOf, type Wing } from '../../views/books/plan';
 import { World } from '../../views/books/world/World';
 
 /** What the homepage's scroll can do with the window: take a book of a class off its shelf, k from 0 to 1. */
-export type ShelfControl = { take(bookId: string | null, cls: number | null, k: number): void };
+export type ShelfControl = { take(bookId: string | null, cls: number | null, k: number): void; rest(on: boolean): void };
 type Props = { cls: number; tier: Tier; onClass(n: number): void; onReady(): void; onFail(): void; control?: RefObject<ShelfControl | null>; early?: number[] };
 
 /** The school books' wing: the one arranged by class. */
@@ -43,7 +43,8 @@ export default function ShelfWorld({ cls, tier, onClass, onReady, onFail, contro
     world.current = w;
     // the bookcases the scroll is going to walk to: their covers are asked for at once
     for (const n of early ?? []) w.prefetchClass(n);
-    if (control) control.current = { take: (id, c, k) => { if (world.current === w) w.scrubTake(id, c, k); } };
+    // (rest: the window is hidden behind the desk, and draws nothing until it shows again)
+    if (control) control.current = { take: (id, c, k) => { if (world.current === w) w.scrubTake(id, c, k); }, rest: (on) => { if (world.current === w) w.setActive(!on); } };
     return () => { w.dispose(); world.current = null; if (control) control.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wing, tier]);

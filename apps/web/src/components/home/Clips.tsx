@@ -3,7 +3,7 @@
 // and the same button starts it.
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icon';
-import { useMotionOK } from './motion';
+import { useMotionOK, playFilm, filmsAtOnce } from './motion';
 
 type ClipProps = {
   src: string; poster: string; label: string; className?: string;
@@ -30,16 +30,16 @@ export function LoopClip({ src, poster, label, className = '', eager = false, de
     if (typeof IntersectionObserver === 'undefined') { v.play().catch(() => {}); return; }
     let timer: number | undefined;
     const io = new IntersectionObserver((es) => es.forEach((e) => {
-      if (e.isIntersecting) { if (v.preload !== 'auto') v.preload = 'auto'; timer = window.setTimeout(() => { if (wantedRef.current) v.play().catch(() => {}); }, delay); }
+      if (e.intersectionRatio >= 0.5) { if (v.preload !== 'auto') v.preload = 'auto'; timer = window.setTimeout(() => { if (wantedRef.current) playFilm(v, filmsAtOnce()); }, delay); }
       else { if (timer) clearTimeout(timer); v.pause(); }
-    }), { rootMargin: '120px', threshold: 0.2 });
+    }), { threshold: [0, 0.5] });
     io.observe(v);
     return () => { io.disconnect(); if (timer) clearTimeout(timer); };
   }, [wanted, delay]);
 
   const toggle = () => {
     const v = ref.current; if (!v) return;
-    if (v.paused) { setStopped(false); setStarted(true); v.play().catch(() => {}); } else { setStopped(true); v.pause(); }
+    if (v.paused) { setStopped(false); setStarted(true); playFilm(v, filmsAtOnce()); } else { setStopped(true); v.pause(); }
   };
   return (
     <>
@@ -70,20 +70,20 @@ export function SoundClip({ src, poster, label }: { src: string; poster: string;
     if (!wanted) { v.pause(); return; }
     if (typeof IntersectionObserver === 'undefined') { v.play().catch(() => {}); return; }
     const io = new IntersectionObserver((es) => es.forEach((e) => {
-      if (e.isIntersecting) { v.preload = 'auto'; if (wantedRef.current) v.play().catch(() => {}); } else v.pause();
-    }), { threshold: 0.3 });
+      if (e.intersectionRatio >= 0.5) { v.preload = 'auto'; if (wantedRef.current) playFilm(v, filmsAtOnce()); } else v.pause();
+    }), { threshold: [0, 0.5] });
     io.observe(v);
     return () => io.disconnect();
   }, [wanted]);
 
   const toggle = () => {
     const v = ref.current; if (!v) return;
-    if (v.paused) { setStopped(false); setStarted(true); v.play().catch(() => {}); } else { setStopped(true); v.pause(); }
+    if (v.paused) { setStopped(false); setStarted(true); playFilm(v, filmsAtOnce()); } else { setStopped(true); v.pause(); }
   };
   const toggleSound = () => {
     const v = ref.current; if (!v) return;
     const on = !sound; setSound(on); v.muted = !on;
-    if (on) { setStopped(false); setStarted(true); v.play().catch(() => {}); }
+    if (on) { setStopped(false); setStarted(true); playFilm(v, filmsAtOnce()); }
   };
   return (
     <div className="hm-sound-clip">

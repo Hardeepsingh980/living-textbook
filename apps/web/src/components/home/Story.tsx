@@ -20,6 +20,7 @@ import { MarkerUnderline } from './Doodles';
 import { useMotionOK } from './motion';
 import { useA11y } from '../../lib/a11y';
 import { useHome3d } from './use3d';
+import { useHomeTier, isLight, probeFrames } from './tier';
 import { OHM, STEPS, ASK_STEP, QUESTION, answerFor, ohmRecord, loadRenderer, PageLesson, type Step } from './lesson';
 import { DeskWorld, Phone, FoundMarks, StillLens, DESK_SPOT, camCss, phoneCss, lensCss, phoneSize, screenRect, fitCam, mixCam, mixPose, type Cam, type Pose, type PhoneSize, type Box } from './phone';
 import { deskPoster, deskUrl } from '../../desk/links';
@@ -42,10 +43,10 @@ export const MODEL_COUNT = Object.keys(import.meta.glob(['../../desk/models/*.ts
 /** The parts of the story and how long each one lasts, in screens of scrolling. */
 const BEATS = [
   { id: 'start', len: 1 },
-  { id: 'alive', len: 3 },
-  { id: 'ask', len: 1.8 },
-  { id: 'stands-up', len: 2 },
-  { id: 'on-your-desk', len: 3 },
+  { id: 'alive', len: 3.6 },
+  { id: 'ask', len: 2.2 },
+  { id: 'stands-up', len: 2.4 },
+  { id: 'on-your-desk', len: 3.4 },
 ] as const;
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -66,6 +67,8 @@ const modelAt = (s: number) => ((s - 4) / SHOWN) * PARADE.length;
 const ANSWERED = 0.34;
 /** the stands-up part: up off the page, back down, the phone moves to the desk, up on the desk */
 const UP = [3.0, 3.3], DOWN = [3.44, 3.52], PAN = [3.46, 3.72], ON_DESK = [3.55, 3.72];
+/** where the page's lesson stops drawing and the 3D model starts (never both at once) */
+const HAND_OVER = UP[0]! - 0.04;
 
 function viewAt(s: number, answerLen: number): View {
   const beat = clamp(Math.floor(s), 0, BEATS.length - 1), p = s - beat;
@@ -88,6 +91,8 @@ type Props = { scroller: RefObject<HTMLElement | null>; onScan: () => void };
 export function Story({ scroller, onScan }: Props) {
   const motionOK = useMotionOK();
   const [tier, fail3d] = useHome3d();
+  // on a phone (the light homepage) one model is drawn live, the circuit; the others are their stored pictures
+  const light = useHomeTier() === 'light';
   // with large text the words need the whole screen: the story is read as still pictures beside its words
   const bigText = useA11y((st) => st.profile.textScale >= 1.4);
   const still = !motionOK || bigText;
@@ -114,7 +119,6 @@ export function Story({ scroller, onScan }: Props) {
   const lesson = useRef<PageLesson | null>(null);
   const desk = useRef<DeskView | null>(null);
   const answerLen = useRef(answer.length); answerLen.current = answer.length;
-  const deskWantedRef = useRef(false);
 
   // the stored lesson's own words replace the built-in copy when the record comes
   useEffect(() => {
@@ -130,17 +134,25 @@ export function Story({ scroller, onScan }: Props) {
   useEffect(() => {
     const c = canvas.current;
     if (!drawLesson || !c) return;
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    const l = new PageLesson(c, { lesson: OHM.lesson, image: OHM.image, resolution: 1, maxFps: coarse ? 45 : 60, onAlive: () => { setAlive(true); setVolts(l.volts); }, onFail: () => setLessonFailed(true) });
+    // a phone draws the page at three quarters of its size and 30 frames a second (it is seen smaller than that)
+    const lite = isLight();
+    const l = new PageLesson(c, {
+      lesson: OHM.lesson, image: OHM.image, resolution: lite ? 0.75 : 1, maxFps: lite ? 30 : 60,
+      onAlive: () => { setAlive(true); setVolts(l.volts); if ((scroller.current?.scrollTop ?? 0) < 40) window.setTimeout(probeFrames, 600); },
+      onFail: () => setLessonFailed(true),
+    });
     lesson.current = l;
     tick.current?.();
     return () => { l.dispose(); if (lesson.current === l) lesson.current = null; setAlive(false); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawLesson]);
   // with motion wanted, the renderer's code is fetched at once (it is the first picture)
   useEffect(() => { if (!still) void loadRenderer().catch(() => {}); }, [still]);
 
-  // the 3D models: fetched when the reader comes near them, drawn only on a device that can
+  // the 3D models: fetched when the reader comes near them, drawn only on a device that can, and let go (with their
+  // graphics context) when the reader has gone on
   const draw3d = !still && (tier === 'full' || tier === 'light') && deskWanted;
+  const liveModels = light ? MODELS.slice(0, 1) : MODELS;
   useEffect(() => {
     const host = deskHost.current;
     if (!draw3d || !host) return;
@@ -148,8 +160,8 @@ export function Story({ scroller, onScan }: Props) {
     import('./desk3d').then(({ mountDesk }) => {
       if (gone) return;
       try {
-        v = mountDesk(host, MODELS, {
-          tier, onReady: () => setDeskReady(true), onLost: () => { setDeskReady(false); fail3d(); },
+        v = mountDesk(host, liveModels, {
+          tier: light ? 'light' : tier, fps: light ? 30 : 60, onReady: () => setDeskReady(true), onLost: () => { setDeskReady(false); fail3d(); },
           values: { circuit: { cells: 4 } }, steps: { circuit: 4 },
         });
         desk.current = v;
@@ -158,7 +170,20 @@ export function Story({ scroller, onScan }: Props) {
     }).catch(() => fail3d());
     return () => { gone = true; v?.dispose(); if (desk.current === v) desk.current = null; setDeskReady(false); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draw3d, tier]);
+  }, [draw3d, tier, light]);
+
+  // the 3D code is fetched and run in a quiet moment a little after the page is alive (not in the middle of a scroll)
+  useEffect(() => {
+    if (still || !alive || (tier !== 'full' && tier !== 'light')) return;
+    let idleId = 0;
+    const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const t = window.setTimeout(() => {
+      const go = () => { void import('./desk3d').then((m) => m.prefetchDesk(liveModels.map((x) => x.id))).catch(() => {}); };
+      if (ric) idleId = ric(go, { timeout: 4000 }); else go();
+    }, 2500);
+    return () => { clearTimeout(t); if (idleId) (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback?.(idleId); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [still, alive, tier]);
 
   // ---- the scroll (and, on the first screen, the clock) drives the stage
   const tick = useRef<(() => void) | null>(null);
@@ -169,7 +194,7 @@ export function Story({ scroller, onScan }: Props) {
     let cardEls: (HTMLElement | null)[] = [], cardHs: number[] = [];
     let starts: number[] = [], end = 1, W = 1, H = 1, wide = false, heroBottom = 260, topBar = 64, cardMax = 300;
     let size: PhoneSize = phoneSize(500), heroSize: PhoneSize = size, answerH = 140;
-    let sNow = -1, sWant = 0, frame = 0, last = 0, spin = 0;
+    let sNow = -1, sWant = 0, frame = 0, last = 0, spin = 0, onScreen = true, wantDesk = false;
     const t0 = performance.now();
     const measure = () => {
       const top = sc.getBoundingClientRect().top - sc.scrollTop;
@@ -224,6 +249,18 @@ export function Story({ scroller, onScan }: Props) {
     };
 
     const apply = (s: number, dt: number, now: number) => {
+      // (everything that is read from the page is read first; then only transforms, opacities and variables are written)
+      // on a phone a card that has done its part fades as it goes up over the picture
+      if (!wide) {
+        const top0 = sc.getBoundingClientRect().top;
+        const tops = cardEls.map((c, i) => (i > 0 && c ? c.getBoundingClientRect().top : 0));
+        for (let i = 1; i < cardEls.length; i++) {
+          const c = cardEls[i]; if (!c) continue;
+          const rest = top0 + H - cardHs[i]! - 10, t = tops[i]!;
+          const o = t < rest - 1 ? clamp(1 - (rest - t) / (cardHs[i]! * 0.6)).toFixed(2) : '';
+          if (c.style.opacity !== o) c.style.opacity = o;
+        }
+      }
       const hero = 1 - smooth(0.2, 0.95, s);
       const pose = mixPose(readPose(), heroPose(), hero);
       // the phone comes in by itself when the page opens: from below, turned, then it settles over the figure
@@ -268,8 +305,11 @@ export function Story({ scroller, onScan }: Props) {
         index = 1 + n; up = 1;
         grow = backOut(smooth(0, 0.16, local)) * (n === PARADE.length - 1 ? 1 : 1 - smooth(0.9, 0.985, local));
       }
-      spin += dt * 0.22;
-      desk.current?.set({ index, grow, lift: up, yaw: (s - 3) * 1.7 + spin, awake: s > 2.75 && s < 5.05 });
+      spin += dt * 0.16;
+      // (a phone draws only the circuit live: past it, the 3D window rests)
+      // one canvas draws at a time: the page's lesson rests (its last picture stays) while the model stands up
+      const awake = onScreen && s > HAND_OVER && (light ? s < 4.0 : s < 5.05);
+      desk.current?.set({ index: light ? 0 : index, grow: light && index > 0 ? 0 : grow, lift: up, yaw: (s - 3) * 1.2 + spin, awake });
       // the 3D window sits on the screen; it stays with the paper (the circuit) or with the desk (the models) as they move
       const anchor = s < PAN[0]! + 0.075 ? [(OHM.figure[0] + OHM.figure[2]) / 2, (OHM.figure[1] + OHM.figure[3]) / 2] : [(DESK_SPOT[0] + DESK_SPOT[2]) / 2, (DESK_SPOT[1] + DESK_SPOT[3]) / 2 - 60];
       const ax = anchor[0]! * cam.k + cam.x - scr.cx, ay = anchor[1]! * cam.k + cam.y - scr.cy;
@@ -277,23 +317,17 @@ export function Story({ scroller, onScan }: Props) {
       st.style.setProperty('--grow', clamp(grow).toFixed(3));
       st.style.setProperty('--d3', smooth(2.9, 3.0, s).toFixed(3));
 
-      // on a phone a card that has done its part fades as it goes up over the picture
-      if (!wide) {
-        const top0 = sc.getBoundingClientRect().top;
-        for (let i = 1; i < cardEls.length; i++) {
-          const c = cardEls[i]; if (!c) continue;
-          const r = c.getBoundingClientRect(), rest = top0 + H - cardHs[i]! - 10;
-          const o = r.top < rest - 1 ? clamp(1 - (rest - r.top) / (cardHs[i]! * 0.6)).toFixed(2) : '';
-          if (c.style.opacity !== o) c.style.opacity = o;
-        }
-      }
-
       // the lesson: the step, the question, and whether it needs to draw at all (not once the phone has left the page)
       const v = viewAt(s, answerLen.current);
-      lesson.current?.set({ step: v.step, asked: s >= 2 + ANSWERED && s < 3.7, running: s < PAN[0]! + 0.2 });
+      lesson.current?.set({ step: v.step, asked: s >= 2 + ANSWERED && s < 3.7, running: onScreen && s < HAND_OVER });
       setView((old) => (SAME(old, v) ? old : v));
-      if (s > 2.2 && !deskWantedRef.current) { deskWantedRef.current = true; setDeskWanted(true); }
-      return arrive < 1;
+      // the 3D window is made a little before the circuit stands up, and let go once the reader has gone well past it
+      // (on a phone, once the circuit has had its turn), or back up to the first steps
+      const near3d = onScreen && s > 2.2 && s < (light ? 4.15 : 5.1);
+      const far3d = !onScreen || s < 1.6 || s > (light ? 4.4 : 5.2);
+      if (near3d && !wantDesk) { wantDesk = true; setDeskWanted(true); }
+      else if (far3d && wantDesk) { wantDesk = false; setDeskWanted(false); }
+      return arrive < 1 || (awake && !!desk.current);
     };
 
     const loop = (ms: number) => {
@@ -301,13 +335,18 @@ export function Story({ scroller, onScan }: Props) {
       const dt = last ? Math.min(0.1, (ms - last) / 1000) : 0;
       last = ms;
       sWant = progress();
-      // a big jump (a link, the End key) is not played through: the stage goes straight there
+      // the stage is on the screen until the story has scrolled a whole screen past its end; off it, nothing is drawn
+      const was = onScreen;
+      onScreen = sc.scrollTop < end + H;
+      if (was !== onScreen) st.toggleAttribute('data-off', !onScreen);
+      // a big jump (a link, the End key) is not played through: the stage goes straight there; otherwise it follows
+      // the finger a little behind, so a flick does not jerk it
       if (sNow < 0 || Math.abs(sWant - sNow) > 1.2) sNow = sWant;
-      else sNow += (sWant - sNow) * (1 - Math.exp(-dt * 9));
+      else sNow += (sWant - sNow) * (1 - Math.exp(-dt * 5));
       if (Math.abs(sWant - sNow) < 0.0005) sNow = sWant;
-      const arriving = apply(sNow, dt, ms);
-      // keep going while the phone comes in, while the stage is catching up, or while the models turn by themselves
-      if (arriving || sNow !== sWant || (sNow > 2.75 && sNow < 5.05)) frame = requestAnimationFrame(loop); else last = 0;
+      const busy = onScreen || was ? apply(sNow, dt, ms) : false;
+      // keep going while the phone comes in, while the stage is catching up, or while a model turns by itself
+      if (busy || (onScreen && sNow !== sWant)) frame = requestAnimationFrame(loop); else last = 0;
     };
     const kick = () => { if (!frame) frame = requestAnimationFrame(loop); };
     tick.current = kick;
@@ -317,16 +356,18 @@ export function Story({ scroller, onScan }: Props) {
     if (answerEl.current) ro.observe(answerEl.current);
     measure();
     // placed before the first paint, so the page never shows anywhere else first
-    sNow = progress(); apply(sNow, 0, performance.now());
+    sNow = progress(); onScreen = sc.scrollTop < end + H; apply(sNow, 0, performance.now());
     sc.addEventListener('scroll', kick, { passive: true });
     kick();
     return () => { sc.removeEventListener('scroll', kick); ro.disconnect(); if (frame) cancelAnimationFrame(frame); tick.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [still, scroller]);
+  }, [still, scroller, light]);
 
   const cur = steps[view.step] ?? STEPS[view.step]!;
   const model = MODELS[view.model]!;
   const plainModels = tier === 'plain' || !deskReady;
+  /** a model shown as its stored picture: all of them while the 3D cannot be drawn, and on a phone all but the circuit */
+  const poster = (i: number) => plainModels || (light && i > 0);
   const chip = view.beat >= 3 ? (view.onDesk ? model.title : 'Off the page') : view.beat === 2 ? 'You asked' : found ? (view.beat === 0 ? '' : `Step ${view.step + 1} of ${steps.length}`) : 'Looking for a page';
   const caption = view.beat <= 1 && found ? cur.say : '';
 
@@ -345,7 +386,7 @@ export function Story({ scroller, onScan }: Props) {
               </DeskWorld>
             </div>
             <div ref={deskHost} className={`st-desk3d ${deskReady ? 'is-3d' : ''}`}>
-              {plainModels && MODELS.map((m, i) => (
+              {MODELS.map((m, i) => poster(i) && (
                 <img key={m.id} className={`st-poster ${i === view.model ? 'is-on' : ''}`} src={deskPoster(m.id)} alt="" loading="lazy" decoding="async" width={960} height={720} />
               ))}
             </div>

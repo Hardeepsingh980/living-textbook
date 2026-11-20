@@ -105,6 +105,9 @@
 /* the live page: only inside the phone's screen */
 .lw-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 700ms var(--ease-out); }
 .is-alive.is-found .lw-canvas { opacity: 1; }
+/* a recording of a page's real lesson (phones), laid over its region of the printed page */
+.lw-clip { position: absolute; display: block; object-fit: fill; opacity: 0; transition: opacity 700ms var(--ease-out); background: transparent; pointer-events: none; }
+.is-alive.is-found .lw-clip, .ab-live.is-alive.is-found .lw-clip { opacity: 1; }
 .lw-found { position: absolute; overflow: visible; opacity: 0; }
 .lw-found path { fill: none; stroke: var(--marker); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
 .lw-found-note { position: absolute; font-size: 38px; padding: 4px 18px; border-width: 4px; box-shadow: 5px 5px 0 0 var(--pencil); transform: rotate(-3deg); opacity: 0; }
@@ -236,7 +239,7 @@
 }
 
 /* ---------- any book: the phone passes over three real pages of three books (components/home/AnyBook.tsx) ---------- */
-.hm-any { position: relative; height: 420svh; }
+.hm-any { position: relative; height: 480svh; }
 .ab-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
 .ab-view { position: absolute; inset: 0; pointer-events: none; }
 .ab-under { left: -12px; right: -24px; }
@@ -278,7 +281,7 @@
 .hm-library-top { padding-bottom: 0; }
 .hm-library-top .hm-numbers { margin-bottom: var(--space-4); }
 /* the run: the 3D library in a window, the book taken and opened, then its page on the desk under the phone */
-.lr { position: relative; height: 460svh; }
+.lr { position: relative; height: 520svh; }
 .lr-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; --to-desk: 0; }
 .lr-shelf, .lr-desk { position: absolute; left: 10px; top: 74px; width: calc(100% - 20px); height: 60svh; border: 3px solid var(--pencil); border-radius: var(--wobbly-md); overflow: hidden; box-shadow: var(--shadow-lg); }
 .lr-shelf { background: var(--paper-deep); opacity: calc(1 - var(--to-desk)); }
@@ -310,6 +313,24 @@
 .hm-covers-board { display: block; height: 16px; margin-top: -4px; background: var(--paper-deep); border: 2.5px solid var(--pencil); border-radius: 4px; box-shadow: var(--shadow); }
 .hm-library-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin-top: var(--space-5); }
 .hm-library-foot .muted { font-size: 16px; }
+
+/* the walk on a phone: real covers on a drawn shelf, moved by transforms only (components/home/ShelfLight.tsx) */
+.sl2 { position: absolute; inset: 0; overflow: hidden; perspective: 1400px; }
+.sl2-strip { position: absolute; left: 0; top: 50%; display: flex; gap: 46px; padding: 0 30px; translate: 0 -58%; will-change: transform, opacity; }
+.sl2-case { position: relative; flex: none; display: grid; justify-items: center; gap: 12px; }
+.sl2-tag { font-size: 18px; transform: rotate(-2deg); }
+.sl2-row { list-style: none; margin: 0; padding: 0 14px; display: flex; align-items: flex-end; gap: 8px; }
+.sl2-row li { flex: none; }
+.sl2-row li:nth-child(odd) { transform: rotate(-1.2deg); } .sl2-row li:nth-child(3n) { transform: rotate(1.4deg) translateY(4px); }
+.sl2-row li.is-gone { visibility: hidden; }
+.sl2-row img { display: block; width: 84px; height: 116px; object-fit: cover; border: 2.5px solid var(--pencil); border-radius: 3px 8px 8px 3px; background: var(--paper-deep); }
+.sl2-board { display: block; width: 100%; height: 18px; margin-top: -10px; background: var(--paper); border: 2.5px solid var(--pencil); border-radius: 4px; box-shadow: 0 6px 0 0 color-mix(in srgb, var(--pencil) 18%, transparent); }
+.sl2-book { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; will-change: transform; transform-style: preserve-3d; }
+.sl2-page { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--white); border: 3px solid var(--pencil); border-radius: 2px 8px 8px 2px; }
+.sl2-flap { position: absolute; inset: 0; transform-origin: 0 50%; transform-style: preserve-3d; }
+.sl2-cover, .sl2-inside { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 3px solid var(--pencil); border-radius: 3px 8px 8px 3px; backface-visibility: hidden; }
+.sl2-cover { object-fit: cover; background: var(--paper-deep); }
+.sl2-inside { background: var(--paper); transform: rotateY(180deg); border-radius: 8px 3px 3px 8px; }
 
 /* ---------- search ---------- */
 .hm-search-card { position: relative; background: var(--white); border: 3px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow-lg); padding: var(--space-6) var(--space-5) var(--space-5); display: grid; gap: var(--space-3); max-width: 860px; transform: rotate(-0.4deg); }
@@ -426,8 +447,12 @@
   :root:not([data-motion="reduced"]) .hm-underline path + path { animation-delay: 700ms; }
   /* a hand is never still: the phone drifts a little, and the page in its screen stays glued to the paper (the
      same movement, the other way); the camera's marks close in on the figure it found */
-  :root:not([data-motion="reduced"]) .ph-drift { animation: ph-drift 7s var(--ease-inout) 1.4s infinite; }
-  :root:not([data-motion="reduced"]) .ph-undrift { animation: ph-undrift 7s var(--ease-inout) 1.4s infinite; }
+  :root:not([data-motion="reduced"]) .ph-drift { animation: ph-drift 9s var(--ease-inout) 1.4s infinite; }
+  :root:not([data-motion="reduced"]) .ph-undrift { animation: ph-undrift 9s var(--ease-inout) 1.4s infinite; }
+  /* on a phone the drawn phone is held still (the scroll moves it; nothing repaints by itself) */
+  :root[data-home="light"] .ph-drift, :root[data-home="light"] .ph-undrift { animation: none; }
+  /* a model shown as its stored picture breathes a little, slowly (transform only) */
+  :root:not([data-motion="reduced"]) .st-poster.is-on { animation: st-breathe 6s var(--ease-inout) infinite; }
   :root:not([data-motion="reduced"]) .lw-tag { animation: hm-drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) 200ms backwards; }
   :root:not([data-motion="reduced"]) .is-found .lw-found path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: hm-draw 500ms var(--ease-out) forwards; }
   :root:not([data-motion="reduced"]) .is-found .lw-found-note { animation: hm-drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) 250ms backwards; }
@@ -447,11 +472,17 @@
   :root:not([data-motion="reduced"]) .hm-trust .hm-note-tick path { animation: hm-draw 600ms var(--ease-out) 400ms forwards; }
 }
 @keyframes hm-draw { to { stroke-dashoffset: 0; } }
+@keyframes st-breathe { 0%, 100% { translate: 0 0; rotate: 0deg; } 50% { translate: 0 -5px; rotate: 1.2deg; } }
 @keyframes ph-drift { 0%, 100% { translate: 0 0; } 30% { translate: 5px -4px; } 62% { translate: -4px 3px; } }
 @keyframes ph-undrift { 0%, 100% { translate: 0 0; } 30% { translate: -5px 4px; } 62% { translate: 4px -3px; } }
 @keyframes hm-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes hm-land { from { opacity: 0; translate: 0 40px; } to { opacity: 1; translate: 0 0; } }
 @keyframes hm-drop { from { opacity: 0; translate: 0 -30px; rotate: -10deg; } to { opacity: 1; translate: 0 0; rotate: 0deg; } }
+
+/* a stage that is off the screen does not move at all */
+[data-off] .ph-drift, [data-off] .ph-undrift, [data-off] .live-dot, [data-off] .st-cue svg, [data-off] .st-poster { animation-play-state: paused; }
+/* on a phone the desk is plain (its grain is a picture that would be drawn again at every zoom) */
+:root[data-home="light"] .lw-desk { background-image: none; }
 
 /* with less motion, things are simply there */
 :root[data-motion="reduced"] .reveal { opacity: 1; transform: none; transition: none; }
