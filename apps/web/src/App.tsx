@@ -18,6 +18,7 @@ const StoryView = named(() => import('./views/StoryView'), 'StoryView');
 const NewStoryView = named(() => import('./views/NewStoryView'), 'NewStoryView');
 const BooksApp = named(() => import('./views/books/BooksApp'), 'BooksApp');
 const SearchApp = named(() => import('./views/search/SearchApp'), 'SearchApp');
+const DeskApp = named(() => import('./desk/DeskApp'), 'DeskApp');
 const SettingsView = named(() => import('./views/SettingsView'), 'SettingsView');
 const LegalView = named(() => import('./views/LegalView'), 'LegalView');
 const NotFoundView = named(() => import('./views/NotFoundView'), 'NotFoundView');
@@ -43,7 +44,7 @@ type Route =
   | { name: 'developers' } | { name: 'docs' } | { name: 'story'; id: string } | { name: 'newStory' }
   | { name: 'embedLesson'; id: string; fromScanner: boolean } | { name: 'embedScan' }
   // public places that own their sub-routes: the book library, the search and diagram gallery, the settings
-  | { name: 'books'; path: string } | { name: 'search'; path: string } | { name: 'settings'; path: string }
+  | { name: 'books'; path: string } | { name: 'search'; path: string } | { name: 'settings'; path: string } | { name: 'desk'; path: string }
   | { name: 'notFound' };
 
 const LEGACY: Record<string, string> = { '/me': '/app/progress', '/library': '/app/library', '/reel': '/app/new/short', '/teach': '/app/new/chapter' };
@@ -62,6 +63,7 @@ function parseRoute(): Route {
   if (p === '/books' || p.startsWith('/books/')) return { name: 'books', path: p };
   if (p === '/search' || p === '/diagrams' || p.startsWith('/diagrams/')) return { name: 'search', path: p };
   if (p === '/settings' || p.startsWith('/settings/')) return { name: 'settings', path: p };
+  if (p === '/ar' || p.startsWith('/ar/')) return { name: 'desk', path: p };
   if (p === '/scan') return { name: 'capture' };
   if (p === '/app') return { name: 'app' };
   if (p === '/app/library') return { name: 'library' };
@@ -192,6 +194,7 @@ export function App() {
     case 'docs': return <DocsView />;
     case 'books': return <><BooksApp path={route.path} />{sheet}</>;
     case 'search': return <><SearchApp path={route.path} />{sheet}</>;
+    case 'desk': return <DeskApp path={route.path} />;
     case 'settings': return <SettingsView path={route.path} />;
     case 'story': return <StoryView id={route.id} />;
     case 'newStory': return shell('new', <NewStoryView />, 'Sign in to make stories come alive', 'Photos of a story in, a film you play with out. Free with a Google account.');
