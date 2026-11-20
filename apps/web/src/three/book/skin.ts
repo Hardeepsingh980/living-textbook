@@ -63,10 +63,11 @@ export function skinColors(look: BookLook, t: Theme): { spine: string; ink: stri
     const main = rgb(look.colors.main), dark = rgb(look.colors.dark), white = rgb(t.white);
     // the lettering is whichever of white and the cover's own dark colour reads better on the spine
     const ink = contrast(white, main) >= contrast(dark, main) ? t.white : look.colors.dark;
-    // the cover is mostly its light colour until the picture is there (a white title page stays nearly white)
-    return { spine: look.colors.main, ink, board: look.colors.dark, flat: mixRgb(rgb(look.colors.light), main, luminance(main) > 0.6 ? 0.5 : 0.12), patterned: false };
+    // until the picture is there the cover wears a wash of its own main colour (never a white block)
+    return { spine: look.colors.main, ink, board: look.colors.dark, flat: mixRgb(rgb(look.colors.light), main, luminance(main) > 0.6 ? 0.5 : 0.42), patterned: false };
   }
-  return { spine: pat.bg, ink: pat.ink, board: t.pencil, flat: mixRgb(rgb(t.white), rgb(pat.bg), 0.2), patterned: true };
+  // (before its cover comes, a book shows its subject's colour, never a white block)
+  return { spine: pat.bg, ink: pat.ink, board: t.pencil, flat: mixRgb(rgb(t.white), rgb(pat.bg), 0.62), patterned: true };
 }
 
 export type SkinInput = {

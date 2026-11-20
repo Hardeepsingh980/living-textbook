@@ -65,7 +65,7 @@ const stepAt = (s: number) => Math.min(STEPS.length - 1, Math.floor(((s - 1) / S
 const modelAt = (s: number) => ((s - 4) / SHOWN) * PARADE.length;
 const ANSWERED = 0.34;
 /** the stands-up part: up off the page, back down, the phone moves to the desk, up on the desk */
-const UP = [3.0, 3.3], DOWN = [3.42, 3.52], PAN = [3.48, 3.8], ON_DESK = [3.78, 3.95];
+const UP = [3.0, 3.3], DOWN = [3.44, 3.52], PAN = [3.46, 3.72], ON_DESK = [3.55, 3.72];
 
 function viewAt(s: number, answerLen: number): View {
   const beat = clamp(Math.floor(s), 0, BEATS.length - 1), p = s - beat;
@@ -261,17 +261,17 @@ export function Story({ scroller, onScan }: Props) {
       // the models: up off the page, back into it, then up on the desk; then the others take their turn
       let index = 0, grow = 0, up = 0;
       if (s < 4) {
-        if (s < PAN[0]! + 0.08) { grow = smooth(UP[0]!, UP[1]!, s) * (1 - smooth(DOWN[0]!, DOWN[1]!, s)); up = smooth(UP[0]! + 0.05, UP[1]! + 0.1, s) * (1 - smooth(DOWN[0]! - 0.04, DOWN[1]!, s)); }
+        if (s < PAN[0]! + 0.075) { grow = smooth(UP[0]!, UP[1]!, s) * (1 - smooth(DOWN[0]!, DOWN[1]!, s)); up = smooth(UP[0]! + 0.05, UP[1]! + 0.1, s) * (1 - smooth(DOWN[0]! - 0.04, DOWN[1]!, s)); }
         else { grow = backOut(smooth(ON_DESK[0]!, ON_DESK[1]!, s)) * (1 - smooth(3.9, 3.99, s)); up = 1; }
       } else {
         const k5 = modelAt(s), n = Math.min(PARADE.length - 1, Math.floor(k5)), local = k5 - n;
         index = 1 + n; up = 1;
-        grow = backOut(smooth(0, 0.22, local)) * (n === PARADE.length - 1 ? 1 : 1 - smooth(0.84, 0.99, local));
+        grow = backOut(smooth(0, 0.16, local)) * (n === PARADE.length - 1 ? 1 : 1 - smooth(0.9, 0.985, local));
       }
       spin += dt * 0.22;
       desk.current?.set({ index, grow, lift: up, yaw: (s - 3) * 1.7 + spin, awake: s > 2.75 && s < 5.05 });
       // the 3D window sits on the screen; it stays with the paper (the circuit) or with the desk (the models) as they move
-      const anchor = s < PAN[0]! + 0.08 ? [(OHM.figure[0] + OHM.figure[2]) / 2, (OHM.figure[1] + OHM.figure[3]) / 2] : [(DESK_SPOT[0] + DESK_SPOT[2]) / 2, (DESK_SPOT[1] + DESK_SPOT[3]) / 2 + 40];
+      const anchor = s < PAN[0]! + 0.075 ? [(OHM.figure[0] + OHM.figure[2]) / 2, (OHM.figure[1] + OHM.figure[3]) / 2] : [(DESK_SPOT[0] + DESK_SPOT[2]) / 2, (DESK_SPOT[1] + DESK_SPOT[3]) / 2 - 60];
       const ax = anchor[0]! * cam.k + cam.x - scr.cx, ay = anchor[1]! * cam.k + cam.y - scr.cy;
       if (deskHost.current) deskHost.current.style.transform = `translate3d(${(ax / pose.s).toFixed(1)}px, ${(ay / pose.s).toFixed(1)}px, 0)`;
       st.style.setProperty('--grow', clamp(grow).toFixed(3));
@@ -327,7 +327,7 @@ export function Story({ scroller, onScan }: Props) {
   const cur = steps[view.step] ?? STEPS[view.step]!;
   const model = MODELS[view.model]!;
   const plainModels = tier === 'plain' || !deskReady;
-  const chip = view.beat >= 3 ? (view.onDesk ? 'On the desk' : 'Off the page') : view.beat === 2 ? 'You asked' : found ? (view.beat === 0 ? '' : `Step ${view.step + 1} of ${steps.length}`) : 'Looking for a page';
+  const chip = view.beat >= 3 ? (view.onDesk ? model.title : 'Off the page') : view.beat === 2 ? 'You asked' : found ? (view.beat === 0 ? '' : `Step ${view.step + 1} of ${steps.length}`) : 'Looking for a page';
   const caption = view.beat <= 1 && found ? cur.say : '';
 
   return (
@@ -356,7 +356,6 @@ export function Story({ scroller, onScan }: Props) {
               <p className="st-bubble you">{QUESTION.slice(0, view.typed)}{view.phase === 'typing' && <span className="caret" />}</p>
               <p ref={answerEl} className="st-bubble tutor"><span className="st-bubble-room">{answer}</span><span className="st-bubble-ink">{view.phase === 'thinking' ? <span className="st-dots"><i /><i /><i /></span> : answer.slice(0, view.said)}</span></p>
             </div>
-            {view.beat >= 3 && <span key={model.id} className="postit ph-model-tag">{model.title}</span>}
           </Phone>
           <span className="st-cue"><Icon name="down" size={22} /> Scroll</span>
         </div>

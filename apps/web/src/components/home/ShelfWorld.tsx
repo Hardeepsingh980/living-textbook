@@ -10,12 +10,12 @@ import { World } from '../../views/books/world/World';
 
 /** What the homepage's scroll can do with the window: take a book of a class off its shelf, k from 0 to 1. */
 export type ShelfControl = { take(bookId: string | null, cls: number | null, k: number): void };
-type Props = { cls: number; tier: Tier; onClass(n: number): void; onReady(): void; onFail(): void; control?: RefObject<ShelfControl | null> };
+type Props = { cls: number; tier: Tier; onClass(n: number): void; onReady(): void; onFail(): void; control?: RefObject<ShelfControl | null>; early?: number[] };
 
 /** The school books' wing: the one arranged by class. */
 const schoolWing = (c: Catalog): Wing | undefined => planOf(c).find((w) => w.byClass && w.places.some((p) => p.cls && p.books.length));
 
-export default function ShelfWorld({ cls, tier, onClass, onReady, onFail, control }: Props) {
+export default function ShelfWorld({ cls, tier, onClass, onReady, onFail, control, early }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
   const [wing, setWing] = useState<Wing | undefined>(() => { const c = peekCatalog(); return c ? schoolWing(c) : undefined; });
@@ -41,6 +41,8 @@ export default function ShelfWorld({ cls, tier, onClass, onReady, onFail, contro
       });
     } catch (e) { console.warn('[home] the library window did not start; showing the drawn shelf', e); latest.current.onFail(); return; }
     world.current = w;
+    // the bookcases the scroll is going to walk to: their covers are asked for at once
+    for (const n of early ?? []) w.prefetchClass(n);
     if (control) control.current = { take: (id, c, k) => { if (world.current === w) w.scrubTake(id, c, k); } };
     return () => { w.dispose(); world.current = null; if (control) control.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -15,7 +15,7 @@ export type DeskView = {
   set(v: { index: number; grow: number; lift: number; yaw: number; awake: boolean }): void;
   dispose(): void;
 };
-type Loaded = { meta: DeskMeta; kit: Kit; model: DeskModel; state: DeskState; labels: Object3D[]; centre: Vector3; radius: number };
+type Loaded = { meta: DeskMeta; kit: Kit; model: DeskModel; state: DeskState; labels: Object3D[]; centre: Vector3; radius: number; foot: number; tall: number };
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -68,6 +68,17 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
         model.root.traverse((o) => { if (o.userData.billboard) labels.push(o); });
         // how much room it takes, at the step it is shown at (a label above it counts)
         const box = new Box3().setFromObject(model.root);
+        // the model's own body, without its labels: what the phone's screen is filled with
+        const body = new Box3(), part = new Box3();
+        model.root.traverse((o) => {
+          if (!(o as Mesh).isMesh) return;
+          for (let q: Object3D | null = o; q; q = q.parent) if (q.userData.billboard || !q.visible) return;
+          part.setFromObject(o, true); if (!part.isEmpty()) body.union(part);
+        });
+        const solid = body.isEmpty() ? box : body;
+        // (a round base turns without growing: the larger half-width is enough, with a little for corners)
+        const foot = Number.isFinite(solid.max.x) ? Math.max(meta.size * 0.15, 1.06 * Math.max(Math.abs(solid.min.x), Math.abs(solid.max.x), Math.abs(solid.min.z), Math.abs(solid.max.z))) : meta.size * 0.5;
+        const tall = Number.isFinite(solid.max.y) ? Math.max(meta.size * 0.1, solid.max.y - Math.max(0, solid.min.y)) : meta.size * 0.5;
         const centre = new Vector3(0, meta.size * 0.18, 0);
         let radius = meta.size * 0.62;
         if (!box.isEmpty() && Number.isFinite(box.max.y)) {
@@ -76,7 +87,7 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
           const wide = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z));
           radius = clamp(Math.hypot(wide, (box.max.y - box.min.y) / 2) * 1.02, meta.size * 0.4, meta.size * 1.3);
         }
-        return store(meta, { meta, kit, model, state, labels, centre, radius });
+        return store(meta, { meta, kit, model, state, labels, centre, radius, foot, tall });
       }).catch((e) => { console.warn('[home] a desk model did not load', meta.id, e); return null; });
       loading.set(meta.id, p);
     }
@@ -122,7 +133,7 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
       root.scale.set(Math.max(1e-3, g), Math.max(1e-3, g * lerp(0.03, 1, up)), Math.max(1e-3, g));
       root.rotation.y = want.yaw;
       // the view: from straight above (as the page was seen) to a little above the desk
-      const polar = lerp(0.06, 1.08, up), d = viewDistance(l.radius, camera);
+      const polar = lerp(0.06, 1.08, up), d = fitDistance(l, polar, camera);
       const c = l.centre.y * lerp(0.2, 1, up);
       look.set(0, c, 0);
       camera.position.set(Math.sin(polar) * d * 0.32, c + Math.cos(polar) * d, Math.sin(polar) * d * 0.95);
@@ -159,9 +170,13 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
   };
 }
 
-/** How far the eye stands from a model of this radius so that all of it is in the picture, whatever the window's shape. */
-function viewDistance(radius: number, camera: PerspectiveCamera) {
-  const half = (camera.fov * Math.PI) / 360;
-  const fit = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
-  return (radius * 1.08) / Math.sin(fit);
+/** How far the eye stands so that the model's body fills about three quarters of the window's width (its base included), and all of its height
+ *  (seen from this angle above the desk) stays inside the window: a tall model is framed by its height. */
+function fitDistance(l: Loaded, polar: number, camera: PerspectiveCamera) {
+  const tanV = Math.tan((camera.fov * Math.PI) / 360), tanH = tanV * camera.aspect;
+  const byWidth = l.foot / (tanH * 0.76);
+  // the height it shows from above at this angle: its own height leaning back, and its footprint's depth
+  const seen = l.tall * Math.sin(polar) + 2 * l.foot * Math.cos(polar) * 0.9 + l.foot * Math.sin(polar) * 0.5;
+  const byHeight = seen / 2 / (tanV * 0.8);
+  return Math.max(byWidth, byHeight, l.radius * 0.6);
 }

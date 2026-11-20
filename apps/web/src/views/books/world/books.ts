@@ -70,7 +70,7 @@ export class Shelves {
   canPaint = false;
   private rest = false;
 
-  constructor(private stage: Stage, private hall: HallPlan, frames: Matrix4[], private pictures: PictureLoader, private opts: { skinScale: number; maxSkins: number }) {
+  constructor(private stage: Stage, private hall: HallPlan, frames: Matrix4[], private pictures: PictureLoader, private opts: { skinScale: number; maxSkins: number; tinted?: boolean }) {
     this.skinScale = opts.skinScale;
     const pencil = rgb(stage.theme.pencil);
     const shadowBatch = new BoxBatch(stage.shared, { flat: true, shaded: false });
@@ -86,7 +86,8 @@ export class Shelves {
         const book = slot.book, dims = slot.dims, look = lookOf(book);
         const colors = skinColors(look, stage.theme);
         const ghost = look.state === 'soon';
-        const material = paperMaterial({ shared: stage.shared, map: null, edges: 'face', reveal: 0, sketch: 1, color: colors.flat, transparent: ghost, depthWrite: true });
+        // (in a window on the homepage a book waiting for its cover wears its subject's colour under the pencil strokes)
+        const material = paperMaterial({ shared: stage.shared, map: null, edges: 'face', reveal: 0, sketch: opts.tinted ? 0.3 : 1, color: colors.flat, transparent: ghost, depthWrite: true });
         if (ghost) material.uniforms.uOpacity!.value = 0.55;
         const mesh = new Mesh(closedBookGeometry(dims), material);
         // most books stand straight; now and then one is turned a little, as if someone put it back in a hurry
@@ -175,6 +176,11 @@ export class Shelves {
       const far = this.list.filter((p) => p.skin === 'ready' && near(p) > span * 1.6).sort((a, b) => near(b) - near(a));
       for (const p of far) { if (this.live <= this.opts.maxSkins * 0.8) break; this.drop(p); }
     }
+  }
+  /** Ask now for the covers of some books not yet near (the homepage's scroll is about to walk to their bookcase):
+   *  they are painted as soon as the reader gets there. */
+  prefetch(which: (p: Placement) => boolean) {
+    for (const p of this.list) if (p.skin === 'none' && which(p)) { p.skin = 'wanted'; this.fetch(p, 0); }
   }
   private covers = new Map<string, CanvasImageSource | null>();
   private fetch(p: Placement, priority: number) {

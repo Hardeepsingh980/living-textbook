@@ -210,7 +210,7 @@ export class World {
     this.stage.scene.add(this.scenery.group);
     const dpr = this.stage.size.dpr, bookPx = this.inPage ? (this.compact ? 54 : 76) : this.compact ? 88 : 108;
     const skinScale = clamp(Math.round(((bookPx * dpr) / 188) * 4) / 4, 0.75, this.stage.tier === 'full' ? 1.5 : 1);
-    this.shelves = new Shelves(this.stage, this.hall, this.scenery.frames, this.pictures, { skinScale, maxSkins: this.stage.tier === 'full' ? (this.compact ? 72 : 110) : 48 }); // about 0.4 MB of picture memory each on a phone
+    this.shelves = new Shelves(this.stage, this.hall, this.scenery.frames, this.pictures, { skinScale, maxSkins: this.stage.tier === 'full' ? (this.compact ? 72 : 110) : 48, tinted: this.inPage }); // about 0.4 MB of picture memory each on a phone
     this.shelves.onChange = () => this.ev.onFrame?.();
     this.shelves.canPaint = this.lettered;
     this.stage.scene.add(this.shelves.group);
@@ -704,6 +704,8 @@ export class World {
     if (p.seg !== this.current || this.cam.zoom > 0.01) { const f = this.frames.get(p.seg.index)!; this.setCurrent(p.seg); this.cam = { angle: this.cam.angle + turn(this.cam.angle, p.seg.angle), dist: f.dist, y: this.cam.y, zoom: 0 }; }
     this.hero.take(p, onLand, onEnd);
   }
+  /** The covers of a class's bookcase are asked for now, before the reader walks there. */
+  prefetchClass(cls: number) { this.shelves.prefetch((p) => p.place.cls === cls); }
   /** The homepage's scroll takes a book off the shelf of a class: k from 0 (on its shelf) to 1 (open, the reader inside
    *  its first page). Nothing plays by itself: the same k always shows the same picture. */
   scrubTake(bookId: string | null, cls: number | null, k: number) {

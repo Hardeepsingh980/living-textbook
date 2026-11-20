@@ -21,6 +21,8 @@ export type LessonPage = {
   figure: readonly [number, number, number, number];
   /** what the tag on the page says (the book, its class, the printed page number) */
   tag: string;
+  /** the same, short enough for the phone's screen */
+  short?: string;
   /** what the page is about, for words beside the picture and for screen readers */
   about: string;
 };

@@ -133,7 +133,7 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
 
   const beat = on < 0 ? 0 : on < 2 ? 1 : 2;
   const page = on >= 0 ? LIST[on]! : null;
-  const chip = !page ? 'Looking for a page' : alive[on] ? page.tag : 'Found a page';
+  const chip = !page ? 'Looking for a page' : alive[on] ? page.short ?? page.tag : 'Found a page';
 
   if (still) {
     return (

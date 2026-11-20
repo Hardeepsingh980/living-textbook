@@ -48,7 +48,7 @@ export function Library({ scroller, lessons }: { scroller: RefObject<HTMLElement
   const bigText = useA11y((st) => st.profile.textScale >= 1.4);
   const live = (tier === 'full' || tier === 'light') && motionOK && !bigText;
   const run = useRef<HTMLDivElement>(null);
-  const near = useNear(run, scroller, live, 0.6, 1.6);
+  const near = useNear(run, scroller, live, 1.2, 1.8);
   const [part, setPart] = useState(0);
   const [awake, setAwake] = useState(false);
   const [inside, setInside] = useState(false); // the run fills the screen (the lesson draws only then)
@@ -175,7 +175,7 @@ export function Library({ scroller, lessons }: { scroller: RefObject<HTMLElement
             <div ref={shelfBox} className="lr-shelf" aria-hidden="true">
               {near && (
                 <Suspense fallback={null}>
-                  <ShelfWorld cls={cls} tier={tier as 'full' | 'light'} onClass={setCls} onReady={() => setReady(true)} onFail={fail} control={control} />
+                  <ShelfWorld cls={cls} tier={tier as 'full' | 'light'} onClass={setCls} onReady={() => setReady(true)} onFail={fail} control={control} early={[TAKE.cls, ...TOUR.slice(1)]} />
                 </Suspense>
               )}
             </div>
