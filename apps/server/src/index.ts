@@ -31,7 +31,7 @@ import { createJob, runJob, heal, retryJob } from './jobs.js';
 import { createStoryJob } from './story/job.js';
 import { matchPage } from './story/pages.js';
 import { mountDeveloperPlatform } from './devapi.js';
-import { library, mountLibrary } from './library/routes.js';
+import { library, lessonsReady, mountLibrary } from './library/routes.js';
 import { engine as searchEngine, mountSearch } from './search/routes.js';
 import { mountSeo, pageHtml } from './seo.js';
 import { mountProfile } from './profile.js'; // onboarding: the reader's class and role
@@ -78,11 +78,13 @@ app.use('/api/*', cors());
 // Read-only, and never set on Cloud Run.
 const liveOrigin = process.env.STORE !== 'cloud' ? (process.env.API_FALLBACK || '').replace(/\/+$/, '') : '';
 if (liveOrigin) {
-  const fromLive = /^\/api\/(showcase$|experiences\/[^/]+(\/quiz)?$|files\/|stories\/[^/]+$)/;
+  // the library (its list, pages, covers and figures) too, so the homepage and the shelves can be worked on without it
+  const fromLive = /^\/api\/(showcase$|experiences\/[^/]+(\/quiz)?$|files\/|stories\/[^/]+$|books(\/|$)|lib\/files\/|figures(\/|$))/;
+  const alwaysLive = /^\/api\/(showcase|books|figures)(\/|$)/; // these answer here with an empty list, not a 404
   app.use('/api/*', async (c, next) => {
     await next();
     if (c.req.method !== 'GET' || !fromLive.test(c.req.path)) return;
-    if (c.res.status !== 404 && c.req.path !== '/api/showcase') return;
+    if (c.res.status !== 404 && !alwaysLive.test(c.req.path)) return;
     try {
       const range = c.req.header('range');
       const r = await fetch(`${liveOrigin}${c.req.path}${new URL(c.req.url).search}`, { headers: range ? { range } : {} });
@@ -208,7 +210,7 @@ app.get('/api/experiences/:id/quiz', async (c) => {
 });
 
 /** The homepage's living samples, and a text preview of the tutor about one of them. */
-app.get('/api/showcase', async (c) => c.json(await showcase()));
+app.get('/api/showcase', async (c) => c.json({ ...(await showcase()), lessons: lessonsReady() }));
 app.post('/api/showcase/ask', async (c) => {
   const body = await c.req.json().catch(() => ({} as any));
   // trust and safety: the child-safe check on the reader's question, before it reaches the model (see guard.ts)

@@ -56,6 +56,22 @@ export const pageMatcher = new PageMatcher({
   image: async (id) => { const at = readPageId(id); return at ? library.pageImage(at.bookId, at.chapter, at.n) : null; },
   text: async (id) => { const at = readPageId(id); return at ? library.pageText(at.bookId, at.chapter, at.n) : null; },
 });
+/** How many library pages have their lesson ready, over every book on the shelves (the homepage shows it). Counted at
+ *  most every six hours, in the background: until the first count is done the answer is undefined. */
+let lessonTally: { at: number; n?: number; busy: boolean } = { at: 0, busy: false };
+export function lessonsReady(): number | undefined {
+  if (!lessonTally.busy && Date.now() - lessonTally.at > 6 * 3600_000) {
+    lessonTally.busy = true;
+    void (async () => {
+      const books = (await library.catalog()).books.filter((b) => b.ready);
+      let n = 0;
+      for (const b of books) n += (await pageLessons.ofBook(b.id).catch(() => new Map())).size;
+      lessonTally = { at: Date.now(), n, busy: false };
+    })().catch(() => { lessonTally = { ...lessonTally, at: Date.now() - 5 * 3600_000, busy: false }; }); // try again in an hour
+  }
+  return lessonTally.n;
+}
+
 /** What the scanner gets for a page it recognised. */
 export type PageMatchView = { pageId: string; bookId: string; chapter: number; n: number; title: string; bookTitle: string; printed?: string; lessonId?: string; imageUrl: string; w: number; h: number; score: number; yes: number };
 const matchHits = new Map<string, number[]>();
