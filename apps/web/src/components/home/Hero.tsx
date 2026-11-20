@@ -53,7 +53,6 @@ export function Hero({ audience, onAudience, onMain, onScan, onPhoto, tryNote, s
           <span className="hm-alive">alive<MarkerUnderline /></span><span className="hm-bang">!</span>
         </h1>
         <p key={audience} className="hm-lede hm-swap">{copy.lede}</p>
-        <p className="hm-for"><Icon name="school" size={18} /> For classes 1 to 12. NCERT books or any printed page.</p>
       </div>
       <div className="hm-hero-actions">
         <button type="button" className="primary big" onClick={onMain}><Icon name={copy.mainIcon} size={26} /> {copy.main}</button>
