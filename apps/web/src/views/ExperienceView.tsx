@@ -27,6 +27,7 @@ import { storyFromLesson } from '../lib/stories';
 import { getJob } from '../lib/api';
 import { OFFLINE, UNREACHABLE } from '../lib/net';
 import { navigate } from '../lib/nav';
+import { deskFor } from '../desk/catalog';
 import { lessonOrigin } from '../lib/books';
 import { getA11y, useA11y, announce } from '../lib/a11y';
 import { A11yButton } from '../components/A11yButton';
@@ -726,6 +727,9 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   // a lesson opened from a page of the library goes back to that page
   const bookPage = embed ? null : lessonOrigin(experienceId);
   const goBack = () => { if (bookPage) { useStore.getState().reset(); navigate(bookPage); } else onBack(); };
+  // a library page whose idea we also have as a 3D model: a way to put that model on the desk
+  const pageAt = bookPage ? /^\/books\/([^/]+)\/(\d+)\/(\d+)/.exec(bookPage) : null;
+  const desk = pageAt ? deskFor(undefined, `${pageAt[1]}-${pageAt[2]!.padStart(2, '0')}-${pageAt[3]!.padStart(3, '0')}`) : undefined;
   const sliders = scene?.interactions.filter((i) => i.type === 'slider') ?? [];
   const fitTransform = `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})`;
   const working = !revealed && status !== 'error';
@@ -766,6 +770,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         {!PRESENT && <button className="round small" onClick={() => setMuted(!muted)} aria-label="Sound" aria-pressed={!muted} title={muted ? 'Sound is off' : 'Sound is on'}><Icon name={muted ? 'soundOff' : 'sound'} size={20} /></button>}
         {!PRESENT && !REVIEW && <A11yButton />}
         {!PRESENT && !reader && revealed && signInAvailable && <button className="pill save-pill wide-only" onClick={() => { void signIn().catch(() => {}); }} title="Sign in with Google to keep this page and your progress"><Icon name="check" size={16} />Save</button>}
+        {!PRESENT && desk && revealed && <button className="round small" onClick={() => { useStore.getState().reset(); navigate(`/ar/${desk.id}`); }} aria-label={`See it in 3D, on your desk: ${desk.title}`} title="See it in 3D, on your desk"><Icon name="shapes" size={22} /></button>}
         {!PRESENT && experienceId && revealed && <button className="round small report-button" onClick={() => setReportOpen(true)} aria-label="Report a mistake" title="Report a mistake"><Icon name="flag" size={20} /></button>}
         {!PRESENT && <button className={`round small spark-button ${theatreOpen ? 'on' : ''}`} onClick={() => setTheatre(!theatreOpen)} aria-label="How it was made" title="How it was made"><GeminiSpark state={spark} size={22} /></button>}
         <ValidationStatus compact />

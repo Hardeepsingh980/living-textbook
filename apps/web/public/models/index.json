@@ -1,0 +1,100 @@
+[
+ {
+  "id": "seasons",
+  "title": "Why we have seasons",
+  "blurb": "The Earth goes round the Sun on a tilted axis. See which half leans to the Sun in June and in December.",
+  "subject": "Geography",
+  "level": "Class 6"
+ },
+ {
+  "id": "moon-phases",
+  "title": "Phases of the Moon",
+  "blurb": "The Moon goes round the Earth with one half always lit by the Sun. See why we see a crescent, a half Moon and a full Moon.",
+  "subject": "Astronomy",
+  "level": "Class 8"
+ },
+ {
+  "id": "circuit",
+  "title": "A circuit and Ohm's law",
+  "blurb": "Cells push electrons round a loop through a resistor and two meters. Add cells and see the volts and the amperes rise together.",
+  "subject": "Physics",
+  "level": "Class 10"
+ },
+ {
+  "id": "magnet",
+  "title": "The field of a bar magnet",
+  "blurb": "A bar magnet with its field lines on every side of it, not only flat on paper. Beads run along the lines and compass needles turn to follow them.",
+  "subject": "Physics",
+  "level": "Class 10"
+ },
+ {
+  "id": "atom",
+  "title": "Inside an atom",
+  "blurb": "Protons and neutrons sit in the nucleus and electrons go round it in shells. Pick an element and watch the shells fill.",
+  "subject": "Chemistry",
+  "level": "Class 9"
+ },
+ {
+  "id": "water-cycle",
+  "title": "The water cycle",
+  "blurb": "A small sea, a hill, a river and a cloud. Watch water rise from the sea, gather in the cloud, fall as rain and run back to the sea.",
+  "subject": "Geography",
+  "level": "Class 7"
+ },
+ {
+  "id": "projectile",
+  "title": "The path of a thrown ball",
+  "blurb": "A launcher throws a ball over the desk. Two arrows on the ball show its sideways velocity, which stays the same, and its up-and-down velocity, which changes.",
+  "subject": "Physics",
+  "level": "Class 11"
+ },
+ {
+  "id": "prism",
+  "title": "Light through a prism",
+  "blurb": "A narrow beam of white light goes through a glass prism and comes out as a band of seven colours on a screen.",
+  "subject": "Physics",
+  "level": "Class 10"
+ },
+ {
+  "id": "dna",
+  "title": "The DNA double helix",
+  "blurb": "Two strands wind round each other like a twisted ladder. See how the bases pair, and how the helix unzips to be copied.",
+  "subject": "Biology",
+  "level": "Class 12"
+ },
+ {
+  "id": "earth-layers",
+  "title": "Inside our Earth",
+  "blurb": "A globe with a slice cut out turns on your desk. See the crust, the mantle, the outer core and the inner core, one inside the other.",
+  "subject": "Geography",
+  "level": "Class 7"
+ },
+ {
+  "id": "cone-volume",
+  "title": "Volume of a cone",
+  "blurb": "A cone and a cylinder have the same base and height. Pour sand from the cone three times and the cylinder is full.",
+  "subject": "Mathematics",
+  "level": "Class 9"
+ },
+ {
+  "id": "em-wave",
+  "title": "An electromagnetic wave",
+  "blurb": "A wave of light moves along a rod. Red arrows are its electric field, swinging up and down; blue arrows are its magnetic field, swinging side to side.",
+  "subject": "Physics",
+  "level": "Class 12"
+ },
+ {
+  "id": "salt-crystal",
+  "title": "Inside a grain of salt",
+  "blurb": "Sodium ions and chloride ions sit in turn on a cube grid. See the six neighbours of one ion and watch the crystal grow.",
+  "subject": "Chemistry",
+  "level": "Class 9"
+ },
+ {
+  "id": "heart",
+  "title": "Double circulation",
+  "blurb": "A beating heart with four chambers, the lungs above it and the body below. Follow the blood round its two loops.",
+  "subject": "Biology",
+  "level": "Class 10"
+ }
+]

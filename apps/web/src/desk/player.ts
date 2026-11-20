@@ -163,7 +163,7 @@ export class DeskPlayer {
   /** the first look: from the front, a little from above, the whole model in the free part of the window */
   home() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight), f = this.free(w, h);
-    const half = Math.tan((this.camera.fov * Math.PI) / 360), r = this.radius * (this.opts.alone ? 0.84 : 1);
+    const half = Math.tan((this.camera.fov * Math.PI) / 360), r = this.radius * (this.opts.alone ? 0.93 : 1);
     const d = r / Math.sin(Math.atan(Math.min(half * f.fh, half * (w / h) * f.fw)));
     this.controls.target.copy(this.centre);
     this.camera.position.set(0.29, 0.4, 0.87).normalize().multiplyScalar(d).add(this.controls.target);
