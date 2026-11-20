@@ -96,8 +96,11 @@ export class PageLesson {
   volts = 6;
 
   constructor(private canvas: HTMLCanvasElement, private opts: { lesson: string; image: string; resolution: number; maxFps: number; onAlive(): void; onFail(): void }) {
+    // a browser short of memory (Safari) can take the graphics context away: the page then stays as printed
+    canvas.addEventListener('webglcontextlost', this.lost);
     void this.start();
   }
+  private lost = (e: Event) => { e.preventDefault(); if (this.gone) return; this.dispose(); this.opts.onFail(); };
 
   private async start() {
     try {
@@ -154,6 +157,7 @@ export class PageLesson {
 
   dispose() {
     this.gone = true; this.ready = false;
+    this.canvas.removeEventListener('webglcontextlost', this.lost);
     clearTimeout(this.replay);
     this.r?.destroy(); this.r = null;
   }

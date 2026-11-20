@@ -35,7 +35,8 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
   renderer.setClearColor(0x000000, 0);
   // a phone draws no shadow map: fewer shaders to make when the model first shows, and less to draw each frame
   renderer.shadowMap.enabled = !light;
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); opts.onLost(); });
+  // (a context given back on purpose, when the window is let go, is not a failure)
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!gone) opts.onLost(); });
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 0.01, 30);
