@@ -92,6 +92,17 @@ export class Hero {
     this.state = 'held'; this.time = this.tl.duration; this.seen++;
     this.apply();
   }
+  /** Show the journey of taking `p` at a share of it, from 0 (on its shelf) to 1 (open, the reader inside its first
+   *  page), without playing it: the homepage's scroll moves it. A null book, or 0, puts the book back at once. */
+  pose(p: Placement | null, k: number) {
+    if (!p || k <= 0) { if (this.book) this.release(); return; }
+    if (this.busy) this.finish();
+    if (this.book !== p) { if (this.book) this.release(); this.prepare(p); }
+    this.state = 'held'; this.onLand = this.onEnd = null;
+    this.time = clamp(k, 0, 1) * this.tl.duration;
+    this.apply();
+    this.host.stage.loop.invalidate();
+  }
   /** Put the book back where it was. */
   putBack(onEnd?: () => void) {
     if (!this.book || this.state === 'idle') { onEnd?.(); return; }

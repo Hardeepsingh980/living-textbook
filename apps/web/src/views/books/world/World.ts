@@ -704,6 +704,20 @@ export class World {
     if (p.seg !== this.current || this.cam.zoom > 0.01) { const f = this.frames.get(p.seg.index)!; this.setCurrent(p.seg); this.cam = { angle: this.cam.angle + turn(this.cam.angle, p.seg.angle), dist: f.dist, y: this.cam.y, zoom: 0 }; }
     this.hero.take(p, onLand, onEnd);
   }
+  /** The homepage's scroll takes a book off the shelf of a class: k from 0 (on its shelf) to 1 (open, the reader inside
+   *  its first page). Nothing plays by itself: the same k always shows the same picture. */
+  scrubTake(bookId: string | null, cls: number | null, k: number) {
+    const p = bookId ? this.shelves.list.find((q) => q.book.id === bookId && (cls === null || q.place.cls === cls)) ?? null : null;
+    if (!p || k <= 0) { if (this.hero.book) { this.hero.pose(null, 0); this.settle(); this.stage.loop.invalidate(); } return; }
+    if (this.hero.book !== p) {
+      this.intro?.finish(); this.setHover(null); this.sway.tx = this.sway.ty = this.sway.x = this.sway.y = 0;
+      this.stopCamera();
+      const f = this.frames.get(p.seg.index)!;
+      this.setCurrent(p.seg); this.setView('case');
+      this.cam = { angle: this.cam.angle + turn(this.cam.angle, p.seg.angle), dist: f.dist, y: this.yFor(p, f), zoom: 0 };
+    }
+    this.hero.pose(p, k);
+  }
   /** The reader comes back from a book's page: the book is in their hands, open, and goes back to its shelf. */
   bringBack(id: string | null, onEnd?: () => void) {
     const p = id ? this.shelves.byId.get(id) : null;

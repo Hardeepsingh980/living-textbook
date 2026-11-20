@@ -1,19 +1,21 @@
 // A small live piece of the library on the homepage: the real hall of views/books (the same World, the same books
 // and covers), seen through a window. A sideways drag turns to the next class's bookcase, a vertical swipe scrolls
-// the page, and a book leads to that class's shelves. Loaded with lazy() only when the section is near the screen.
-import { useEffect, useRef, useState } from 'react';
+// the page, and a book leads to that class's shelves. The homepage's scroll can also take a book off a shelf (control). Loaded with lazy() only when the section is near the screen.
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { getCatalog, peekCatalog, type Catalog } from '../../lib/books';
 import { navigate } from '../../lib/nav';
 import { rememberTier, type Tier } from '../../three/support';
 import { planOf, type Wing } from '../../views/books/plan';
 import { World } from '../../views/books/world/World';
 
-type Props = { cls: number; tier: Tier; onClass(n: number): void; onReady(): void; onFail(): void };
+/** What the homepage's scroll can do with the window: take a book of a class off its shelf, k from 0 to 1. */
+export type ShelfControl = { take(bookId: string | null, cls: number | null, k: number): void };
+type Props = { cls: number; tier: Tier; onClass(n: number): void; onReady(): void; onFail(): void; control?: RefObject<ShelfControl | null> };
 
 /** The school books' wing: the one arranged by class. */
 const schoolWing = (c: Catalog): Wing | undefined => planOf(c).find((w) => w.byClass && w.places.some((p) => p.cls && p.books.length));
 
-export default function ShelfWorld({ cls, tier, onClass, onReady, onFail }: Props) {
+export default function ShelfWorld({ cls, tier, onClass, onReady, onFail, control }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
   const [wing, setWing] = useState<Wing | undefined>(() => { const c = peekCatalog(); return c ? schoolWing(c) : undefined; });
@@ -39,7 +41,8 @@ export default function ShelfWorld({ cls, tier, onClass, onReady, onFail }: Prop
       });
     } catch (e) { console.warn('[home] the library window did not start; showing the drawn shelf', e); latest.current.onFail(); return; }
     world.current = w;
-    return () => { w.dispose(); world.current = null; };
+    if (control) control.current = { take: (id, c, k) => { if (world.current === w) w.scrubTake(id, c, k); } };
+    return () => { w.dispose(); world.current = null; if (control) control.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wing, tier]);
 

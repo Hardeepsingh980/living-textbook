@@ -1,7 +1,7 @@
-// The homepage after its story (loaded on its own, after the first picture is up): the camera on your own book, the
+// The homepage after its story (loaded on its own, after the first picture is up): any book under the phone, the
 // library, the search, every learner, stories, teachers, trust, and the last call.
 import { useEffect, type RefObject } from 'react';
-import { OnYourBook } from './OnYourBook';
+import { AnyBook } from './AnyBook';
 import { Library } from './Library';
 import { SearchDemo } from './SearchDemo';
 import { Learners } from './Learners';
@@ -21,7 +21,7 @@ export default function HomeMore({ scroller, show, onScan, onPhoto, tryNote }: P
   }, [scroller]);
   return (
     <>
-      <OnYourBook />
+      <AnyBook scroller={scroller} />
       <Library scroller={scroller} lessons={show.lessons} />
       <SearchDemo />
       <Learners />

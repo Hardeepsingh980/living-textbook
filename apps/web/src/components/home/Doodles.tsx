@@ -15,14 +15,3 @@ export function MarkerUnderline() {
 export function Tick({ className = '' }: { className?: string }) {
   return <svg className={`hm-tick ${className}`} viewBox="0 0 24 24" aria-hidden="true"><path pathLength={1} d="M4 13 C 6 15, 8 17, 9.5 19 C 12 13, 16 8, 21 4" /></svg>;
 }
-
-/** The corners a camera draws around the page it has found. */
-export function Finder() {
-  return (
-    <svg className="hm-finder" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      {['M2 22 L2 2 L22 2', 'M78 2 L98 2 L98 22', 'M98 78 L98 98 L78 98', 'M22 98 L2 98 L2 78'].map((d) => (
-        <g key={d}><path className="under" pathLength={1} d={d} /><path className="over" pathLength={1} d={d} /></g>
-      ))}
-    </svg>
-  );
-}

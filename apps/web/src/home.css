@@ -236,29 +236,37 @@
   .st.is-still .st-hero .st-hero-copy { align-self: center; }
 }
 
-/* ---------- on your own book: the camera over the printed page ---------- */
-.hm-book { display: grid; gap: var(--space-6); align-items: center; overflow-x: clip; } /* the photos peeking out of the pile stay on the screen */
-@media (min-width: 900px) { .hm-book { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.hm-book-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-.hm-book-steps li { display: flex; align-items: center; gap: var(--space-3); font-size: 20px; }
-.hm-book-steps b { flex: none; width: 40px; height: 40px; display: grid; place-items: center; background: var(--postit); border: 2.5px solid var(--pencil); border-radius: var(--rough-circle); font-family: var(--font-head); font-size: 20px; box-shadow: var(--shadow-sm); }
-.hm-stack { display: grid; justify-items: center; gap: var(--space-4); width: 100%; }
-.hm-stack-cards { position: relative; width: min(78vw, 320px); aspect-ratio: 9 / 16; margin: var(--space-3) 0 var(--space-4); }
-.hm-photo { position: absolute; inset: 0; margin: 0; background: var(--white); border: 3px solid var(--pencil); border-radius: var(--wobbly-md); padding: 10px 10px 14px; box-shadow: var(--shadow-lg); transition: transform 500ms var(--ease-out); }
-.hm-photo.pos-0 { z-index: 3; transform: rotate(-2deg); }
-.hm-photo.pos-1 { z-index: 2; transform: translate(22px, 10px) rotate(5deg); cursor: pointer; }
-.hm-photo.pos-2 { z-index: 1; transform: translate(-20px, 16px) rotate(-7deg); cursor: pointer; }
-.hm-photo-pic { position: relative; height: 100%; overflow: hidden; border-radius: 6px; background: var(--paper-deep); }
-.hm-photo-pic .clip { height: 100%; object-fit: cover; }
-.hm-photo figcaption { position: absolute; left: 14px; bottom: 24px; z-index: 4; transform: rotate(-3deg); }
-.hm-photo:not(.pos-0) figcaption, .hm-photo:not(.pos-0) .tape { visibility: hidden; }
-.hm-finder { position: absolute; inset: 14% 12% 26%; width: 76%; height: 60%; overflow: visible; z-index: 3; pointer-events: none; }
-.hm-finder path { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.hm-finder .under { stroke: var(--white); stroke-width: 7; opacity: 0.8; }
-.hm-finder .over { stroke: var(--marker); }
-.hm-stack-nav { display: flex; align-items: center; gap: var(--space-3); }
-.hm-stack-nav .secondary.small { min-height: 44px; }
-.hm-stack .fineprint { max-width: 36ch; text-align: center; }
+/* ---------- any book: the phone passes over three real pages of three books (components/home/AnyBook.tsx) ---------- */
+.hm-any { position: relative; height: 420svh; }
+.ab-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.ab-view { position: absolute; inset: 0; pointer-events: none; }
+.ab-under { left: -12px; right: -24px; }
+.ab-live { position: absolute; inset: 0; }
+.ab-live:not(.is-found) .lw-found, .ab-live:not(.is-found) .lw-found-note { opacity: 0; }
+.ab-live.is-found .lw-found { opacity: 1; }
+.ab-live.is-found .lw-found-note { opacity: 1; }
+.ab-live .lw-canvas { opacity: 0; transition: opacity 600ms var(--ease-out); }
+.ab-live.is-alive.is-found .lw-canvas { opacity: 1; }
+.ab-mic { position: absolute; right: 12px; top: 46px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; background: var(--marker); color: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-sm); box-shadow: 2px 2px 0 0 var(--pencil); font-family: var(--font-head); font-weight: 700; font-size: 16px; }
+/* the words: a card at the bottom of a phone's screen, a column on the left of a computer's */
+.ab-card { position: absolute; left: 10px; right: 10px; bottom: calc(10px + var(--safe-bottom)); max-width: 560px; margin: 0 auto; padding: var(--space-4); background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); }
+.ab-words { display: grid; gap: var(--space-2); justify-items: start; }
+.ab-words h2 { font-size: clamp(28px, 7.4vw, 50px); line-height: 1.05; }
+.ab-line { font-size: 18px; color: var(--pencil-soft); }
+.ab-beats { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: 6px; width: 100%; }
+.ab-beats li { display: flex; align-items: center; gap: var(--space-3); font-size: 19px; padding: 3px 8px; border: 2px solid transparent; border-radius: var(--wobbly-sm); color: var(--pencil-soft); }
+.ab-beats b { flex: none; width: 34px; height: 34px; display: grid; place-items: center; background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--rough-circle); font-family: var(--font-head); font-size: 18px; color: var(--pencil); }
+.ab-beats li.is-on { background: var(--postit); border-color: var(--pencil); color: var(--pencil); font-family: var(--font-head); font-weight: 700; }
+.ab-beats li.is-done b { background: var(--postit); }
+@media (max-height: 700px) and (max-width: 899px) { .ab-card { padding: var(--space-3); } .ab-line { display: none; } .ab-words h2 { font-size: 26px; } }
+@media (min-width: 900px) {
+  .ab-card { left: max(24px, calc((100% - 1280px) / 2)); right: auto; top: 50%; bottom: auto; width: min(460px, 40%); transform: translateY(-50%); margin: 0; padding: var(--space-5); box-shadow: var(--shadow-lg); }
+  .ab-line { font-size: 20px; }
+}
+/* still: the three pages as pictures beside the words */
+.hm-any.is-still { display: grid; gap: var(--space-6); }
+.ab-stills { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+@media (min-width: 760px) { .ab-stills { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* ---------- the library ---------- */
 .hm-numbers { list-style: none; margin: 0 0 var(--space-6); padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
@@ -268,9 +276,33 @@
 .hm-numbers li:nth-child(2) { background: var(--postit); }
 .hm-numbers b { font-family: var(--font-head); font-size: clamp(34px, 5vw, 52px); line-height: 1.05; font-variant-numeric: tabular-nums; }
 .hm-numbers li > span:last-child { font-size: 17px; color: var(--pencil-soft); line-height: 1.25; }
-.hm-shelf3d { position: relative; min-width: 0; height: clamp(340px, 92vw, 520px); border: 3px solid var(--pencil); border-radius: var(--wobbly-md); overflow: hidden; background: var(--paper-deep); box-shadow: var(--shadow-lg); }
+.hm-library-top { padding-bottom: 0; }
+.hm-library-top .hm-numbers { margin-bottom: var(--space-4); }
+/* the run: the 3D library in a window, the book taken and opened, then its page on the desk under the phone */
+.lr { position: relative; height: 460svh; }
+.lr-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; --to-desk: 0; }
+.lr-shelf, .lr-desk { position: absolute; left: 10px; top: 74px; width: calc(100% - 20px); height: 60svh; border: 3px solid var(--pencil); border-radius: var(--wobbly-md); overflow: hidden; box-shadow: var(--shadow-lg); }
+.lr-shelf { background: var(--paper-deep); opacity: calc(1 - var(--to-desk)); }
+.lr-desk { background: var(--desk); opacity: var(--to-desk); visibility: visible; }
 .hm-shelf3d-canvas { position: absolute; inset: 0; opacity: 0; transition: opacity 400ms var(--ease-out); }
-.hm-shelf3d.is-ready .hm-shelf3d-canvas { opacity: 1; }
+.lr-stage.is-ready .hm-shelf3d-canvas { opacity: 1; }
+.lr-card { position: absolute; left: 10px; right: 10px; bottom: calc(10px + var(--safe-bottom)); max-width: 560px; margin: 0 auto; padding: var(--space-4); background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); }
+.lr-says { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); counter-reset: say; }
+.lr-says li { display: grid; gap: 2px; padding: 4px 10px; border: 2px solid transparent; border-radius: var(--wobbly-sm); }
+.lr-says b { font-family: var(--font-head); font-size: 22px; line-height: 1.15; }
+.lr-says span { font-size: 17px; color: var(--pencil-soft); }
+.lr-says li.is-on { background: var(--postit); border-color: var(--pencil); }
+/* on a phone only the part being shown is written out */
+.lr-card .lr-says li:not(.is-on) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lr-card .lr-says li.is-on b { font-size: 26px; }
+@media (min-width: 900px) {
+  .lr-card { left: max(24px, calc((100% - 1280px) / 2)); right: auto; top: 50%; bottom: auto; width: min(460px, 40%); transform: translateY(-50%); margin: 0; padding: var(--space-5); box-shadow: var(--shadow-lg); }
+  .lr-card .lr-says li:not(.is-on) { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
+  .lr-card .lr-says li:not(.is-on) span { display: none; }
+  .lr-card .lr-says li:not(.is-on) b { color: var(--pencil-soft); font-size: 20px; }
+}
+.hm-library-still { display: grid; gap: var(--space-5); padding-top: 0; }
+.lr-says.is-still li { border-color: var(--pencil); background: var(--white); }
 .hm-covers { position: relative; padding: var(--space-4) var(--space-3) 0; }
 .hm-covers ul { list-style: none; margin: 0; padding: 0 var(--space-2); display: flex; gap: var(--space-3); overflow-x: auto; align-items: flex-end; scrollbar-width: none; }
 .hm-covers ul::-webkit-scrollbar { display: none; }
@@ -399,8 +431,6 @@
   :root:not([data-motion="reduced"]) .st-dots i + i { animation-delay: 160ms; }
   :root:not([data-motion="reduced"]) .st-dots i + i + i { animation-delay: 320ms; }
   :root:not([data-motion="reduced"]) .st-steps li.is-on, :root:not([data-motion="reduced"]) .st-models li.is-on { animation: hm-rise 380ms var(--ease-out) both; }
-  :root:not([data-motion="reduced"]) .hm-finder path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: hm-draw 700ms var(--ease-out) 900ms forwards; }
-  :root:not([data-motion="reduced"]) .hm-finder .over { animation-delay: 1300ms; }
   :root:not([data-motion="reduced"]) .hm-search-heard { transition: opacity 300ms var(--ease-out); }
   :root:not([data-motion="reduced"]) .hm-found li { animation: hm-rise 420ms var(--ease-out) both; }
   :root:not([data-motion="reduced"]) .hm-found li + li { animation-delay: 120ms; }
