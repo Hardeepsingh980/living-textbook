@@ -1,7 +1,6 @@
 // "On your desk": ideas from the books as 3D models that stand on a real desk and move. The tiles are real models on
 // the site; a tap opens one.
 import type { CSSProperties } from 'react';
-import { Icon } from '../Icon';
 import { DESK, deskPoster } from '../../desk/catalog';
 
 export function DeskModels() {
@@ -20,7 +19,6 @@ export function DeskModels() {
             <a className="hm-story" href={`/ar/${m.id}`}>
               <span className="hm-story-pic">
                 <img src={deskPoster(m.id)} alt="" loading="lazy" decoding="async" width={320} height={240} />
-                <span className="hm-story-play" aria-hidden="true"><Icon name="shapes" size={22} /></span>
               </span>
               <b>{m.title}</b>
               <span className="muted">{m.subject}, {m.level}</span>

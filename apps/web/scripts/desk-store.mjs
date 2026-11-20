@@ -14,6 +14,8 @@ import path from 'node:path';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const require = createRequire(path.resolve(here, '../../server/package.json'));
 const { chromium } = require('playwright');
+const sharp = require('sharp');
+const PAPER = '#fdfbf7';
 const [base, ...only] = process.argv.slice(2);
 if (!base) { console.error('usage: node desk-store.mjs <base url> [id ...]'); process.exit(1); }
 const out = path.resolve(here, '../public/models');
@@ -22,7 +24,7 @@ const has = (tool) => { try { execFileSync('which', [tool], { stdio: 'ignore' })
 const checker = has('usdchecker');
 
 const browser = await chromium.launch({ args: ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
-const ctx = await browser.newContext({ viewport: { width: 960, height: 720 }, deviceScaleFactor: 1 });
+const ctx = await browser.newContext({ viewport: { width: 960, height: 720 }, deviceScaleFactor: 2 });
 const first = await ctx.newPage();
 await first.goto(`${base}/ar`, { waitUntil: 'domcontentloaded' });
 await first.waitForFunction(() => Array.isArray(window.__deskList), null, { timeout: 30000 });
@@ -42,7 +44,13 @@ for (const m of list) {
   if (!ok) { console.log(`FAIL ${m.id}: the model did not start ${notes.join(' | ')}`); bad++; await page.close(); continue; }
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(3200); // the step's motion has settled
-  await page.screenshot({ path: path.join(out, `${m.id}.jpg`), type: 'jpeg', quality: 86 });
+  // the picture: the model alone on plain paper, cut close to the model, then set in a 4:3 frame with a margin
+  const shot = await page.screenshot({ type: 'png' });
+  const cut = await sharp(shot).trim({ background: PAPER, threshold: 14 }).toBuffer({ resolveWithObject: true });
+  const W = 960, H = 720, room = 0.86;
+  const fit = await sharp(cut.data).resize({ width: Math.round(W * room), height: Math.round(H * room), fit: 'inside', withoutEnlargement: false }).toBuffer({ resolveWithObject: true });
+  const left = Math.round((W - fit.info.width) / 2), top = Math.round((H - fit.info.height) / 2);
+  await sharp({ create: { width: W, height: H, channels: 3, background: PAPER } }).composite([{ input: fit.data, left, top }]).jpeg({ quality: 86 }).toFile(path.join(out, `${m.id}.jpg`));
   const b64 = await page.evaluate(() => window.__deskUsdz()).catch((e) => { notes.push(String(e).slice(0, 200)); return ''; });
   await page.close();
   if (!b64) { console.log(`FAIL ${m.id}: no file for Apple's AR viewer ${notes.join(' | ')}`); bad++; continue; }
