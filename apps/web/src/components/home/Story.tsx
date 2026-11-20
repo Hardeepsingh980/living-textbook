@@ -193,7 +193,8 @@ export function Story({ scroller, onScan }: Props) {
     const readArea = (forDesk = false) => wide
       ? { x: sideX(), y: 88, w: W - sideX() - Math.max(24, (W - 1280) / 2), h: H - 88 - 28 }
       : { x: 10, y: 70, w: W - 20, h: Math.max(200, (forDesk ? deskBottom : pageBottom) - 70) };
-    const heroArea = () => wide ? readArea() : { x: 14, y: heroBottom + 10, w: W - 28, h: Math.max(200, H - heroBottom - 22) };
+    // (leaning back on the desk, its lower edge comes forward: on a computer it is given room for that)
+    const heroArea = () => wide ? { ...readArea(), y: 104, h: H - 104 - 76 } : { x: -4, y: heroBottom + 4, w: W + 8, h: Math.max(200, H - heroBottom - 14) };
 
     const apply = (s: number, dt: number) => {
       const r = readArea(), h0 = heroArea();
