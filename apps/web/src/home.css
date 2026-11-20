@@ -82,56 +82,93 @@
 @media (max-width: 340px) { .hm-top .wordmark { font-size: 0; } }
 
 /* ---------- the story: one page on a stage that stays while the words scroll past ---------- */
+.hm { --desk: color-mix(in srgb, var(--paper-deep) 50%, var(--paper)); }
+/* (until the first page's picture has come, a tiny copy of it, 244 bytes, stands in: its shapes are there at once) */
+.lw-ohm .lw-print { background: var(--white) url("data:image/webp;base64,UklGRuwAAABXRUJQVlA4IOAAAADwBwCdASooADcAPxFysVEsJqSisBgKqYAiCWNmVW1lRx2uQupASpiAGkc4SZKSIxs2wKBp4fzxTzbn3cXRTFuNn5ENnRvLQAAA/vNr+SwFutFZpexuDiHdb3nVa8TrQ/6Jk/Xq1g4sUbmMXiKZ1af6oWfaPXyS1ur56d6Q26p3FWmkxdcB742tSSk6XndlKFhsFRwwrldR5ISJ7w6V/fTkIFWIjY/iWByqwHAM0rkdH918tAh96tdzl4dPTrSoYDSMaHETdowd8L5curjioM3AnSexnEZ0gz09MOVOh1gAAA==") center / 100% 100% no-repeat; }
 .st { position: relative; --side: max(24px, calc((100% - 1280px) / 2)); --col: min(460px, 40%); }
 .st-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; pointer-events: none; }
-/* the page: 1000 x 1363 units, placed and scaled by the story (Story.tsx); until then, small in the middle */
-.st-page { position: absolute; left: 0; top: 0; width: 1000px; height: 1363px; transform-origin: 0 0; transform: translate(-200px, 80px) scale(0.3); will-change: transform; }
-/* (until the page's picture has come, a tiny copy of it, 244 bytes, stands in: the shapes of the page are there at once) */
-.st-sheet { position: absolute; inset: 0; background: var(--white) url("data:image/webp;base64,UklGRuwAAABXRUJQVlA4IOAAAADwBwCdASooADcAPxFysVEsJqSisBgKqYAiCWNmVW1lRx2uQupASpiAGkc4SZKSIxs2wKBp4fzxTzbn3cXRTFuNn5ENnRvLQAAA/vNr+SwFutFZpexuDiHdb3nVa8TrQ/6Jk/Xq1g4sUbmMXiKZ1af6oWfaPXyS1ur56d6Q26p3FWmkxdcB742tSSk6XndlKFhsFRwwrldR5ISJ7w6V/fTkIFWIjY/iWByqwHAM0rkdH918tAh96tdzl4dPTrSoYDSMaHETdowd8L5curjioM3AnSexnEZ0gz09MOVOh1gAAA==") center / 100% 100% no-repeat; border: 5px solid var(--pencil); border-radius: 10px; box-shadow: 18px 20px 0 0 var(--pencil); transform-origin: 50% 92%; }
-.st-sheet::before, .st-sheet::after { content: ""; position: absolute; top: -30px; width: 210px; height: 60px; background: color-mix(in srgb, var(--pencil) 15%, transparent); border-left: 4px dashed color-mix(in srgb, var(--white) 70%, transparent); border-right: 4px dashed color-mix(in srgb, var(--white) 70%, transparent); z-index: 3; }
-.st-sheet::before { left: 40px; transform: rotate(-5deg); }
-.st-sheet::after { right: 40px; transform: rotate(4deg); }
-.st-print, .st-live { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 6px; }
-.st-live { opacity: 0; transition: opacity 700ms var(--ease-out); }
-.st-stage.is-alive .st-live { opacity: 1; }
-.st-found { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: max(0.35, var(--hero, 1)); }
-.st-found path { fill: none; stroke: var(--marker); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
-.st-found-note { position: absolute; left: 486px; top: 512px; font-size: 40px; padding: 4px 20px; border-width: 4px; box-shadow: 6px 6px 0 0 var(--pencil); transform: rotate(-4deg); opacity: var(--hero, 1); }
-.st-page-tag { position: absolute; left: 14px; top: 46px; font-size: 42px; padding: 6px 22px; border-width: 4px; box-shadow: 6px 6px 0 0 var(--pencil); transform: rotate(-5deg); opacity: var(--hero, 1); z-index: 4; }
-.st-caption { position: absolute; left: 36px; right: 36px; bottom: 40px; z-index: 4; display: flex; gap: 14px; align-items: flex-start; padding: 18px 26px; background: var(--white); border: 4px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: 8px 8px 0 0 var(--pencil); font-size: 40px; line-height: 1.3; opacity: var(--hero, 1); }
-.st-caption-who { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--postit); border: 3px solid var(--pencil); border-radius: var(--wobbly-sm); font-family: var(--font-head); font-weight: 700; }
-.st-caption-who svg { width: 34px; height: 34px; }
+/* ---------- the desk, the book and the phone (components/home/phone.tsx): drawn, placed by transforms only ---------- */
+/* the world: page units from its top-left corner; a story or a part moves it with its camera (until then, small) */
+.lw { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; transform: translate(-60px, 300px) scale(0.42); will-change: transform; color: var(--pencil); }
+/* the desk: a wide drawn table top, its edge above the book, with a faint grain */
+.lw-desk { position: absolute; left: -3200px; top: -420px; width: 8400px; height: 4600px; background-color: var(--desk); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='240'%3E%3Cg fill='none' stroke='%232d2d2d' stroke-opacity='.09' stroke-width='5' stroke-linecap='round'%3E%3Cpath d='M0 40 C 200 22, 420 58, 900 34'/%3E%3Cpath d='M60 128 C 300 112, 560 150, 860 118'/%3E%3Cpath d='M0 204 C 260 190, 520 222, 900 200'/%3E%3C/g%3E%3C/svg%3E"); background-size: 900px 240px; border: 10px solid var(--pencil); border-radius: 46px; }
+.lw-things { position: absolute; left: 1000px; top: 0; overflow: visible; }
+/* the open book: the printed page on the right, a drawn page on the left, pages under them */
+.lw-book { position: absolute; left: 0; top: 0; }
+.lw-under { position: absolute; left: -1000px; right: -26px; top: 6px; bottom: -30px; background: var(--paper-deep); border: 7px solid var(--pencil); border-radius: 18px 22px 26px 18px; box-shadow: 26px 30px 0 0 color-mix(in srgb, var(--pencil) 16%, transparent); }
+.lw-left { position: absolute; left: -980px; top: 0; width: 980px; height: 100%; display: flex; flex-direction: column; gap: 34px; padding: 120px 110px; background: linear-gradient(90deg, var(--white) 80%, color-mix(in srgb, var(--pencil) 14%, var(--white))); border: 6px solid var(--pencil); border-right-width: 3px; border-radius: 14px 4px 4px 14px; }
+.lw-left i { display: block; height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--pencil) 13%, transparent); }
+.lw-left i:nth-child(4n) { width: 62%; } .lw-left i:nth-child(5) { margin-top: 40px; width: 40%; height: 26px; }
+.lw-print { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--white); border: 6px solid var(--pencil); border-left-width: 3px; border-radius: 4px 14px 14px 4px; }
+.lw-gutter { position: absolute; left: 0; top: 0; bottom: 0; width: 60px; background: linear-gradient(90deg, color-mix(in srgb, var(--pencil) 22%, transparent), transparent); pointer-events: none; }
+.lw-tag { position: absolute; left: 40px; bottom: -40px; font-size: 40px; padding: 6px 22px; border-width: 4px; box-shadow: 6px 6px 0 0 var(--pencil); transform: rotate(-3deg); white-space: nowrap; }
+/* the live page: only inside the phone's screen */
+.lw-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 700ms var(--ease-out); }
+.is-alive.is-found .lw-canvas { opacity: 1; }
+.lw-found { position: absolute; overflow: visible; opacity: 0; }
+.lw-found path { fill: none; stroke: var(--marker); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
+.lw-found-note { position: absolute; font-size: 38px; padding: 4px 18px; border-width: 4px; box-shadow: 5px 5px 0 0 var(--pencil); transform: rotate(-3deg); opacity: 0; }
+.is-found .lw-found { opacity: 1; }
+.is-found .lw-found-note { opacity: calc(var(--hero, 1) * 1.6 - 0.6); }
 
-/* the question and the answer, over the reading place */
-.st-talk { position: absolute; left: 14px; right: 14px; top: 76px; height: calc(60svh - 84px); display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; gap: 10px; }
-.st-bubble { max-width: min(92%, 440px); padding: 10px 16px; background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); font-size: 19px; line-height: 1.35; opacity: 0; transform: translateY(10px) scale(0.98); transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out); }
-.st-bubble.you { align-self: flex-start; max-width: 62%; min-height: 50px; background: var(--postit); font-family: var(--font-head); font-weight: 700; font-size: 22px; transform-origin: 0 0; }
-.st-bubble.tutor { align-self: flex-start; display: grid; }
+/* the phone: drawn in the site's ink, a little above the desk (its shadow falls on the paper) */
+.ph-drift { position: absolute; left: 0; top: 0; }
+.ph { position: absolute; left: 0; top: 0; width: 260px; height: 525px; transform-origin: 0 0; transform: translate(-400px, 0); will-change: transform; background: var(--white); border: 5px solid var(--pencil); border-radius: 44px; box-shadow: 16px 20px 0 0 color-mix(in srgb, var(--pencil) 22%, transparent); }
+.ph-dot { position: absolute; left: 50%; top: calc(var(--by, 26px) / 2 - 8px); width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--pencil); }
+.ph-button { position: absolute; right: -11px; top: 22%; width: 7px; height: 64px; background: var(--pencil); border-radius: 0 6px 6px 0; }
+.ph-screen { position: absolute; left: calc(var(--bx, 12px) - 5px); top: calc(var(--by, 26px) - 5px); width: var(--sw, 226px); height: var(--sh, 480px); overflow: hidden; border: 3px solid var(--pencil); border-radius: 28px; background: var(--desk); isolation: isolate; }
+.ph-undrift { position: absolute; left: -3px; top: -3px; }
+/* "through the camera": a soft edge round the picture, as a camera's view has */
+.ph-glass { position: absolute; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 22px 2px color-mix(in srgb, var(--pencil) 24%, transparent); border-radius: 25px; }
+.ph-chip { position: absolute; left: 10px; top: 10px; z-index: 5; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 2px 10px; background: var(--white); color: var(--pencil); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); font-family: var(--font-head); font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; }
+.ph-chip .live-dot { flex: none; width: 8px; height: 8px; }
+.ph-caption { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5; display: grid; gap: 4px; margin: 0; padding: 8px 10px; background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: 3px 3px 0 0 var(--pencil); font-size: 16px; line-height: 1.3; }
+.ph-caption-who { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; background: var(--postit); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); font-family: var(--font-head); font-weight: 700; font-size: 14px; }
+.ph-model-tag { position: absolute; left: 10px; bottom: 12px; z-index: 5; font-size: 17px; transform: rotate(-2deg); max-width: calc(100% - 20px); overflow: hidden; }
+
+/* the question and the answer, on the phone's screen: the question at the top, the answer at the bottom */
+.ph-talk { position: absolute; inset: 46px 8px 8px; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; gap: 8px; pointer-events: none; }
+.st-bubble { max-width: 100%; margin: 0; padding: 8px 12px; background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: 3px 3px 0 0 var(--pencil); font-size: 16px; line-height: 1.3; opacity: 0; transform: translateY(10px) scale(0.98); transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out); }
+.st-bubble.you { align-self: flex-end; max-width: 86%; min-height: 40px; background: var(--postit); font-family: var(--font-head); font-weight: 700; font-size: 18px; transform-origin: 100% 0; }
+.st-bubble.tutor { align-self: stretch; display: grid; }
 .st-bubble-room, .st-bubble-ink { grid-area: 1 / 1; }
 .st-bubble-room { visibility: hidden; }
-.st-talk.phase-typing .you, .st-talk.phase-thinking .you, .st-talk.phase-answer .you, .st-talk.phase-thinking .tutor, .st-talk.phase-answer .tutor { opacity: 1; transform: none; }
+.ph-talk.phase-typing .you, .ph-talk.phase-thinking .you, .ph-talk.phase-answer .you, .ph-talk.phase-thinking .tutor, .ph-talk.phase-answer .tutor { opacity: 1; transform: none; }
 .st-dots { display: inline-flex; gap: 8px; align-items: center; height: 1.3em; }
 .st-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--pencil-soft); }
 
-/* the desk models: their 3D window, or their stored pictures */
-.st-desk { position: absolute; left: 0; top: 70px; width: 100%; height: 50svh; opacity: var(--desk, 0); }
-.st-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; opacity: 0; transform: scale(0.94); transition: opacity 450ms var(--ease-out), transform 450ms var(--ease-out); }
-.st-poster.is-on { opacity: 1; transform: none; }
-.st-model-tag { position: absolute; left: 16px; top: 78px; font-size: 20px; transform: rotate(-2deg); }
-.st-cue { position: absolute; left: 50%; bottom: calc(10px + var(--safe-bottom)); translate: -50% 0; display: none; align-items: center; gap: 4px; padding: 2px 12px; background: var(--white); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); font-family: var(--font-head); font-weight: 700; font-size: 17px; opacity: calc(var(--hero, 1) * 2 - 1); }
+/* the desk models, inside the phone: their 3D window (it stays with the paper or the desk), or their stored pictures */
+.st-desk3d { position: absolute; left: 0; top: 0; z-index: 2; opacity: var(--d3, 0); will-change: transform; }
+.st-poster { position: absolute; left: 6%; top: 18%; width: 88%; height: 64%; object-fit: contain; mix-blend-mode: multiply; opacity: 0; transform: scale(0.94); transition: opacity 450ms var(--ease-out), transform 450ms var(--ease-out); }
+.st-poster.is-on { opacity: min(1, calc(var(--grow, 0) * 2)); transform: none; }
+.st-cue { position: absolute; left: 50%; bottom: calc(10px + var(--safe-bottom)); translate: -50% 0; display: none; align-items: center; gap: 4px; padding: 2px 12px; background: var(--white); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); font-family: var(--font-head); font-weight: 700; font-size: 17px; opacity: calc(var(--hero, 1) * 2 - 1); z-index: 6; }
+
+/* the same idea as one still picture: the page, the phone over its figure, the figure marked on the screen */
+.sl { position: relative; margin: 0; max-width: 520px; width: 100%; justify-self: center; }
+.sl-page { display: block; width: 100%; height: auto; border: 3px solid var(--pencil); border-radius: 6px; box-shadow: var(--shadow); background: var(--white); }
+.sl-phone { position: absolute; background: var(--white); border: 4px solid var(--pencil); border-radius: 13% / 6.5%; box-shadow: 10px 12px 0 0 color-mix(in srgb, var(--pencil) 22%, transparent); }
+.sl-screen { position: absolute; overflow: hidden; border: 2px solid var(--pencil); border-radius: 9% / 4.5%; background: var(--white); }
+.sl-screen img { position: absolute; max-width: none; }
+.sl-screen svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sl-screen rect { fill: none; stroke: var(--marker); stroke-width: 7; }
+.sl-screen .ph-chip { font-size: 13px; }
 
 /* the words: real sections that scroll over the stage */
 .st-beats { position: relative; margin-top: -100svh; }
 .st-beat { position: relative; min-height: calc(var(--len, 1) * 100svh); display: flex; flex-direction: column; justify-content: flex-start; padding: 0 10px calc(10px + var(--safe-bottom)); pointer-events: none; }
 .st-beat > * { pointer-events: auto; }
-.st-hero { justify-content: flex-start; padding: var(--space-4) var(--space-4) 0; }
-.st-hero-copy { display: grid; gap: var(--space-2); justify-items: start; max-width: 620px; }
-.st-hero h1 { font-size: clamp(40px, 11vw, 84px); line-height: 1.02; }
+.st-hero { justify-content: flex-start; padding: 0; }
+/* on a phone the headline has its own strip of paper above the desk */
+.st-hero-copy { position: relative; z-index: 1; padding: var(--space-3) var(--space-4) var(--space-3); background: var(--paper); border-bottom: 3px solid var(--pencil); box-shadow: 0 5px 0 0 color-mix(in srgb, var(--pencil) 12%, transparent); }
+.st-hero-copy { display: grid; gap: var(--space-2); justify-items: start; }
+.st-hero-copy > * { max-width: 620px; }
+.st-hero h1 { font-size: clamp(31px, 8.6vw, 84px); line-height: 1.05; }
+.st-kicker { justify-self: start; font-size: 15px; padding: 1px 10px; transform: rotate(-2deg); }
 .st-alive { position: relative; display: inline-block; color: var(--pencil); }
 .hm-underline { position: absolute; left: -3%; bottom: -0.08em; width: 106%; height: 0.3em; overflow: visible; }
 .hm-underline path { fill: none; stroke: var(--marker); stroke-width: 7; stroke-linecap: round; }
 .hm-underline path + path { opacity: 0.55; stroke-width: 5; }
-.st-lede { font-size: clamp(19px, 2.2vw, 24px); color: var(--pencil-soft); max-width: 34ch; }
+.st-lede { font-size: clamp(17px, 2.2vw, 24px); line-height: 1.3; color: var(--pencil-soft); max-width: 34ch; }
 .st-hero-actions { display: none; flex-wrap: wrap; gap: var(--space-3) var(--space-4); align-items: center; margin-top: var(--space-3); }
 .st-card { position: sticky; top: calc(100svh - var(--card-h, 300px) - 10px - var(--safe-bottom)); width: 100%; max-width: 560px; margin: 0 auto; display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-4); background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); }
 .st-card h2 { font-size: clamp(26px, 7vw, 44px); line-height: 1.08; }
@@ -164,6 +201,7 @@
   /* a card rests in the middle of the screen: it starts lower, so it never shows under the part before it */
   .st-beat:not(.st-hero) { padding-top: 45svh; }
   .st-hero { width: calc(var(--side) + var(--col) + 130px); }
+  .st-hero-copy { margin-left: calc(-1 * var(--space-5)); padding: var(--space-5); background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow-lg); }
   .st-hero h1 { font-size: clamp(56px, 5.2vw, 80px); }
   .st-hero-actions { display: flex; }
   .st-card { position: sticky; top: 50svh; transform: translateY(-50%); margin: 0; padding: var(--space-5); box-shadow: var(--shadow-lg); }
@@ -174,10 +212,8 @@
   .st:not(.is-still) .st-models li:not(.is-on) { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; padding: 0 10px; }
   .st:not(.is-still) .st-models li:not(.is-on) span { display: none; }
   .st:not(.is-still) .st-models li:not(.is-on) b { color: var(--pencil-soft); font-size: 18px; }
-  .st-talk { left: calc(var(--side) + var(--col) + 40px); right: var(--side); top: 104px; height: calc(100svh - 150px); }
-  .st-bubble { font-size: 21px; }
-  .st-bubble.you { font-size: 25px; }
-  .st-model-tag { left: calc(var(--side) + var(--col) + 40px); top: 96px; font-size: 22px; }
+  .st-bubble { font-size: 17px; }
+  .ph-caption { font-size: 17px; }
 }
 
 /* the story as still pictures (less motion): the same words, each part with its picture */
@@ -347,14 +383,18 @@
   :root:not([data-motion="reduced"]) .st-hero-copy { animation: hm-rise 600ms var(--ease-out) both; }
   :root:not([data-motion="reduced"]) .hm-underline path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: hm-draw 800ms var(--ease-out) 350ms forwards; }
   :root:not([data-motion="reduced"]) .hm-underline path + path { animation-delay: 700ms; }
-  :root:not([data-motion="reduced"]) .st-sheet { animation: hm-land 800ms var(--ease-out) backwards; }
-  :root:not([data-motion="reduced"]) .st-found path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: hm-draw 1100ms var(--ease-inout) 450ms forwards; }
-  :root:not([data-motion="reduced"]) .st-found-note { animation: hm-drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) 1300ms backwards; }
-  :root:not([data-motion="reduced"]) .st-page-tag { animation: hm-drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) 200ms backwards; }
-  :root:not([data-motion="reduced"]) .st-caption { animation: hm-rise 500ms var(--ease-out) 1700ms backwards; }
-  :root:not([data-motion="reduced"]) .st-caption-line { animation: hm-rise 420ms var(--ease-out) both; }
+  /* a hand is never still: the phone drifts a little, and the page in its screen stays glued to the paper (the
+     same movement, the other way); the camera's marks close in on the figure it found */
+  :root:not([data-motion="reduced"]) .ph-drift { animation: ph-drift 7s var(--ease-inout) 1.4s infinite; }
+  :root:not([data-motion="reduced"]) .ph-undrift { animation: ph-undrift 7s var(--ease-inout) 1.4s infinite; }
+  :root:not([data-motion="reduced"]) .lw-tag { animation: hm-drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) 200ms backwards; }
+  :root:not([data-motion="reduced"]) .is-found .lw-found path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: hm-draw 500ms var(--ease-out) forwards; }
+  :root:not([data-motion="reduced"]) .is-found .lw-found-note { animation: hm-drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) 250ms backwards; }
+  :root:not([data-motion="reduced"]) .ph-chip { animation: hm-rise 300ms var(--ease-out) both; }
+  :root:not([data-motion="reduced"]) .ph-caption { animation: hm-rise 420ms var(--ease-out) both; }
+  :root:not([data-motion="reduced"]) .ph-caption-line { animation: hm-rise 420ms var(--ease-out) both; }
   :root:not([data-motion="reduced"]) .st-cue svg { animation: bob 1.6s var(--ease-inout) infinite; }
-  :root:not([data-motion="reduced"]) .st-model-tag { animation: hm-drop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+  :root:not([data-motion="reduced"]) .ph-model-tag { animation: hm-drop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
   :root:not([data-motion="reduced"]) .st-dots i { animation: pulse 1s var(--ease-inout) infinite; }
   :root:not([data-motion="reduced"]) .st-dots i + i { animation-delay: 160ms; }
   :root:not([data-motion="reduced"]) .st-dots i + i + i { animation-delay: 320ms; }
@@ -369,6 +409,8 @@
   :root:not([data-motion="reduced"]) .hm-trust .hm-note-tick path { animation: hm-draw 600ms var(--ease-out) 400ms forwards; }
 }
 @keyframes hm-draw { to { stroke-dashoffset: 0; } }
+@keyframes ph-drift { 0%, 100% { translate: 0 0; } 30% { translate: 5px -4px; } 62% { translate: -4px 3px; } }
+@keyframes ph-undrift { 0%, 100% { translate: 0 0; } 30% { translate: -5px 4px; } 62% { translate: 4px -3px; } }
 @keyframes hm-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes hm-land { from { opacity: 0; translate: 0 40px; } to { opacity: 1; translate: 0 0; } }
 @keyframes hm-drop { from { opacity: 0; translate: 0 -30px; rotate: -10deg; } to { opacity: 1; translate: 0 0; rotate: 0deg; } }

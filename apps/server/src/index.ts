@@ -91,7 +91,12 @@ if (liveOrigin) {
       if (!r.ok) return;
       const headers: Record<string, string> = {};
       for (const h of ['content-type', 'cache-control', 'content-range', 'accept-ranges']) { const v = r.headers.get(h); if (v) headers[h] = v; }
-      c.res = new Response(await r.arrayBuffer(), { status: r.status, headers });
+      // (fetch has already unpacked the live answer. Setting c.res copies the local answer's headers onto the new one,
+      // and the local answer may be gzip (the catalogue is): its Content-Encoding and Content-Length would then
+      // describe a body that is no longer there. Clearing c.res first drops them.)
+      const body = await r.arrayBuffer();
+      c.res = undefined;
+      c.res = new Response(body, { status: r.status, headers });
     } catch { /* the local answer stands */ }
   });
   console.log(`[dev] what is not found here is read from ${liveOrigin}`);
