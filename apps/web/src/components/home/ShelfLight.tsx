@@ -23,6 +23,8 @@ export function ShelfLight({ books, tour, take, walk, taking, page, control }: {
   const strip = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLDivElement>(null);
   const flap = useRef<HTMLDivElement>(null);
+  const face = useRef<HTMLImageElement>(null);
+  const inside = useRef<HTMLSpanElement>(null);
   const slot = useRef<HTMLLIElement>(null);
   const groups = useRef<(HTMLDivElement | null)[]>([]);
   const geo = useRef({ W: 1, H: 1, centres: [] as number[], slot: { x: 0, y: 0, w: 1, h: 1 }, big: { x: 0, y: 0, w: 1, h: 1 } });
@@ -76,6 +78,11 @@ export function ShelfLight({ books, tour, take, walk, taking, page, control }: {
     hb.classList.toggle('is-out', k > 0);
     slot.current?.classList.toggle('is-gone', k > 0);
     fl.style.transform = `rotateY(${(-172 * open).toFixed(2)}deg)`;
+    // which side of the cover is seen is set here, not left to backface-visibility (Safari flattens this 3D and would
+    // show the inside in front)
+    const past = open > 0.52;
+    if (face.current) face.current.style.visibility = past ? 'hidden' : '';
+    if (inside.current) inside.current.style.visibility = past ? '' : 'hidden';
   };
   useImperativeHandle(control, () => ({ set, measure }));
   useLayoutEffect(() => { measure(); }, [books.length]);
@@ -101,8 +108,8 @@ export function ShelfLight({ books, tour, take, walk, taking, page, control }: {
       <div ref={hero} className="sl2-book">
         <img className="sl2-page" src={page.image} alt="" width={page.w} height={page.h} loading="lazy" decoding="async" draggable={false} />
         <div ref={flap} className="sl2-flap">
-          {taken && <img className="sl2-cover" src={shelfCover(taken)} alt="" width={160} height={220} decoding="async" draggable={false} />}
-          <span className="sl2-inside" />
+          {taken && <img ref={face} className="sl2-cover" src={shelfCover(taken)} alt="" width={160} height={220} decoding="async" draggable={false} />}
+          <span ref={inside} className="sl2-inside" style={{ visibility: 'hidden' }} />
         </div>
       </div>
     </div>
