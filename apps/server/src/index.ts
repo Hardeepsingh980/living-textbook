@@ -477,6 +477,12 @@ if (fs.existsSync(webDist)) {
       await done.catch(() => packed.delete(`/assets/${name}`));
     }
   })();
+  // the desk models' files for Apple's AR viewer: it opens a .usdz only when the file is sent as one
+  app.get('/models/:name{[a-z0-9-]+\\.usdz}', (c) => {
+    const file = path.join(webDist, 'models', c.req.param('name'));
+    if (!fs.existsSync(file)) return c.text('not found', 404);
+    return c.body(new Uint8Array(fs.readFileSync(file)), 200, { 'Content-Type': 'model/vnd.usdz+zip', 'Cache-Control': 'public, max-age=3600' });
+  });
   app.use('/assets/*', serveStatic({ root: rel }));
   app.use('/*', serveStatic({ root: rel }));
   app.get('/embed/*', async (c) => {

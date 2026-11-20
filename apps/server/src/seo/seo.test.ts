@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { escHtml, escXml, jsonForScript, plain } from './escape.js';
 import type { BookFacts, ChapterFacts, Facts, LessonFacts, StoryFacts } from './data.js';
 import { describe, splitPath, canonicalOrigin, cardPath } from './meta.js';
+import { setDeskModels } from './desk.js';
 import { headTags, inject } from './head.js';
 import { robotsTxt, sitemapXml, resetSitemap, urlset, PER_FILE } from './sitemap.js';
 import { cardSpecFor, renderCard } from './cards.js';
@@ -394,5 +395,24 @@ group('books that are not school books', () => {
     const r = await cardSpecFor('d/openstax-physics-01-001-f1.jpg', f);
     expect(r?.spec.pictureNote).toBe(open.credit);
     expect(r?.spec.tag).toMatch(/High school/);
+  });
+});
+
+group('the desk models (/ar)', () => {
+  const none: Facts = { catalog: async () => ({ books: [] }) } as unknown as Facts;
+  beforeEach(() => setDeskModels([{ id: 'seasons', title: 'Why we have seasons', blurb: 'The Earth goes round the Sun on a tilted axis.', subject: 'Geography', level: 'Class 6' }]));
+  afterEach(() => setDeskModels(null));
+
+  it('the gallery and a model have their own title, description and picture, and may be indexed', async () => {
+    const all = await describe('/ar', ORIGIN, none);
+    expect(all).toMatchObject({ status: 200, index: true, canonical: `${ORIGIN}/ar` });
+    const one = await describe('/ar/seasons', ORIGIN, none);
+    expect(one).toMatchObject({ status: 200, index: true, canonical: `${ORIGIN}/ar/seasons`, image: `${ORIGIN}/models/seasons.jpg` });
+    expect(one.title).toContain('Why we have seasons');
+    expect(one.description).toContain('tilted axis');
+  });
+
+  it('an unknown model is not found, and so is anything under a model', async () => {
+    for (const p of ['/ar/nope', '/ar/seasons/more', '/ar/%3Cscript%3E']) expect((await describe(p, ORIGIN, none)).status, p).toBe(404);
   });
 });
