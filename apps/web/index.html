@@ -20,6 +20,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Noto+Sans+Devanagari:wght@400;700&family=Noto+Serif:wght@400;700&family=Noto+Serif+Devanagari:wght@400;700&display=swap" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Noto+Sans+Devanagari:wght@400;700&family=Noto+Serif:wght@400;700&family=Noto+Serif+Devanagari:wght@400;700&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Noto+Sans+Devanagari:wght@400;700&family=Noto+Serif:wght@400;700&family=Noto+Serif+Devanagari:wght@400;700&display=swap" /></noscript>
+  <!-- the homepage's first picture (a page of a book, then its lesson) is asked for at once, before the app's code runs;
+       the app's own code still comes first -->
+  <script>
+    if (location.pathname === '/') for (const [href, as] of [['/home/ohm-page-1000.webp', 'image'], ['/api/experiences/3a05e32b-86b0-4c1b-8de3-23ff38a7aa1c', 'fetch']]) {
+      const l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.href = href; if (as === 'fetch') { l.crossOrigin = 'anonymous'; l.fetchPriority = 'low'; } document.head.appendChild(l);
+    }
+  </script>
 </head>
 <body>
   <div id="root"></div>

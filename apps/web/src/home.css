@@ -86,7 +86,8 @@
 .st-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; pointer-events: none; }
 /* the page: 1000 x 1363 units, placed and scaled by the story (Story.tsx); until then, small in the middle */
 .st-page { position: absolute; left: 0; top: 0; width: 1000px; height: 1363px; transform-origin: 0 0; transform: translate(-200px, 80px) scale(0.3); will-change: transform; }
-.st-sheet { position: absolute; inset: 0; background: var(--white); border: 5px solid var(--pencil); border-radius: 10px; box-shadow: 18px 20px 0 0 var(--pencil); transform-origin: 50% 92%; }
+/* (until the page's picture has come, a tiny copy of it, 244 bytes, stands in: the shapes of the page are there at once) */
+.st-sheet { position: absolute; inset: 0; background: var(--white) url("data:image/webp;base64,UklGRuwAAABXRUJQVlA4IOAAAADwBwCdASooADcAPxFysVEsJqSisBgKqYAiCWNmVW1lRx2uQupASpiAGkc4SZKSIxs2wKBp4fzxTzbn3cXRTFuNn5ENnRvLQAAA/vNr+SwFutFZpexuDiHdb3nVa8TrQ/6Jk/Xq1g4sUbmMXiKZ1af6oWfaPXyS1ur56d6Q26p3FWmkxdcB742tSSk6XndlKFhsFRwwrldR5ISJ7w6V/fTkIFWIjY/iWByqwHAM0rkdH918tAh96tdzl4dPTrSoYDSMaHETdowd8L5curjioM3AnSexnEZ0gz09MOVOh1gAAA==") center / 100% 100% no-repeat; border: 5px solid var(--pencil); border-radius: 10px; box-shadow: 18px 20px 0 0 var(--pencil); transform-origin: 50% 92%; }
 .st-sheet::before, .st-sheet::after { content: ""; position: absolute; top: -30px; width: 210px; height: 60px; background: color-mix(in srgb, var(--pencil) 15%, transparent); border-left: 4px dashed color-mix(in srgb, var(--white) 70%, transparent); border-right: 4px dashed color-mix(in srgb, var(--white) 70%, transparent); z-index: 3; }
 .st-sheet::before { left: 40px; transform: rotate(-5deg); }
 .st-sheet::after { right: 40px; transform: rotate(4deg); }

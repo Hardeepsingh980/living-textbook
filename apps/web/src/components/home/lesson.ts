@@ -46,6 +46,13 @@ export const ohmRecord = () => (record ??= getExperience(OHM.lesson));
 let renderer: Promise<typeof import('../../render/SceneRenderer')> | null = null;
 export const loadRenderer = () => (renderer ??= import('../../render/SceneRenderer'));
 
+// on the homepage, with motion wanted, the record and the renderer are asked for as soon as this code runs (index.html
+// has already asked for the record: this fetch takes that answer)
+if (typeof location !== 'undefined' && location.pathname === '/' && !matchMedia('(prefers-reduced-motion: reduce)').matches && document.documentElement.dataset.motion !== 'reduced') {
+  void ohmRecord().catch(() => {});
+  void loadRenderer().catch(() => {});
+}
+
 /** What the story wants the lesson to show. */
 export type Want = { step: number; asked: boolean; running: boolean };
 
