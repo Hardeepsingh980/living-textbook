@@ -18,7 +18,7 @@ import { buildModelViewProjectionTransform, computeScreenCoordiate } from 'mind-
 import MindWorker from 'mind-ar/src/image-target/controller.worker.js?worker&inline';
 import ExtractWorker from './extract.worker?worker';
 
-import type { MV, TrackerState, Corners } from './geometry';
+import { detectionLevelsFit, type MV, type TrackerState, type Corners } from './geometry';
 export { cornersToMatrix3d, type MV, type TrackerState, type Corners } from './geometry';
 
 const MISS_TOLERANCE = 10;        // frames of failed local tracking before we declare the page lost
@@ -26,6 +26,7 @@ const SEARCH_EVERY_MS = 400;      // while lost without detection data: how ofte
 const MIN_TRACK_POINTS = 6;       // below this the pose refinement is not trusted
 const REVALIDATE_EVERY_MS = 1500; // while tracking with detection data: re-match periodically to cancel drift
 const UPGRADE_KF = 448;           // second, finer template set extracted in the background after the fast seed
+const SEARCH_PER_FRAME = 3;       // poses of a search tried per frame while lost (11 in a search)
 
 export class PageTracker {
   state: TrackerState = 'idle';
@@ -58,6 +59,12 @@ export class PageTracker {
   private seedGrey: Uint8Array | null = null;
   private upgraded = false;
   private epoch = 0;                           // a new target makes work still running for the old one void
+  private homeMv: MV | null = null;            // where the page was first found: one of the places a lost page is looked for
+  private homeFound = false;
+  private search: { queue: MV[]; best: { mv: MV; n: number } | null } | null = null; // a pose search in progress while lost
+  private searchRound = 0;
+  /** the lesson's detection data is not of this page (see useMatching) */
+  badDetection = false;
   metrics = { losses: 0, reacquisitions: 0, searches: 0, searchHits: 0, framesTracked: 0, framesLost: 0 };
   trackedPts = 0;
   fps = 0; private frames = 0; private fpsT = 0;
@@ -151,6 +158,7 @@ export class PageTracker {
     const inputT = this.loader.loadInput(this.input);
     try { const best = await this.searchPose(inputT, this.seedMv, 2); if (best) this.mv = best; } finally { inputT.dispose(); }
     if (epoch !== this.epoch) return;
+    this.homeMv = this.mv; this.homeFound = true; this.search = null;
     this.state = 'tracking';
     this.seedGrey = grey;
     this.log(`templates ${points.join('/')} in ${ms} ms; tracking seeded ${Math.round(performance.now() - t0)} ms after capture`);
@@ -177,11 +185,10 @@ export class PageTracker {
   /** Server-compiled MindAR data: enables re-acquisition. */
   loadDetectionData(buffer: ArrayBuffer) {
     const content: any = msgpackDecode(new Uint8Array(buffer));
-    const matchingData = content?.dataList?.[0]?.matchingData;
-    if (!matchingData || !this.mindWorker) return;
-    this.mindWorker.postMessage({ type: 'setup', inputWidth: this.input.width, inputHeight: this.input.height, projectionTransform: this.K, debugMode: false, matchingDataList: [matchingData] });
-    this.hasMatching = true;
-    this.log('detection data loaded; re-acquisition enabled');
+    const d = content?.dataList?.[0];
+    if (!d?.matchingData || !this.mindWorker) return;
+    this.useMatching(d.matchingData, d.targetImage?.width, d.targetImage?.height);
+    if (this.hasMatching) this.log('detection data loaded; re-acquisition enabled');
   }
 
   /** A known page instead of the captured frame: `buffer` is the server-compiled MindAR data of the page image (its
@@ -195,30 +202,53 @@ export class PageTracker {
     if (!t?.trackingData || !t?.matchingData || !t?.targetImage || !this.mindWorker) throw new Error('this page cannot be tracked');
     const epoch = ++this.epoch; // a capture seed or a template upgrade still running must not take the tracker back
     this.targetW = t.targetImage.width; this.targetH = t.targetImage.height;
-    let trackingData = t.trackingData, points = trackingData.map((l: any) => l.points.length).join('/');
-    if (image) {
-      try {
-        const c = document.createElement('canvas'); c.width = this.targetW; c.height = this.targetH;
-        const ctx = c.getContext('2d', { willReadFrequently: true })!;
-        ctx.drawImage(image, 0, 0, this.targetW, this.targetH);
-        const px = ctx.getImageData(0, 0, this.targetW, this.targetH).data, grey = new Uint8Array(this.targetW * this.targetH);
-        for (let i = 0, j = 0; i < grey.length; i++, j += 4) grey[i] = (px[j]! * 0.299 + px[j + 1]! * 0.587 + px[j + 2]! * 0.114) | 0;
-        const saveKf = this.kf; this.kf = UPGRADE_KF;
-        try { const r = await this.extract(grey); trackingData = r.tracking; points = `${r.points[1]} (kf ${UPGRADE_KF}, ${r.ms} ms)`; } finally { this.kf = saveKf; }
-      } catch (e: any) { this.log(`page templates not extracted: ${e?.message || e}`); }
-    }
-    if (epoch !== this.epoch) return;
     while (this.busy) await new Promise((r) => setTimeout(r, 5));
-    this.tracker = new Tracker([[this.targetW, this.targetH]], [trackingData], this.K, this.input.width, this.input.height);
-    this.mindWorker.postMessage({ type: 'setup', inputWidth: this.input.width, inputHeight: this.input.height, projectionTransform: this.K, debugMode: false, matchingDataList: [t.matchingData] });
-    this.hasMatching = true;
+    if (epoch !== this.epoch) return;
+    // the server's templates start at once; the finer ones of the page image replace them when they are ready
+    this.tracker = new Tracker([[this.targetW, this.targetH]], [t.trackingData], this.K, this.input.width, this.input.height);
+    this.useMatching(t.matchingData, this.targetW, this.targetH);
     // until the page is found: a guess with the page across the middle of the frame (only a pose search starts there)
     const s = this.input.width / this.targetW, f = this.K[0]![0]!;
     this.seedMv = null; this.seedGrey = null; this.upgraded = true;
     this.mv = [[1, 0, 0, -this.targetW / 2], [0, 1, 0, -this.targetH / 2], [0, 0, 1, (f / s) * 1.15]];
+    this.homeMv = this.mv; this.homeFound = false; this.search = null;
     this.misses = 0; this.filter.reset(); this.lostAt = performance.now();
     this.state = 'searching';
-    this.log(`looking for the page (${this.targetW}x${this.targetH}, ${points} tracking points)`);
+    this.log(`looking for the page (${this.targetW}x${this.targetH}, ${t.trackingData.map((l: any) => l.points.length).join('/')} tracking points)`);
+    if (image) void this.finerTemplates(image, epoch);
+  }
+
+  /** The page image's own templates (the server's set has only a few points at the size the tracker reads, measured 11
+   *  and 3 on a text page, so tracking kept slipping and leaned on detection every frame), extracted off-thread
+   *  while the reader is already being looked for, and swapped in without losing the pose. */
+  private async finerTemplates(image: CanvasImageSource, epoch: number) {
+    try {
+      const c = document.createElement('canvas'); c.width = this.targetW; c.height = this.targetH;
+      const ctx = c.getContext('2d', { willReadFrequently: true })!;
+      ctx.drawImage(image, 0, 0, this.targetW, this.targetH);
+      const px = ctx.getImageData(0, 0, this.targetW, this.targetH).data, grey = new Uint8Array(this.targetW * this.targetH);
+      for (let i = 0, j = 0; i < grey.length; i++, j += 4) grey[i] = (px[j]! * 0.299 + px[j + 1]! * 0.587 + px[j + 2]! * 0.114) | 0;
+      const saveKf = this.kf; this.kf = UPGRADE_KF;
+      let r: Awaited<ReturnType<PageTracker['extract']>>;
+      try { r = await this.extract(grey); } finally { this.kf = saveKf; }
+      if (epoch !== this.epoch || !this.running) return;
+      while (this.busy) await new Promise((res) => setTimeout(res, 5));
+      if (epoch !== this.epoch) return;
+      this.tracker = new Tracker([[this.targetW, this.targetH]], [r.tracking], this.K, this.input.width, this.input.height);
+      this.log(`page templates: ${r.points[1]} points (kf ${UPGRADE_KF}) in ${r.ms} ms`);
+    } catch (e: any) { this.log(`page templates not extracted: ${e?.message || e}`); }
+  }
+
+  /** Detection data for re-acquisition. Data whose levels are not all this page (lessons compiled before the fix in
+   *  apps/server/src/tracking.ts) can never match: it is set aside, and a lost page is looked for with pose searches. */
+  private useMatching(matchingData: any[], w: number, h: number) {
+    if (!detectionLevelsFit(matchingData, w, h)) {
+      this.hasMatching = false; this.badDetection = true;
+      this.log('detection data is not of this page; re-acquisition uses pose searches only');
+      return;
+    }
+    this.mindWorker!.postMessage({ type: 'setup', inputWidth: this.input.width, inputHeight: this.input.height, projectionTransform: this.K, debugMode: false, matchingDataList: [matchingData] });
+    this.hasMatching = true; this.badDetection = false;
   }
 
   /** Corners of the page for the capture pose (used by photo mode). */
@@ -254,9 +284,8 @@ export class PageTracker {
 
   private drawInput() { this.inputCtx.drawImage(this.video, 0, 0, this.input.width, this.input.height); }
 
-  /** Try the local tracker from a grid of poses around `center` (translations and scales); return the pose with most matches. */
-  private async searchPose(inputT: any, center: MV, radius: number): Promise<MV | null> {
-    this.metrics.searches++;
+  /** A grid of poses around `center` (translations and scales) to try the local tracker from. */
+  private poseCandidates(center: MV, radius: number): MV[] {
     const z = center[2]![3]!;
     const stepPx = 0.08 * this.input.width; // 8 % of the frame per grid step (in target units via the depth ratio)
     const f = this.K[0]![0]!;
@@ -266,7 +295,10 @@ export class PageTracker {
       if (zs !== 1 && (sx !== 0 || sy !== 0)) continue;
       candidates.push([[center[0]![0]!, center[0]![1]!, center[0]![2]!, center[0]![3]! + sx * unit], [center[1]![0]!, center[1]![1]!, center[1]![2]!, center[1]![3]! + sy * unit], [center[2]![0]!, center[2]![1]!, center[2]![2]!, z * zs]]);
     }
-    let best: { mv: MV; n: number } | null = null;
+    return candidates;
+  }
+  /** Try the candidates on one frame; the refined pose with most matches, if any has enough. */
+  private async tryPoses(inputT: any, candidates: MV[], best: { mv: MV; n: number } | null = null) {
     for (const mv of candidates) {
       const r = this.tracker.track(inputT, mv, 0);
       const n = r.worldCoords.length;
@@ -275,8 +307,31 @@ export class PageTracker {
         if (refined) best = { mv: refined, n };
       }
     }
+    return best;
+  }
+  /** Search around `center` on this frame (used once, right after a capture). */
+  private async searchPose(inputT: any, center: MV, radius: number): Promise<MV | null> {
+    this.metrics.searches++;
+    const best = await this.tryPoses(inputT, this.poseCandidates(center, radius));
     if (best) this.metrics.searchHits++;
     return best?.mv ?? null;
+  }
+  /** While lost: the same search, a few poses per frame (all of them in one frame held the main thread ~55 ms every
+   *  SEARCH_EVERY_MS, measured on a desktop GPU), alternating between the last pose and the pose where the page was
+   *  first found: a reader who looked away tends to bring the page back to the same place, not where it left. */
+  private async searchStep(inputT: any, now: number): Promise<MV | null> {
+    if (!this.search) {
+      if (now - this.lastSearchAt <= SEARCH_EVERY_MS || !this.mv) return null;
+      this.metrics.searches++;
+      const center = this.homeMv && this.searchRound++ % 2 === 1 ? this.homeMv : this.mv;
+      this.search = { queue: this.poseCandidates(center, 2), best: null };
+    }
+    const s = this.search;
+    s.best = await this.tryPoses(inputT, s.queue.splice(0, SEARCH_PER_FRAME), s.best);
+    if (s.queue.length) return null;
+    this.search = null; this.lastSearchAt = now;
+    if (s.best) this.metrics.searchHits++;
+    return s.best?.mv ?? null;
   }
 
   private onMindMessage(e: MessageEvent) {
@@ -349,9 +404,10 @@ export class PageTracker {
           const res = await this.workerMatch(featurePoints);
           if (res.targetIndex === 0 && res.modelViewTransform) found = res.modelViewTransform;
         }
-        if (!found && now - this.lastSearchAt > SEARCH_EVERY_MS) { this.lastSearchAt = now; found = await this.searchPose(inputT, this.mv, 2); }
+        if (!found) found = await this.searchStep(inputT, now);
         if (found) {
-          this.mv = found; this.state = 'tracking'; this.misses = 0; this.metrics.reacquisitions++;
+          this.mv = found; this.state = 'tracking'; this.misses = 0; this.metrics.reacquisitions++; this.search = null;
+          if (!this.homeFound) { this.homeMv = found; this.homeFound = true; }
           const quick = now - this.lostAt < 800; // a brief dropout keeps the smoothing state so the layer does not jump
           if (!quick) this.filter.reset();
           this.lastReacquireAt = now;

@@ -4,6 +4,15 @@ export type MV = number[][];
 export type TrackerState = 'idle' | 'prewarming' | 'ready' | 'tracking' | 'lost' | 'searching';
 export type Corners = [number, number, number, number, number, number, number, number]; // x0,y0 … x3,y3 in video pixels
 
+/** Is MindAR detection data (its `matchingData`: one entry per pyramid level) all of a target of this size? Each level
+ *  is the target scaled by its own `scale` (MindAR's buildImageList). Lessons compiled while other pages compiled at
+ *  the same time got levels of those pages (fixed in apps/server/src/tracking.ts on 2026-11-20); such data never
+ *  matches the page in the camera. */
+export function detectionLevelsFit(levels: { width: number; height: number; scale: number }[] | null | undefined, w: number, h: number): boolean {
+  if (!Array.isArray(levels) || !levels.length || !(w > 0) || !(h > 0)) return false;
+  return levels.every((k) => !!k && Math.abs(k.width - Math.round(w * k.scale)) <= 1 && Math.abs(k.height - Math.round(h * k.scale)) <= 1);
+}
+
 /** Solve the homography (h8 = 1) mapping the rectangle (0,0)-(W,H) onto four screen points; returns a CSS matrix3d. */
 export function cornersToMatrix3d(W: number, H: number, p: number[]): string | null {
   const src = [[0, 0], [W, 0], [W, H], [0, H]];
