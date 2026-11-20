@@ -364,7 +364,15 @@
 .hm-story:hover { transform: rotate(0) translate(-2px, -2px); box-shadow: var(--shadow-lg); }
 .hm-story-pic { position: relative; display: block; }
 .hm-story-pic img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border: 2px solid var(--pencil); border-radius: 6px; background: var(--paper-deep); }
-.hm-story-play { position: absolute; left: 8px; bottom: 8px; width: 44px; height: 44px; display: grid; place-items: center; background: var(--marker); color: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--rough-circle); box-shadow: var(--shadow-sm); }
+.hm-story-play { flex: none; width: 36px; height: 36px; display: grid; place-items: center; background: var(--marker); color: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--rough-circle); box-shadow: var(--shadow-sm); }
+.hm-story-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+/* a story's opening page, its printed picture marked, the film growing out of the picture while it plays */
+.hm-story-page { position: relative; display: block; overflow: hidden; border: 2px solid var(--pencil); border-radius: 4px; background: var(--white); }
+.hm-story-page > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hm-story-mark { position: absolute; border: 3px solid var(--marker); border-radius: 4px; }
+.hm-story-film { position: absolute; overflow: hidden; border: 3px solid var(--pencil); border-radius: 6px; background: var(--paper-deep); box-shadow: 4px 4px 0 0 color-mix(in srgb, var(--pencil) 35%, transparent); transform: scale(0.9); opacity: 0.94; transition: transform 500ms var(--ease-out), opacity 500ms var(--ease-out); }
+.hm-story-film video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hm-story-page.is-playing .hm-story-film { transform: none; opacity: 1; }
 .hm-story b { font-family: var(--font-head); font-size: 19px; line-height: 1.2; margin-top: 4px; }
 .hm-story .muted { font-size: 15px; }
 @media (max-width: 600px) {
