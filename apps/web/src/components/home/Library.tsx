@@ -59,7 +59,7 @@ export function Library({ scroller, lessons }: { scroller: RefObject<HTMLElement
 
   return (
     <section className="hm-section hm-library" id="library" aria-labelledby="hm-library-title">
-      <header className="hm-head">
+      <header className="hm-head reveal">
         <span className="postit hm-kicker">The library</span>
         <h2 id="hm-library-title">One page. Then every page<span className="marker-dot">.</span></h2>
         <p className="hm-head-line">The NCERT books for classes 1 to 12 are here, page by page. Open any page and it comes alive, with its tutor.</p>

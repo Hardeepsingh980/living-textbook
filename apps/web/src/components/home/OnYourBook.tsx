@@ -6,7 +6,7 @@ export function OnYourBook() {
   return (
     <section className="hm-section hm-book" id="on-your-book" aria-labelledby="hm-book-title">
       <div className="hm-book-words">
-        <header className="hm-head">
+        <header className="hm-head reveal">
           <span className="postit hm-kicker">On your own book</span>
           <h2 id="hm-book-title">Hold your phone over the printed page<span className="marker-dot">.</span></h2>
           <p className="hm-head-line">The camera finds the page, and the lesson sits on the paper. Move the phone and it stays there, on any table.</p>

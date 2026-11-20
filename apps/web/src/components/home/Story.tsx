@@ -168,7 +168,9 @@ export function Story({ scroller, onScan }: Props) {
       const tops = beats.current.map((b) => (b ? b.getBoundingClientRect().top - top : 0));
       const lastBeat = beats.current[beats.current.length - 1];
       // a part begins when its card comes to rest (the middle of the screen on a computer, its place at the bottom on a phone)
-      starts = tops.map((t, i) => (i === 0 ? 0 : t + (cards[i]?.offsetTop ?? 0) - (wide ? H * 0.5 : H - cardH[i]! - 10)));
+      // (a card is the first thing in its part, under the part's top padding; its own offsetTop moves while it is stuck)
+      const pads = beats.current.map((b) => (b ? parseFloat(getComputedStyle(b).paddingTop) || 0 : 0));
+      starts = tops.map((t, i) => (i === 0 ? 0 : t + pads[i]! - (wide ? H * 0.5 : H - cardH[i]! - 10)));
       end = lastBeat ? lastBeat.getBoundingClientRect().top - top + lastBeat.offsetHeight - H : starts[starts.length - 1]! + H;
       const hc = heroCopy.current;
       heroBottom = hc ? hc.offsetTop + hc.offsetHeight : 260;
@@ -225,6 +227,7 @@ export function Story({ scroller, onScan }: Props) {
         sheet.current.style.opacity = (1 - smooth(0.45, 0.95, lift)).toFixed(3);
       }
       st.style.setProperty('--desk', smooth(2.92, 3.2, s).toFixed(3));
+      st.dataset.at = s.toFixed(3); // where the story is (for checks and recordings)
       st.style.setProperty('--hero', heroK.toFixed(3));
 
       // the models

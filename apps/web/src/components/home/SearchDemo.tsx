@@ -55,7 +55,7 @@ export function SearchDemo() {
   const go = (e: FormEvent) => { e.preventDefault(); const text = (q || WORDS).trim(); if (text) navigate(`/search?q=${encodeURIComponent(text)}`); };
   return (
     <section className="hm-section hm-search" id="search" aria-labelledby="hm-search-title">
-      <header className="hm-head">
+      <header className="hm-head reveal">
         <span className="postit hm-kicker">Search</span>
         <h2 id="hm-search-title">Find anything, in your own words<span className="marker-dot">.</span></h2>
         <p className="hm-head-line">Type the way you talk: English, Hindi or Hinglish. One box finds the idea, the page and the diagram.</p>

@@ -8,7 +8,7 @@ import { Tick } from './Doodles';
 export function Trust() {
   return (
     <section className="hm-section hm-trust" id="trust" aria-labelledby="hm-trust-title">
-      <header className="hm-head">
+      <header className="hm-head reveal">
         <span className="postit hm-kicker">Trust</span>
         <h2 id="hm-trust-title">Checked, and made for school<span className="marker-dot">.</span></h2>
       </header>

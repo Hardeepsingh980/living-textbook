@@ -7,7 +7,7 @@ import { LoopClip, SoundClip } from './Clips';
 export function Teachers() {
   return (
     <section className="hm-section hm-teachers" id="teachers" aria-labelledby="hm-teachers-title">
-      <header className="hm-head">
+      <header className="hm-head reveal">
         <span className="postit hm-kicker is-pen">For teachers</span>
         <h2 id="hm-teachers-title">Teach the chapter with a film<span className="marker-dot">.</span></h2>
         <p className="hm-head-line">Give it a chapter, and it makes a film with a voice that teaches each part. Show it to the class, then let every student explore the pages on their own phone.</p>

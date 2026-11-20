@@ -23,7 +23,7 @@ export function Learners() {
   return (
     <section className="hm-section hm-learners" id="every-learner" aria-labelledby="hm-learners-title">
       <SimFilters />
-      <header className="hm-head">
+      <header className="hm-head reveal">
         <span className="postit hm-kicker">For every learner</span>
         <h2 id="hm-learners-title">Made for the way you learn<span className="marker-dot">.</span></h2>
         <p className="hm-head-line">About 1 boy in 20 cannot tell red from green. Many books use those two colours to say different things.</p>
