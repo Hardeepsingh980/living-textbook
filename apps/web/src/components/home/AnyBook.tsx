@@ -203,11 +203,11 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
   );
 }
 
-/** A recording of the page's real lesson, laid exactly over its region of the printed page (page units). */
+/** A recording of the page's real lesson, laid exactly over the printed page (it takes the live lesson's place). */
 export function Clip({ page, load, onAlive, videoRef }: { page: LessonPage; load: boolean; onAlive: () => void; videoRef: (el: HTMLVideoElement | null) => void }) {
-  const c = page.clip!; const [x0, y0, x1, y1] = c.box;
+  const c = page.clip!;
   return (
-    <video ref={videoRef} className="lw-clip" style={{ left: x0, top: y0, width: x1 - x0, height: y1 - y0 }} src={load ? c.src : undefined} poster={load ? c.poster : undefined}
+    <video ref={videoRef} className="lw-clip" width={page.w} height={page.h} src={load ? c.src : undefined}
       muted loop playsInline preload={load ? 'auto' : 'none'} disablePictureInPicture aria-hidden="true" tabIndex={-1} onPlaying={onAlive} />
   );
 }

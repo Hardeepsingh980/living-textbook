@@ -3,7 +3,7 @@
 // Kit as on their own pages); this file only places them, lights them and turns the view as the story asks.
 //
 // Pulls in three.js: loaded with import() when the story comes near this part, and only on a device that can draw it.
-import { Box3, DirectionalLight, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShadowMaterial, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D } from 'three';
+import { Box3, DirectionalLight, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, ShadowMaterial, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D, type Texture } from 'three';
 import { Kit } from '../../desk/kit';
 import { loadDeskBuild } from '../../desk/catalog';
 import type { DeskMeta, DeskModel, DeskState } from '../../desk/types';
@@ -33,7 +33,8 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
   const renderer = new WebGLRenderer({ canvas, antialias: !light, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.setClearColor(0x000000, 0);
-  renderer.shadowMap.enabled = true;
+  // a phone draws no shadow map: fewer shaders to make when the model first shows, and less to draw each frame
+  renderer.shadowMap.enabled = !light;
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); opts.onLost(); });
 
   const scene = new Scene();
@@ -41,7 +42,7 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
   scene.add(new HemisphereLight(0xffffff, 0xcdbfae, 1.5));
   const sun = new DirectionalLight(0xffffff, 2.4);
   sun.position.set(0.25, 0.8, 0.45);
-  sun.castShadow = true;
+  sun.castShadow = !light;
   const sh = sun.shadow;
   sh.mapSize.set(light ? 512 : 1024, light ? 512 : 1024);
   sh.camera.left = sh.camera.bottom = -0.5; sh.camera.right = sh.camera.top = 0.5; sh.camera.near = 0.01; sh.camera.far = 3;
@@ -49,7 +50,7 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
   scene.add(sun, sun.target);
   const floor = new Mesh(new PlaneGeometry(2, 2), new ShadowMaterial({ opacity: 0.2 }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = 0.0005; floor.receiveShadow = true;
-  scene.add(floor);
+  if (!light) scene.add(floor);
 
   const loaded = new Map<string, Loaded>();
   const loading = new Map<string, Promise<Loaded | null>>();
@@ -67,7 +68,7 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
         const state: DeskState = { t: 1, dt: 0, step: opts.steps?.[meta.id] ?? meta.posterStep ?? 0, values, exporting: false };
         model.update(state);
         model.root.updateMatrixWorld(true);
-        model.root.traverse((o) => { if ((o as Mesh).isMesh) { o.castShadow = true; } });
+        if (!light) model.root.traverse((o) => { if ((o as Mesh).isMesh) { o.castShadow = true; } });
         const labels: Object3D[] = [];
         model.root.traverse((o) => { if (o.userData.billboard) labels.push(o); });
         // how much room it takes, at the step it is shown at (a label above it counts)
@@ -95,12 +96,29 @@ export function mountDesk(host: HTMLElement, metas: DeskMeta[], opts: { tier: Ti
         // its shaders are made in the background (where the browser can) before it is first drawn, so the frame that
         // shows it does not stop to make them
         const compile = (renderer as WebGLRenderer & { compileAsync?: (o: Object3D, c: PerspectiveCamera, s: Scene) => Promise<unknown> }).compileAsync;
-        return (compile ? compile.call(renderer, model.root, camera, scene).catch(() => {}) : Promise.resolve()).then(() => (gone ? null : store(meta, l)));
+        return (compile ? compile.call(renderer, model.root, camera, scene).catch(() => {}) : Promise.resolve())
+          .then(() => uploadTextures(model.root))
+          .then(() => (gone ? null : store(meta, l)));
       }).catch((e) => { console.warn('[home] a desk model did not load', meta.id, e); return null; });
       loading.set(meta.id, p);
     }
     return p;
   };
+  // its pictures (labels, skins) go to the graphics chip a few at a time, not all in the frame that first shows it
+  const uploadTextures = (root: Object3D) => new Promise<void>((done) => {
+    const list: Texture[] = [];
+    root.traverse((o) => {
+      const mats = (o as Mesh).material; if (!mats) return;
+      for (const m of Array.isArray(mats) ? mats : [mats]) for (const v of Object.values(m)) if ((v as Texture)?.isTexture && !list.includes(v as Texture)) list.push(v as Texture);
+    });
+    let i = 0;
+    const step = () => {
+      if (gone) { done(); return; }
+      for (const end = Math.min(list.length, i + 3); i < end; i++) { try { renderer.initTexture(list[i]!); } catch { /* drawn later */ } }
+      if (i < list.length) window.setTimeout(step, 16); else done();
+    };
+    step();
+  });
   const store = (meta: DeskMeta, l: Loaded) => { loaded.set(meta.id, l); l.model.root.visible = false; scene.add(l.model.root); wake(); return l; };
 
   let want = { index: 0, grow: 0, lift: 0, yaw: 0, awake: false };

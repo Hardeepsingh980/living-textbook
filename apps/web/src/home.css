@@ -105,8 +105,8 @@
 /* the live page: only inside the phone's screen */
 .lw-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 700ms var(--ease-out); }
 .is-alive.is-found .lw-canvas { opacity: 1; }
-/* a recording of a page's real lesson (phones), laid over its region of the printed page */
-.lw-clip { position: absolute; display: block; object-fit: fill; opacity: 0; transition: opacity 700ms var(--ease-out); background: transparent; pointer-events: none; }
+/* a recording of a page's real lesson (phones), laid over the printed page */
+.lw-clip { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; opacity: 0; transition: opacity 700ms var(--ease-out); background: transparent; pointer-events: none; }
 .is-alive.is-found .lw-clip, .ab-live.is-alive.is-found .lw-clip { opacity: 1; }
 .lw-found { position: absolute; overflow: visible; opacity: 0; }
 .lw-found path { fill: none; stroke: var(--marker); stroke-width: 12; stroke-linecap: round; stroke-linejoin: round; }
@@ -316,14 +316,14 @@
 
 /* the walk on a phone: real covers on a drawn shelf, moved by transforms only (components/home/ShelfLight.tsx) */
 .sl2 { position: absolute; inset: 0; overflow: hidden; perspective: 1400px; }
-.sl2-strip { position: absolute; left: 0; top: 50%; display: flex; gap: 46px; padding: 0 30px; translate: 0 -58%; will-change: transform, opacity; }
+.sl2-strip { position: absolute; left: 0; top: 50%; display: flex; gap: 46px; padding: 0 30px; translate: 0 -55%; will-change: transform, opacity; }
 .sl2-case { position: relative; flex: none; display: grid; justify-items: center; gap: 12px; }
 .sl2-tag { font-size: 18px; transform: rotate(-2deg); }
 .sl2-row { list-style: none; margin: 0; padding: 0 14px; display: flex; align-items: flex-end; gap: 8px; }
 .sl2-row li { flex: none; }
 .sl2-row li:nth-child(odd) { transform: rotate(-1.2deg); } .sl2-row li:nth-child(3n) { transform: rotate(1.4deg) translateY(4px); }
 .sl2-row li.is-gone { visibility: hidden; }
-.sl2-row img { display: block; width: 84px; height: 116px; object-fit: cover; border: 2.5px solid var(--pencil); border-radius: 3px 8px 8px 3px; background: var(--paper-deep); }
+.sl2-row img { display: block; width: clamp(84px, 24vw, 124px); height: auto; aspect-ratio: 84 / 116; object-fit: cover; border: 2.5px solid var(--pencil); border-radius: 3px 8px 8px 3px; background: var(--paper-deep); }
 .sl2-board { display: block; width: 100%; height: 18px; margin-top: -10px; background: var(--paper); border: 2.5px solid var(--pencil); border-radius: 4px; box-shadow: 0 6px 0 0 color-mix(in srgb, var(--pencil) 18%, transparent); }
 .sl2-book { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; will-change: transform; transform-style: preserve-3d; }
 .sl2-page { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--white); border: 3px solid var(--pencil); border-radius: 2px 8px 8px 2px; }

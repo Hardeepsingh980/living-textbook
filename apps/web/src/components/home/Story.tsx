@@ -196,6 +196,7 @@ export function Story({ scroller, onScan }: Props) {
     let size: PhoneSize = phoneSize(500), heroSize: PhoneSize = size, answerH = 140;
     let sNow = -1, sWant = 0, frame = 0, last = 0, spin = 0, onScreen = true, wantDesk = false;
     const t0 = performance.now();
+    const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     const measure = () => {
       const top = sc.getBoundingClientRect().top - sc.scrollTop;
       W = st.clientWidth; H = st.clientHeight; wide = W >= 900;
@@ -323,10 +324,14 @@ export function Story({ scroller, onScan }: Props) {
       setView((old) => (SAME(old, v) ? old : v));
       // the 3D window is made a little before the circuit stands up, and let go once the reader has gone well past it
       // (on a phone, once the circuit has had its turn), or back up to the first steps
-      const near3d = onScreen && s > 2.2 && s < (light ? 4.15 : 5.1);
-      const far3d = !onScreen || s < 1.6 || s > (light ? 4.4 : 5.2);
-      if (near3d && !wantDesk) { wantDesk = true; setDeskWanted(true); }
-      else if (far3d && wantDesk) { wantDesk = false; setDeskWanted(false); }
+      // (it is made in a quiet moment while the steps are read: building the model takes a moment)
+      const near3d = onScreen && s > 1.4 && s < (light ? 4.15 : 5.1);
+      const far3d = !onScreen || s < 0.9 || s > (light ? 4.4 : 5.2);
+      if (near3d && !wantDesk) {
+        wantDesk = true;
+        const go = () => { if (wantDesk) setDeskWanted(true); };
+        if (s > 2.2 || !ric) go(); else ric(go, { timeout: 2500 });
+      } else if (far3d && wantDesk) { wantDesk = false; setDeskWanted(false); }
       return arrive < 1 || (awake && !!desk.current);
     };
 

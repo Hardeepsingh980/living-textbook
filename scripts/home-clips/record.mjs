@@ -1,8 +1,8 @@
 // Records the homepage's short lesson clips for phones (apps/web/public/home/clips): the other books' pages in "Any
 // book" and the library's page. Each clip is one run of the page's real lesson, drawn by the real renderer on a
-// computer-sized window where the homepage plays them live, over the printed page, cropped to the region the phone
-// shows moving (components/home/pages.ts, `clip.box`). Then ffmpeg makes a small mp4 (H.264, no sound) and its first
-// picture (webp).
+// computer-sized window where the homepage plays them live, over the whole printed page (a lesson writes its notes
+// anywhere on its page). Then ffmpeg makes a small mp4 (H.264, three quarters of the page's size, no sound). No poster:
+// the printed page is already under the film on the homepage.
 //
 // usage: node scripts/home-clips/record.mjs <base url, e.g. http://localhost:8080> [--only physics] [--out dir]
 //   needs: playwright (apps/server's), ffmpeg on the PATH, a server that has the lessons (or reads them from the live site)
@@ -22,19 +22,24 @@ const out = path.resolve(arg('out', path.join(root, 'apps/web/public/home/clips'
 const only = arg('only', null);
 fs.mkdirSync(out, { recursive: true });
 
-// where each page is on the homepage (the part, how far through it the phone rests on the page), the region recorded
-// (page units, the same as pages.ts), and how long one run of its lesson lasts (its time variable's range, then the
-// 1.2 s rest before it runs again)
+// where each page is on the homepage (the part, how far through it the phone rests on the page), its size, and how
+// long one run of its lesson lasts (its time variable's range, then the 1.2 s rest before it runs again)
 const PAGES = [
-  { name: 'physics', part: '#any-book', host: '.ab-live', idx: 0, at: 0.27, image: '/api/files/5136aac3-6822-4eae-9cf9-5bf970541dc9/page.jpg', w: 1000, box: [150, 40, 860, 520], ms: 8700 },
-  { name: 'timezones', part: '#any-book', host: '.ab-live', idx: 1, at: 0.57, image: '/api/files/a3e22b0d-815a-4112-bbff-44a4fb266400/page.jpg', w: 1000, box: [60, 440, 940, 1150], ms: 7200 },
-  { name: 'eclipse', part: '#any-book', host: '.ab-live', idx: 2, at: 0.86, image: '/api/files/954284b0-52a2-425d-9e0d-453b4a51b2a1/page.jpg', w: 1000, box: [40, 70, 810, 500], ms: 11200 },
-  { name: 'parabola', part: '#library .lr', host: '.lr-desk', idx: 0, at: 0.9, image: '/api/files/e54b9d55-4668-4591-8bb9-223c7ede4657/page.jpg', w: 1000, box: [330, 330, 980, 1170], ms: 8200 },
+  { name: 'physics', part: '#any-book', host: '.ab-live', idx: 0, at: 0.27, image: '/api/files/5136aac3-6822-4eae-9cf9-5bf970541dc9/page.jpg', w: 1000, h: 1294, ms: 8700 },
+  { name: 'timezones', part: '#any-book', host: '.ab-live', idx: 1, at: 0.57, image: '/api/files/a3e22b0d-815a-4112-bbff-44a4fb266400/page.jpg', w: 1000, h: 1319, ms: 7200 },
+  { name: 'eclipse', part: '#any-book', host: '.ab-live', idx: 2, at: 0.86, image: '/api/files/954284b0-52a2-425d-9e0d-453b4a51b2a1/page.jpg', w: 1000, h: 1322, ms: 11200 },
+  { name: 'parabola', part: '#library .lr', host: '.lr-desk', idx: 0, at: 0.9, image: '/api/files/e54b9d55-4668-4591-8bb9-223c7ede4657/page.jpg', w: 1000, h: 1462, ms: 8200 },
 ];
 
 const browser = await chromium.launch({ args: ['--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
+// a lesson that has nothing new to show skips drawing, and a WebGL canvas read between two drawings is empty: keep
+// what was drawn last (recording only)
+await page.addInitScript(() => {
+  const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, attrs) { return get.call(this, type, /webgl/.test(String(type)) ? { ...(attrs || {}), preserveDrawingBuffer: true } : attrs); };
+});
 page.on('pageerror', (e) => console.log('page error:', String(e).slice(0, 200)));
 await page.goto(`${base}/?3d=full&home=full`, { waitUntil: 'load' });
 await page.waitForTimeout(3000);
@@ -82,16 +87,15 @@ for (const pg of PAGES) {
     const buf = new Uint8Array(await new Blob(chunks).arrayBuffer());
     let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     return btoa(s);
-  }, pg);
+  }, { ...pg, box: [0, 0, pg.w, pg.h] });
   if (!b64) { console.log(pg.name, ': the lesson did not come alive; nothing recorded'); continue; }
   const raw = path.join(out, `${pg.name}.raw.webm`);
   fs.writeFileSync(raw, Buffer.from(b64, 'base64'));
   // small: 24 frames a second, three quarters of the page's size (a phone shows it about that large), no sound
-  const mp4 = path.join(out, `${pg.name}.mp4`), poster = path.join(out, `${pg.name}.webp`);
+  const mp4 = path.join(out, `${pg.name}.mp4`);
   const vf = 'fps=24,scale=trunc(iw*0.75/2)*2:trunc(ih*0.75/2)*2';
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-t', String(pg.ms / 1000), '-an', '-vf', vf, '-c:v', 'libx264', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-crf', '31', '-preset', 'veryslow', '-movflags', '+faststart', mp4]);
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '0.05', '-i', raw, '-frames:v', '1', '-vf', 'scale=trunc(iw*0.75/2)*2:-2', '-c:v', 'libwebp', '-quality', '72', poster]);
   fs.rmSync(raw);
-  console.log(`${pg.name}: ${Math.round(fs.statSync(mp4).size / 1024)} KB mp4, ${Math.round(fs.statSync(poster).size / 1024)} KB picture`);
+  console.log(`${pg.name}: ${Math.round(fs.statSync(mp4).size / 1024)} KB`);
 }
 await browser.close();

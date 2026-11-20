@@ -1,6 +1,6 @@
 // PixiJS renderer for LivingScene. Draws resolved elements each frame into a page-sized canvas (page units = pixels),
 // which the presentation layer then warps onto the physical page (AR), the frozen capture (photo) or the screen (flat).
-import { Application, Container, Sprite, Texture, Graphics, Text, TextStyle, Rectangle, Assets, BlurFilter, ColorMatrixFilter, FillPattern } from 'pixi.js';
+import { Application, Container, Sprite, Texture, Graphics, Text, TextStyle, Rectangle, Assets, BlurFilter, ColorMatrixFilter, FillPattern, getTestContext } from 'pixi.js';
 import { SceneRuntime, renderTemplate, compile, createColourMapper, parseColour, colourNumber, formatColour, contrastRatio, readableOn, relativeLuminance, daltonizeValues, type Scene, type Element, type ResolvedElement, type BoxT, type ColourMapper } from '@living-book/scene';
 import { getA11y, onA11yChange, type ReaderA11y } from '../lib/a11y';
 
@@ -193,6 +193,9 @@ export class SceneRenderer {
     this.app.stage.eventMode = 'static';
     this.app.stage.hitArea = new Rectangle(0, 0, w, h);
     this.app.stage.on('pointertap', (ev) => this.handleTap(ev.global.x, ev.global.y));
+    // Pixi keeps a small WebGL context of its own for its checks; a phone has few contexts to give, so it is given back
+    // once the lesson is up (Pixi makes it again if it ever needs it)
+    try { getTestContext()?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* no matter */ }
   }
 
   private lineBubble: { node: Container; until: number } | null = null;
