@@ -1,84 +1,101 @@
-// Search, shown by doing it: the box types the way students really search (English, Hinglish, a whole question)
-// until the reader types their own. It is a real search box: Enter opens /search with the words.
+// Search, shown by doing it: when this part comes into view the box types "ohm ka niyam" (Hinglish for "Ohm's law"),
+// and what the search suggests for those words appears under it, from the live suggestions (GET /api/search/suggest:
+// words only, no model call), among them the circuit of the page the story began with. Under it, a few real diagrams
+// from the gallery. The box is a real search box: Enter opens /search with the words.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, navigate } from '../../lib/nav';
 import { Icon } from '../Icon';
 import { useInView, useMotionOK } from './motion';
-import { SEARCH_EXAMPLES } from './data';
+import { OHM } from './lesson';
 
-const CHIPS = ['hawa ka diagram', 'distance-time graph', 'series circuit', 'parts of a flower'];
-const KIND = ['a concept', 'a diagram', 'a graph', 'a chapter'];
+const WORDS = 'ohm ka niyam';
+type Suggestion = { type: string; id: string; text: string; url: string; hint?: string; thumbUrl?: string };
+type Figure = { id: string; title: string; thumbUrl: string; url: string; bookTitle?: string; grade?: string };
 
 export function SearchDemo() {
   const ref = useRef<HTMLDivElement>(null);
   const motionOK = useMotionOK();
-  const onScreen = useInView(ref, { threshold: 0.3 });
+  const seen = useInView(ref, { once: true, threshold: 0.35 });
+  const [typed, setTyped] = useState(motionOK ? 0 : WORDS.length);
   const [q, setQ] = useState('');
-  const [focused, setFocused] = useState(false);
-  const [shown, setShown] = useState(motionOK ? '' : SEARCH_EXAMPLES[0]!);
-  const [which, setWhich] = useState(0);
-  const typing = motionOK && onScreen && !focused && !q;
+  const [found, setFound] = useState<Suggestion[] | null>(null);
+  const [figs, setFigs] = useState<{ items: Figure[]; total: number } | null>(null);
 
-  // type an example, hold it, rub it out, the next one; only while the box is on screen and nobody is typing
+  // type the words once, the way a student would
   useEffect(() => {
-    if (!motionOK) { setShown(SEARCH_EXAMPLES[which % SEARCH_EXAMPLES.length]!); return; }
-    if (!typing) return;
-    const word = SEARCH_EXAMPLES[which % SEARCH_EXAMPLES.length]!;
-    let i = 0, phase: 'type' | 'hold' | 'erase' = 'type', timer = 0;
-    const tick = () => {
-      if (phase === 'type') { i++; setShown(word.slice(0, i)); if (i >= word.length) { phase = 'hold'; timer = window.setTimeout(tick, 1600); return; } timer = window.setTimeout(tick, 70 + Math.random() * 60); }
-      else if (phase === 'hold') { phase = 'erase'; timer = window.setTimeout(tick, 30); }
-      else { i -= 2; setShown(word.slice(0, Math.max(0, i))); if (i <= 0) { setWhich((w) => w + 1); return; } timer = window.setTimeout(tick, 28); }
-    };
-    timer = window.setTimeout(tick, 400);
+    if (!seen) return;
+    if (!motionOK) { setTyped(WORDS.length); return; }
+    let i = 0, timer = 0;
+    const next = () => { i++; setTyped(i); if (i < WORDS.length) timer = window.setTimeout(next, 85 + Math.random() * 70); };
+    timer = window.setTimeout(next, 500);
     return () => clearTimeout(timer);
-  }, [typing, which, motionOK]);
+  }, [seen, motionOK]);
 
-  const go = (e: FormEvent) => { e.preventDefault(); const text = (q || shown).trim(); if (text) navigate(`/search?q=${encodeURIComponent(text)}`); };
-  const hinglish = SEARCH_EXAMPLES[which % SEARCH_EXAMPLES.length]!.startsWith('hawa');
+  // when they are typed: what the search suggests for them (asked once)
+  const done = typed >= WORDS.length && seen;
+  useEffect(() => {
+    if (!done || found) return;
+    fetch(`/api/search/suggest?q=${encodeURIComponent(WORDS)}`).then((r) => (r.ok ? r.json() : null)).then((j: { suggestions?: Suggestion[] } | null) => {
+      const s = j?.suggestions ?? [];
+      // the idea itself, and its diagrams: the page's own circuit first
+      const idea = s.find((x) => x.type === 'concept');
+      const pics = s.filter((x) => x.type === 'figure' && x.thumbUrl).sort((a, b) => Number(b.id.startsWith(OHM.pageId)) - Number(a.id.startsWith(OHM.pageId))).slice(0, 2);
+      setFound([...(idea ? [idea] : []), ...pics]);
+    }).catch(() => setFound([]));
+  }, [done, found]);
+
+  // a few diagrams from the gallery
+  useEffect(() => {
+    if (!seen) return;
+    fetch('/api/figures?kind=diagram&class=10&limit=6').then((r) => (r.ok ? r.json() : null)).then((j: { items?: Figure[]; total?: number } | null) => {
+      if (j?.items?.length) setFigs({ items: j.items.filter((f) => f.thumbUrl).slice(0, 6), total: j.total ?? 0 });
+    }).catch(() => {});
+  }, [seen]);
+
+  const go = (e: FormEvent) => { e.preventDefault(); const text = (q || WORDS).trim(); if (text) navigate(`/search?q=${encodeURIComponent(text)}`); };
   return (
     <section className="hm-section hm-search" id="search" aria-labelledby="hm-search-title">
       <header className="hm-head">
         <span className="postit hm-kicker">Search</span>
-        <h2 id="hm-search-title">Ask for it the way you say it<span className="marker-dot">.</span></h2>
-        <p className="hm-head-line">One box finds {KIND.join(', ').replace(/, ([^,]*)$/, ' or $1')}. Type in English, Hindi or Hinglish.</p>
+        <h2 id="hm-search-title">Find anything, in your own words<span className="marker-dot">.</span></h2>
+        <p className="hm-head-line">Type the way you talk: English, Hindi or Hinglish. One box finds the idea, the page and the diagram.</p>
       </header>
       <div ref={ref} className="hm-search-card">
         <span className="tape" aria-hidden="true" />
         <form className="hm-search-form" role="search" onSubmit={go}>
           <Icon name="search" size={26} />
           <span className="hm-search-field">
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-              aria-label="Search a concept, a diagram, a graph or a chapter" enterKeyHint="search" />
-            {!q && <span className="hm-search-ghost" aria-hidden="true">{shown}{typing && <span className="caret" />}</span>}
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search a concept, a diagram or a chapter" enterKeyHint="search" />
+            {!q && <span className="hm-search-ghost" aria-hidden="true">{WORDS.slice(0, typed)}{!done && motionOK && <span className="caret" />}</span>}
           </span>
           <button type="submit" className="primary hm-search-go">Search</button>
         </form>
-        <p className={`hm-search-heard ${hinglish && shown.length > 6 ? 'is-on' : ''}`} aria-hidden="true">
-          <Icon name="globe" size={18} /> Hinglish is fine: <b>hawa</b> means air, <b>ka</b> means of
-        </p>
-        <div className="hm-search-chips" role="group" aria-label="Searches to try">
-          {CHIPS.map((c) => <Link key={c} to={`/search?q=${encodeURIComponent(c)}`} className="hm-q-chip">{c}</Link>)}
-        </div>
-        <Link to="/diagrams" className="hm-diagrams">
-          <DiagramDoodle />
-          <span><b>The diagrams gallery</b><span className="muted">Figures, graphs and charts from the books. Each one opens its lesson.</span></span>
-          <Icon name="next" size={22} />
-        </Link>
+        <p className={`hm-search-heard ${done ? 'is-on' : ''}`}><Icon name="globe" size={18} /> “ohm ka niyam” is Hinglish for “Ohm's law”.</p>
+        <ul className={`hm-found ${found?.length ? 'is-on' : ''}`} aria-live="polite" aria-label="What the search finds">
+          {found?.map((s) => (
+            <li key={s.id} className={`hm-found-${s.type}`}>
+              <Link to={s.url}>
+                {s.thumbUrl ? <img src={s.thumbUrl} alt="" loading="lazy" decoding="async" /> : <Icon name="bookOpen" size={26} />}
+                <span><b>{s.text}</b>{s.hint && <span className="muted">{s.hint}</span>}</span>
+                {s.id.startsWith(OHM.pageId) && <span className="postit hm-found-note">the page you saw at the top</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="hm-gallery">
+        <h3>The diagrams gallery</h3>
+        <p className="muted">Every figure, graph and diagram of the books, in one place. Each one opens its page, ready to come alive.</p>
+        {figs && (
+          <ul className="hm-gallery-row">
+            {figs.items.map((f) => (
+              <li key={f.id}><Link to={f.url}><img src={f.thumbUrl} alt="" loading="lazy" decoding="async" /><span>{f.title}</span></Link></li>
+            ))}
+          </ul>
+        )}
+        <Link to="/diagrams" className="secondary"><Icon name="grid" size={20} /> Open the diagrams</Link>
       </div>
     </section>
-  );
-}
-
-/** Three small figures, drawn: a graph, a circuit and an arrow of wind. */
-function DiagramDoodle() {
-  return (
-    <svg className="hm-diagram-doodle" viewBox="0 0 120 60" fill="none" aria-hidden="true">
-      <path d="M6 54 V 8 M6 54 H 40" />
-      <path className="hm-dd-line" pathLength={1} d="M8 50 C 16 44, 22 30, 38 14" />
-      <path d="M50 16 h 24 v 30 h -24 z" />
-      <path d="M58 16 v -5 M66 16 v -5" />
-      <path className="hm-dd-line" pathLength={1} d="M84 22 C 92 14, 104 30, 114 20 M84 38 C 92 30, 104 46, 114 36" />
-    </svg>
   );
 }

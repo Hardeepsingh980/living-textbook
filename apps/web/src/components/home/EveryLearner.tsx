@@ -1,6 +1,6 @@
-// The homepage section "For every learner": pick a learner, see an ordinary textbook figure the way it can come across
+// "For every learner" (the accessibility settings page shows it; the homepage borrows its drawn circuit): pick a learner, see an ordinary textbook figure the way it can come across
 // to them, and beside it the same figure as Living Textbook draws it with their settings on. One button turns those
-// settings on for this device. The homepage mounts it as one self-contained <section>.
+// settings on for this device. It is one self-contained <section>.
 //
 // Honesty: colour vision is shown with the published simulation (Machado et al. 2009) as an SVG colour matrix. Dyslexia,
 // low vision, hearing and motion cannot be simulated on a screen; those are illustrations, and the section says so.
@@ -29,12 +29,12 @@ const CVD: { v: CvdType; l: string; line: string }[] = [
 const PRESET_OF: Record<Learner, PresetKey> = { colour: 'colour', dyslexia: 'dyslexia', lowVision: 'lowVision', hearing: 'hearing', motion: 'calm' };
 
 // the printed figure: a circuit in which colour carries the meaning, as many textbook figures do
-const WIRE_OUT = '#d62728', WIRE_BACK = '#2ca02c', BULB = '#ffd23f';
-const PAGE_TEXT = 'Fig. 12.3 A simple circuit. The red wire carries the current from the cell to the bulb, and the green wire carries it back to the cell.';
-const TUTOR_LINE = 'Current leaves the cell, goes up the wire with the arrows to the bulb, and comes back along the dashed wire.';
+export const WIRE_OUT = '#d62728', WIRE_BACK = '#2ca02c', BULB = '#ffd23f';
+export const PAGE_TEXT = 'Fig. 12.3 A simple circuit. The red wire carries the current from the cell to the bulb, and the green wire carries it back to the cell.';
+export const TUTOR_LINE = 'Current leaves the cell, goes up the wire with the arrows to the bulb, and comes back along the dashed wire.';
 const DESCRIBED = 'On the left is a cell. A thick wire with arrows goes up from it to a bulb at the top. A dashed wire goes from the bulb back down to the cell.';
 
-function Circuit({ out, back, bulb, patterns = false, labels = false, thick = 1, big = false, flowing = false }: { out: string; back: string; bulb: string; patterns?: boolean; labels?: boolean; thick?: number; big?: boolean; flowing?: boolean }) {
+export function Circuit({ out, back, bulb, patterns = false, labels = false, thick = 1, big = false, flowing = false }: { out: string; back: string; bulb: string; patterns?: boolean; labels?: boolean; thick?: number; big?: boolean; flowing?: boolean }) {
   const w = 5 * thick;
   const loop = 'M42 88 V44 H240 V190 H42 Z';
   return (
@@ -64,7 +64,7 @@ function Circuit({ out, back, bulb, patterns = false, labels = false, thick = 1,
 }
 
 /** The SVG filters that show a picture as a reader with each colour vision sees it. */
-function SimFilters() {
+export function SimFilters() {
   return (
     <svg className="el-filters" aria-hidden="true" focusable="false">
       {CVD.map((c) => <filter key={c.v} id={`el-sim-${c.v}`} colorInterpolationFilters="linearRGB"><feColorMatrix type="matrix" values={feColorMatrixValues(c.v)} /></filter>)}

@@ -1,12 +1,9 @@
-// Why a parent, a teacher or a school can trust it: the lesson is checked against the page, the app is made for
-// school students, and what we keep is written down plainly. Then one line for developers and the last call.
-import { Suspense, lazy, useRef, useState, type RefObject } from 'react';
+// Why a parent, a teacher or a school can trust it, in three notes; then the last call: scan a page (on a computer,
+// the QR code that opens the camera on a phone), or open the library.
+import { useRef } from 'react';
 import { Link } from '../../lib/nav';
 import { Icon } from '../Icon';
 import { Tick } from './Doodles';
-import { useHome3d, useNear } from './use3d';
-
-const Hero3D = lazy(() => import('./hero3d/Hero3D'));
 
 export function Trust() {
   return (
@@ -35,52 +32,28 @@ export function Trust() {
           <span className="hm-note-links"><Link to="/privacy" className="link">Privacy</Link><Link to="/terms" className="link">Terms</Link></span>
         </li>
       </ul>
-      <p className="hm-credit muted">NCERT textbook pages are © NCERT. We show them with credit and a link to the source.</p>
     </section>
   );
 }
 
-export function DevelopersLine() {
-  return (
-    <section className="hm-section hm-dev" aria-label="For developers">
-      <p><Icon name="code" size={22} /> <b>Developers:</b> put a living page inside your own app or website. <Link to="/developers" className="link">Read the docs</Link></p>
-    </section>
-  );
-}
+type ClosingProps = { onScan: () => void; onPhoto: (file: File) => void; tryNote: string };
 
-export function Closing({ onScan, mainLabel, scroller }: { onScan: () => void; mainLabel: string; scroller: RefObject<HTMLElement | null> }) {
-  const ref = useRef<HTMLElement>(null);
+export function Closing({ onScan, onPhoto, tryNote }: ClosingProps) {
+  const file = useRef<HTMLInputElement>(null);
   return (
-    <section ref={ref} className="hm-section hm-closing" aria-labelledby="hm-closing-title">
+    <section className="hm-section hm-closing" id="scan" aria-labelledby="hm-closing-title">
       <h2 id="hm-closing-title">Open your book to any page<span className="marker-dot">.</span></h2>
-      <OpeningBook scroller={scroller} section={ref} />
+      <p className="hm-head-line">Point your phone at it. In a few seconds the page starts to move, and the tutor starts to talk.</p>
       <div className="hm-closing-actions">
-        <button type="button" className="primary big" onClick={onScan}><Icon name="camera" size={26} /> {mainLabel}</button>
-        <Link to="/books" className="secondary"><Icon name="library" size={20} /> Browse the books</Link>
+        <button type="button" className="primary big" onClick={onScan}><Icon name="camera" size={26} /> Scan a page</button>
+        <Link to="/books" className="secondary"><Icon name="library" size={20} /> Open the library</Link>
       </div>
+      <p className="hm-closing-note">
+        <button type="button" className="link" onClick={() => file.current?.click()}><Icon name="upload" size={18} /> Or use a photo of a page</button>
+        <input ref={file} type="file" accept="image/*" hidden tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; if (f) onPhoto(f); e.target.value = ''; }} />
+        {tryNote && <span className="muted">{tryNote}</span>}
+      </p>
       <p className="muted">Built with Gemini on Google Cloud.</p>
     </section>
-  );
-}
-
-/** What the call says, shown: the book opens as it comes into view, and its page comes alive. Only where the 3D
- *  pictures are shown; the call is complete without it. */
-function OpeningBook({ scroller, section }: { scroller: RefObject<HTMLElement | null>; section: RefObject<HTMLElement | null> }) {
-  const [tier, fail] = useHome3d();
-  const card = useRef<HTMLDivElement>(null);
-  const live = tier !== 'plain' && tier !== 'deciding';
-  const near = useNear(card, scroller, live, 0.3, 1.2);
-  const [shown, setShown] = useState(false);
-  if (!live) return null;
-  return (
-    <div ref={card} className={`hm-opening ${shown ? 'is-live' : ''}`} aria-hidden="true">
-      <div className="hm-stage3d-frame">
-        {near ? (
-          <Suspense fallback={null}>
-            <Hero3D tier={tier} still={false} opening pointerArea={card} scroller={scroller} section={section} onReady={() => setShown(true)} onFail={fail} />
-          </Suspense>
-        ) : null}
-      </div>
-    </div>
   );
 }

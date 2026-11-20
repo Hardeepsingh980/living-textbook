@@ -17,9 +17,7 @@ export const DESK: DeskMeta[] = Object.values(metas).map((m) => m.meta).sort((a,
 export const deskMeta = (id: string): DeskMeta | undefined => DESK.find((m) => m.id === id);
 export const loadDeskBuild = async (id: string) => (await builds[`./models/${id}.ts`]?.())?.build;
 
-/** the stored files of a model: its picture, and the file for Apple's AR viewer */
-export const deskPoster = (id: string) => `/models/${id}.jpg`;
-export const deskUsdz = (id: string) => `/models/${id}.usdz`;
+export { deskPoster, deskUsdz, deskUrl } from './links';
 /** The same words, however they were written: lower case, no apostrophes ("Ohm's" is "ohms"), marks and signs as
  *  spaces, one space between words, and a space at each end so that only whole words are found. */
 export function plainWords(text: string): string {
@@ -64,8 +62,6 @@ export function deskForFigure(f: { id?: string; pageId?: string; title?: string;
   const alike = deskMatch(f.title, f.caption, (f.concepts ?? []).join(' . '));
   return alike ? { meta: alike, own: false } : undefined;
 }
-/** where a model lives: its figure's page in the diagrams, with the model open */
-export const deskUrl = (m: DeskMeta) => (m.source?.figureId ? `/diagrams/${m.source.figureId}?3d=1` : `/ar/${m.id}`);
 
 /** the model that shows what a library figure or page is about, when there is one */
 export const deskFor = (figureId: string | undefined, pageId?: string): DeskMeta | undefined =>
