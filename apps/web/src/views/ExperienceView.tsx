@@ -39,6 +39,7 @@ import { micChoice, type MicChoice } from '../lib/trust';
 /** `embed`: inside a partner's app (the embed SDK); `fromScanner`: the lesson was just made in the scanner embed. */
 type Props = { onBack: () => void; embed?: boolean; fromScanner?: boolean };
 const LOST_TO_PHOTO_MS = 1800;     // a found page that stays lost this long falls back to the frozen capture
+const LOST_FADE_MS = 300;        // a found page that stays lost this long fades from the camera view (the hint shows)
 const SEARCH_GIVE_UP_MS = 4000;    // a revealed scene whose page was never found shows on the capture after this
 const BOOK_GIVE_UP_MS = 9000;      // the reader's own book: time to find the page and hold the phone over it
 const REVEAL_TIMEOUT_MS = 75000;   // generation that produces nothing usable in this time is reported, not waited for
@@ -138,6 +139,8 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const [arState, setArState] = useState<TrackerState>('idle');
   const [arLive, setArLive] = useState(false);
   const [lostLong, setLostLong] = useState(false);
+  const [arLost, setArLost] = useState(false); // a found page is not seen right now (before the photo takes over)
+  const [bookMiss, setBookMiss] = useState(false); // on the reader's book the page was not found in time: say why the photo shows
   const [searchGaveUp, setSearchGaveUp] = useState(false);
   const everFound = useRef(false);
   const [tutor, setTutor] = useState<TutorState>('off');
@@ -567,6 +570,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     if (!session || !arAvailable) return;
     const st = stageRef.current!;
     session.attach(st);
+    if (DEBUG) { session.tracker.onLog = (m) => console.log('[tracker]', m); (window as any).__arSession = session; }
     session.tracker.onCorners = (seen: Corners | null, state: TrackerState, lift?: [number, number] | null) => {
       // on the reader's own book, the frame captured by the scanner is not the page: wait for the page itself
       const c = session.onPage && !targetReady.current ? null : seen;
@@ -576,7 +580,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
       if (c) {
         lostSince.current = null; everFound.current = true;
         if (!arLive) setArLive(true);
-        setLostLong(false); setSearchGaveUp(false);
+        setLostLong(false); setSearchGaveUp(false); setArLost(false); setBookMiss(false);
         const cw = st.clientWidth, ch = st.clientHeight, s = Math.max(cw / session.vw, ch / session.vh);
         const ox = (cw - session.vw * s) / 2, oy = (ch - session.vh * s) / 2;
         const css = c.map((v, i) => (i % 2 === 0 ? v * s + ox : v * s + oy));
@@ -584,7 +588,10 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         if (m) layer.style.transform = m;
       } else {
         lostSince.current ??= performance.now();
-        if (arLive && performance.now() - lostSince.current > LOST_TO_PHOTO_MS) { setArLive(false); setLostLong(true); }
+        // the tracker says lost only after several missed frames: a page still gone a moment later is no longer where
+        // the layer is, so the layer fades rather than hanging over the desk (a page found again sooner does not blink)
+        if (arLive && performance.now() - lostSince.current > LOST_FADE_MS) setArLost(true);
+        if (arLive && performance.now() - lostSince.current > LOST_TO_PHOTO_MS) { setArLive(false); setLostLong(true); setArLost(false); }
       }
       if (DEBUG) setStats(`${session.tracker.fps} fps · ${session.tracker.trackedPts} pts · ${state}`);
     };
@@ -598,7 +605,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     if (!arAvailable || everFound.current) return;
     if (onBook) {
       if (!targetAt) return;
-      const id = window.setTimeout(() => { if (!everFound.current) setSearchGaveUp(true); }, BOOK_GIVE_UP_MS);
+      const id = window.setTimeout(() => { if (!everFound.current) { setSearchGaveUp(true); setBookMiss(true); } }, BOOK_GIVE_UP_MS);
       return () => clearTimeout(id);
     }
     if (!revealed) return;
@@ -606,12 +613,13 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     const id = window.setTimeout(() => { if (!everFound.current) setSearchGaveUp(true); }, SEARCH_GIVE_UP_MS);
     return () => clearTimeout(id);
   }, [revealed, arAvailable, onBook, targetAt]);
+  useEffect(() => { if (!bookMiss) return; const id = window.setTimeout(() => setBookMiss(false), 8000); return () => clearTimeout(id); }, [bookMiss]);
   // AR metrics for evaluation: every 10 s and when leaving, the tracker's counters are stored with the experience
   useEffect(() => {
     if (!session || !arAvailable || !experienceId) return;
     const send = (final = false) => {
       const t = session.tracker;
-      const body = JSON.stringify({ at: Date.now(), final, fps: t.fps, state: t.state, trackedPts: t.trackedPts, kf: t.kf, ...t.metrics, ua: navigator.userAgent.slice(0, 120), video: `${session.vw}x${session.vh}` });
+      const body = JSON.stringify({ at: Date.now(), final, fps: t.fps, state: t.state, trackedPts: t.trackedPts, kf: t.kf, ...t.metrics, badDetection: t.badDetection, ua: navigator.userAgent.slice(0, 120), video: `${session.vw}x${session.vh}` });
       try { if (final && navigator.sendBeacon) navigator.sendBeacon(`/api/experiences/${experienceId}/metrics`, new Blob([body], { type: 'application/json' })); else void fetch(`/api/experiences/${experienceId}/metrics`, { method: 'POST', body, headers: { 'content-type': 'application/json' }, keepalive: true }); } catch { /* best effort */ }
     };
     const id = window.setInterval(() => send(false), 10000);
@@ -637,11 +645,11 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
   const [cameraNote, setCameraNote] = useState('');
   async function toggleBook() {
     mixer.unlock();
-    if (onBook) { camera.current?.stop(); setTargetAt(0); targetFor.current = null; targetReady.current = false; setCamTick((n) => n + 1); return; }
+    if (onBook) { camera.current?.stop(); setBookMiss(false); setTargetAt(0); targetFor.current = null; targetReady.current = false; setCamTick((n) => n + 1); return; }
     const q = new URLSearchParams(location.search), sim = Number(q.get('sim')) || 0;
     try {
       await (await loadCamera()).forPage({ sim, simPage: q.get('simpage') ?? (sim ? pageImageUrl : null) });
-      everFound.current = false; setArLive(false); setLostLong(false); setSearchGaveUp(false); setCameraNote('');
+      everFound.current = false; setArLive(false); setLostLong(false); setArLost(false); setSearchGaveUp(false); setCameraNote('');
       setCamTick((n) => n + 1);
     } catch (e: any) {
       setCameraNote(e?.name === 'NotAllowedError' ? 'The camera is not allowed. The lesson stays on the photo.' : 'The camera is not available here. The lesson stays on the photo.');
@@ -738,7 +746,7 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
     <main aria-labelledby={title ? 'lesson-title' : undefined} aria-label={title ? undefined : 'Lesson'} className={`experience ${onPhoto ? 'on-photo' : 'on-camera'} ${arLive && revealedVersion > 0 ? 'found' : ''} ${revealed ? 'revealed' : 'working'} ${PRESENT ? 'present' : ''} ${wide.on ? 'wide' : ''}`} style={{ ['--panel-w' as any]: `${wide.panel}px`, ['--group-x0' as any]: `${wide.x0}px`, ['--group-x1' as any]: `${wide.x1}px` }}>
       <div ref={stageRef} className="stage" onClick={() => mixer.unlock()}>
         {pageImageUrl && page && <img className="page-photo" src={pageImageUrl} alt="" style={{ transform: fitTransform, width: page.w, height: page.h, opacity: onPhoto ? 1 : 0 }} />}
-        <div ref={layerRef} role="img" aria-label={pageDescription} className={`page-layer ${layerPlaced ? '' : 'hidden'}`} style={{ width: page?.w, height: page?.h, ...(onPhoto ? { transform: fitTransform } : {}) }}>
+        <div ref={layerRef} role="img" aria-label={pageDescription} className={`page-layer ${layerPlaced ? '' : 'hidden'} ${arLost && !onPhoto ? 'lost' : ''}`} style={{ width: page?.w, height: page?.h, ...(onPhoto ? { transform: fitTransform } : {}) }}>
           <canvas ref={(el) => { canvasRefs.current[0] = el; }} className={`page-canvas ${activeSlot === 0 ? 'active' : ''}`} />
           <canvas ref={(el) => { canvasRefs.current[1] = el; }} className={`page-canvas ${activeSlot === 1 ? 'active' : ''}`} />
           {working && page && layerPlaced && !REVIEW && <GenerationOverlay phase={phase} page={page} figure={mainFigure} />}
@@ -747,8 +755,9 @@ export function ExperienceView({ onBack, embed = false, fromScanner = false }: P
         {status === 'error' && (error?.startsWith('load:')
           ? <div className="error-card enter" role="alert"><b>This lesson did not open.</b><div className="muted">{error.slice(5)}</div><button className="primary" onClick={() => location.reload()}>Try again</button><button className="link" onClick={onBack}>Go back</button></div>
           : <div className="error-card enter" role="alert"><b>I cannot bring this page to life.</b><div className="muted">{errorText}</div><button className="primary" onClick={onBack}>Try again</button></div>)}
-        {arAvailable && !arLive && revealed && status !== 'error' && arState !== 'idle' && everFound.current && <div className="ar-hint note-pill" role="status">Point the camera at the page</div>}
+        {arAvailable && (!arLive || arLost) && revealed && status !== 'error' && arState !== 'idle' && everFound.current && <div className="ar-hint note-pill" role="status">Point the camera at the page</div>}
         {onBook && !everFound.current && !searchGaveUp && status !== 'error' && <div className="ar-hint note-pill" role="status">Hold your phone over this page of your book</div>}
+        {onBook && bookMiss && !everFound.current && status !== 'error' && <div className="ar-hint note-pill" role="status">I cannot see this page. The lesson is on the photo.</div>}
       </div>
 
       {!REVIEW && <div ref={topBarRef} className={`top-bar ${PRESENT ? 'present' : ''}`}>
