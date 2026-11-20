@@ -264,7 +264,7 @@
   .ab-line { font-size: 20px; }
 }
 /* still: the three pages as pictures beside the words */
-.hm-any.is-still { display: grid; gap: var(--space-6); }
+.hm-any.is-still { height: auto; display: grid; gap: var(--space-6); }
 .ab-stills { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
 @media (min-width: 760px) { .ab-stills { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
@@ -301,7 +301,7 @@
   .lr-card .lr-says li:not(.is-on) span { display: none; }
   .lr-card .lr-says li:not(.is-on) b { color: var(--pencil-soft); font-size: 20px; }
 }
-.hm-library-still { display: grid; gap: var(--space-5); padding-top: 0; }
+.hm-library-still { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding-top: 0; }
 .lr-says.is-still li { border-color: var(--pencil); background: var(--white); }
 .hm-covers { position: relative; padding: var(--space-4) var(--space-3) 0; }
 .hm-covers ul { list-style: none; margin: 0; padding: 0 var(--space-2); display: flex; gap: var(--space-3); overflow-x: auto; align-items: flex-end; scrollbar-width: none; }
@@ -389,6 +389,8 @@
 .hm-board-clip { aspect-ratio: 16 / 9; object-fit: cover; border-radius: 3px; background: var(--paper-deep); }
 .hm-board figcaption, .hm-reel figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .hm-board figcaption .postit { transform: rotate(-2deg); }
+.hm-teach-grid > * { min-width: 0; }
+.hm-board figcaption .postit, .hm-reel figcaption .postit { white-space: normal; max-width: 100%; }
 .hm-reel { padding: 12px 12px var(--space-4); display: grid; gap: var(--space-4); transform: rotate(1deg); width: min(100%, 400px); justify-self: center; }
 .hm-reel figcaption .postit { transform: rotate(2deg); }
 .hm-sound-clip { position: relative; }

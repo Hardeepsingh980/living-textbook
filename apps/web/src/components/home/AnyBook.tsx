@@ -36,6 +36,7 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
   const sec = useRef<HTMLElement>(null);
   const near = useNear(sec, scroller, !still, 0.8, 1.6);
   const [on, setOn] = useState(-1);     // the page under the phone (-1: none yet)
+  const [inside, setInside] = useState(false); // the part fills the screen (its lessons draw only then)
   const [want, setWant] = useState(-1); // the furthest page whose lesson is wanted
   const [alive, setAlive] = useState<boolean[]>([false, false, false]);
   const [says, setSays] = useState<string[]>(['', '', '']);
@@ -72,7 +73,7 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
   }, [drawLessons]);
   useEffect(() => () => { lessons.current.forEach((l) => l?.dispose()); }, []);
   // only the page under the phone draws
-  useEffect(() => { lessons.current.forEach((l, i) => l?.set({ step: 0, asked: false, running: i === on })); }, [on, alive]);
+  useEffect(() => { lessons.current.forEach((l, i) => l?.set({ step: 0, asked: false, running: inside && i === on })); }, [on, alive, inside]);
 
   useLayoutEffect(() => {
     const st = stage.current, el = sec.current, sc = scroller.current;
@@ -108,6 +109,7 @@ export function AnyBook({ scroller }: { scroller: RefObject<HTMLElement | null> 
       st.dataset.at = p.toFixed(3);
       const r = restOn(p);
       if (r !== onRef.current) setOn(r);
+      setInside(p > 0 && p < 1);
       // a page's lesson is wanted a little before the phone gets there
       const w = p > MOVES[2]![0] - 0.1 ? 2 : p > MOVES[1]![0] - 0.1 ? 1 : p > MOVES[0]![0] - 0.05 ? 0 : -1;
       setWant((old) => Math.max(old, w));

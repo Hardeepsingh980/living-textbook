@@ -81,7 +81,7 @@ function viewAt(s: number, answerLen: number): View {
 }
 
 /** How long the phone takes to come in over the page when the homepage opens, and when it has found the figure (ms). */
-const ARRIVE_MS = 950, FOUND_MS = 1050;
+const ARRIVE_MS = 800, FOUND_MS = 850;
 
 type Props = { scroller: RefObject<HTMLElement | null>; onScan: () => void };
 
@@ -193,7 +193,7 @@ export function Story({ scroller, onScan }: Props) {
       const readH = wide ? Math.min(H - topBar - 70, 700) : Math.min(H - topBar - cardMax - 34, W * 1.9);
       size = phoneSize(Math.max(300, readH));
       // (on the first screen the stage starts under the header: its lower part is still below the screen)
-      const heroH = wide ? readH : Math.min(H - topBar - heroBottom - 22, W * 1.75);
+      const heroH = wide ? Math.min(readH, H - 2 * topBar - 40) : Math.min(H - topBar - heroBottom - 22, W * 1.75);
       heroSize = phoneSize(Math.max(280, heroH));
       const ph = phone.current;
       if (ph) { ph.style.width = `${size.w}px`; ph.style.height = `${size.h}px`; ph.style.setProperty('--bx', `${size.bx}px`); ph.style.setProperty('--by', `${size.by}px`); ph.style.setProperty('--sw', `${size.sw}px`); ph.style.setProperty('--sh', `${size.sh}px`); }
@@ -218,7 +218,7 @@ export function Story({ scroller, onScan }: Props) {
     // on a phone's first screen the whole width of the page shows, and the phone is held over its figure
     const heroK = () => (W - 18) / OHM.w;
     const heroPose = (): Pose => {
-      if (wide) return { ...readPose(), cx: readPose().cx + 60, a: 3 };
+      if (wide) return { cx: readPose().cx + 60, cy: (H - topBar) / 2 + 4, s: heroSize.h / size.h, a: 3 };
       const fx = 9 + ((OHM.figure[0] + OHM.figure[2]) / 2) * heroK();
       return { cx: Math.min(W - heroSize.w / 2 - 4, Math.max(heroSize.w / 2 + 4, fx)), cy: heroBottom + 8 + heroSize.h / 2, s: heroSize.h / size.h, a: 2.4 };
     };
@@ -248,7 +248,7 @@ export function Story({ scroller, onScan }: Props) {
       const heroCam: Cam = (() => {
         const fc = fitCam(OHM.figure, scr, 0.62, 2);
         if (!wide) { const k = heroK(); return { k, x: 9, y: scr.cy - ((OHM.figure[1] + OHM.figure[3]) / 2) * k }; }
-        const k = Math.min(fc.k, (H - topBar - 70) / OHM.h * 1.02);
+        const k = Math.min(fc.k, (H - 2 * topBar - 40) / OHM.h * 1.04);
         return { k, x: scr.cx - ((OHM.figure[0] + OHM.figure[2]) / 2) * k, y: scr.cy - ((OHM.figure[1] + OHM.figure[3]) / 2) * k };
       })();
       const cam = mixCam(mixCam(reading, deskCam, pan), heroCam, hero);

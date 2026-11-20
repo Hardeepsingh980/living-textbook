@@ -32,7 +32,7 @@ const SAYS = [
   { h: 'Hold your phone over it.', p: 'The page wakes up, and the tutor starts to explain.' },
 ];
 /** the run, from 0 (its top reaches the top of the screen) to 1 */
-const WALK = [0, 0.3], TAKING = [0.32, 0.62], TO_DESK = [0.6, 0.68], PHONE_IN = [0.66, 0.78], WAKE = 0.8;
+const WALK = [0, 0.3], TAKING = [0.32, 0.6], TO_DESK = [0.52, 0.6], PHONE_IN = [0.62, 0.76], WAKE = 0.78;
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, v: number) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -51,6 +51,7 @@ export function Library({ scroller, lessons }: { scroller: RefObject<HTMLElement
   const near = useNear(run, scroller, live, 0.6, 1.6);
   const [part, setPart] = useState(0);
   const [awake, setAwake] = useState(false);
+  const [inside, setInside] = useState(false); // the run fills the screen (the lesson draws only then)
   const [alive, setAlive] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const shelfBox = useRef<HTMLDivElement>(null);
@@ -82,7 +83,7 @@ export function Library({ scroller, lessons }: { scroller: RefObject<HTMLElement
     lesson.current = l;
     return () => { l.dispose(); lesson.current = null; setAlive(false); };
   }, [live, near, wantLesson]);
-  useEffect(() => { lesson.current?.set({ step: 0, asked: false, running: awake }); }, [awake, alive]);
+  useEffect(() => { lesson.current?.set({ step: 0, asked: false, running: awake && inside }); }, [awake, alive, inside]);
 
   // the scroll walks the window past the bookcases, takes the book, and brings the page and the phone
   useLayoutEffect(() => {
@@ -126,6 +127,7 @@ export function Library({ scroller, lessons }: { scroller: RefObject<HTMLElement
       st.dataset.at = p.toFixed(3);
       setPart(partAt(p));
       setAwake(p >= WAKE - 0.02);
+      setInside(p > 0 && p < 1);
       if (p > TAKING[0]!) setWantLesson(true);
     };
     const loop = (ms: number) => {
