@@ -56,7 +56,7 @@
 
 /* ---------- header: slim, it stays through the story ---------- */
 .hm-top { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: 2px dashed var(--pencil-faint); }
-.hm-top-in { max-width: 1280px; margin: 0 auto; display: flex; align-items: center; gap: var(--space-3); padding: calc(var(--space-2) + var(--safe-top)) var(--space-5) var(--space-2); min-height: 62px; }
+.hm-top-in { max-width: 1280px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: calc(var(--space-2) + var(--safe-top)) var(--space-5) var(--space-2); min-height: 62px; }
 .hm-top .wordmark { text-decoration: none; color: var(--pencil); white-space: nowrap; }
 .hm-nav { display: flex; gap: 2px; margin-left: var(--space-3); }
 .hm-nav a, .hm-menu a { font-family: var(--font-head); font-weight: 700; font-size: 18px; color: var(--pencil-soft); text-decoration: none; padding: 8px 12px; min-height: 44px; display: inline-flex; align-items: center; border: 2px solid transparent; border-radius: var(--wobbly-sm); white-space: nowrap; }
@@ -200,7 +200,7 @@
 }
 
 /* ---------- on your own book: the camera over the printed page ---------- */
-.hm-book { display: grid; gap: var(--space-6); align-items: center; }
+.hm-book { display: grid; gap: var(--space-6); align-items: center; overflow-x: clip; } /* the photos peeking out of the pile stay on the screen */
 @media (min-width: 900px) { .hm-book { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .hm-book-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .hm-book-steps li { display: flex; align-items: center; gap: var(--space-3); font-size: 20px; }

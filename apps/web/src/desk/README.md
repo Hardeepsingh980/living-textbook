@@ -18,6 +18,7 @@ The live tutor works beside a model and acts on it through tools (`packages/scen
 |---|---|---|
 | `types.ts` | What a model is: `DeskMeta`, `DeskStep`, `DeskControl`, `DeskState`, `DeskModel` | no |
 | `catalog.ts` | The list of models (it finds the files in `models/`), `deskFor(figureId)` | no |
+| `links.ts` | `deskUrl(meta)`, `deskPoster(id)`, `deskUsdz(id)` without the list (the homepage links to a few models and stays small) | no |
 | `kit.ts` | The parts a model is built from: colours, materials, solids, tubes, arrows, labels, beads on a path | yes |
 | `player.ts` | Shows a model: the view on the screen, AR through WebXR, gestures | yes |
 | `usdz.ts` | Writes a model as a file for Apple's AR viewer, with one loop of motion recorded | yes |

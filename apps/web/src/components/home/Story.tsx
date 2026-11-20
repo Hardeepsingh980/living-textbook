@@ -7,13 +7,15 @@
 //   on-your-desk other desk models take its place, one after another
 //
 // Every part is a real <section> with a heading and the words of what the stage shows, so a link or a screen reader
-// meets the same story; the stage itself is a picture (aria-hidden). Where motion is not wanted the parts are read as
-// still pictures in the flow of the page; on a device that cannot draw 3D the models are their stored pictures.
+// meets the same story; the stage itself is a picture (aria-hidden). Where motion is not wanted, or the reader has made
+// the text large, the parts are read as still pictures in the flow of the page; on a device that cannot draw 3D the
+// models are their stored pictures.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Link } from '../../lib/nav';
 import { Icon } from '../Icon';
 import { MarkerUnderline } from './Doodles';
 import { useMotionOK } from './motion';
+import { useA11y } from '../../lib/a11y';
 import { useHome3d } from './use3d';
 import { OHM, STEPS, ASK_STEP, QUESTION, answerFor, ohmRecord, loadRenderer, PageLesson, type Step } from './lesson';
 import { deskPoster, deskUrl } from '../../desk/links';
@@ -77,7 +79,9 @@ type Props = { scroller: RefObject<HTMLElement | null>; onScan: () => void };
 export function Story({ scroller, onScan }: Props) {
   const motionOK = useMotionOK();
   const [tier, fail3d] = useHome3d();
-  const still = !motionOK;
+  // with large text the words need the whole screen: the story is read as still pictures beside its words
+  const bigText = useA11y((st) => st.profile.textScale >= 1.4);
+  const still = !motionOK || bigText;
   const [steps, setSteps] = useState<Step[]>(STEPS);
   const [volts, setVolts] = useState(6);
   const answer = answerFor(volts);
