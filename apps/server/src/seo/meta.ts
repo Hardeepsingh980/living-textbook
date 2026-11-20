@@ -41,11 +41,11 @@ const short = (parts: unknown[]) => createHash('sha1').update([CARD_VERSION, ...
 /** A share card's address. The `v` changes whenever what the card shows changes, so it can be cached for a year. */
 export const cardPath = (path: string, parts: unknown[]) => `/og/${path}.jpg?v=${short(parts)}`;
 
-const DEFAULT_DESC = 'Point your phone at a page of a school book. In about 15 seconds its diagram moves on the paper, and a voice tutor explains it step by step.';
+const DEFAULT_DESC = 'Point your phone at a page of your book. Its picture comes alive on the paper, and a voice tutor explains it step by step and answers your questions.';
 
 type Static = { title: string; ogTitle?: string; description: string; index: boolean; card: string; type?: PageMeta['type'] };
 const STATIC: Record<string, Static> = {
-  '/': { title: `${SITE}: school book pages that come alive`, ogTitle: 'Your school book, alive on the page', description: DEFAULT_DESC, index: true, card: 'home' },
+  '/': { title: `${SITE}: point your phone at your book, and it comes alive`, ogTitle: 'Point your phone at your book. It comes alive.', description: DEFAULT_DESC, index: true, card: 'home' },
   '/scan': { title: `Scan a page | ${SITE}`, description: 'Point your camera at a page of your school book. In about 15 seconds it becomes a lesson on the paper.', index: false, card: 's/scan' },
   '/books': { title: `The library: school books, open textbooks and more | ${SITE}`, ogTitle: 'A library of books that come alive', description: 'School books for classes 1 to 12, free open textbooks and more. Take a book from the shelf, open any page and learn it as a lesson that moves, with a tutor who explains it.', index: true, card: 's/books' },
   '/diagrams': { title: `Diagrams, graphs and charts from the library's books | ${SITE}`, ogTitle: 'Diagrams, graphs and charts', description: 'Find a diagram, a graph or a chart from the books in the library, and see it move on the page.', index: true, card: 's/diagrams' },
@@ -59,7 +59,7 @@ const STATIC: Record<string, Static> = {
 };
 /** The text a static card shows, for the card renderer (title, line under it). */
 export const STATIC_CARDS: Record<string, { title: string; sub: string; tag: string }> = {
-  home: { title: 'Your school book, alive on the page', sub: 'Point your phone at a page. In about 15 seconds its diagram moves on the paper.', tag: 'Scan any page' },
+  home: { title: 'Point your phone at your book. It comes alive.', sub: 'The picture moves on the paper, and a tutor explains it out loud.', tag: 'AR on any page' },
   'books': { title: 'School books, open textbooks and more', sub: 'Take a book from the shelf. Any page becomes a lesson.', tag: 'The library' },
   'diagrams': { title: 'Diagrams, graphs and charts', sub: 'Find a figure from your book and see it move.', tag: 'Diagrams' },
   'scan': { title: 'Scan a page of your book', sub: 'In about 15 seconds it becomes a lesson on the paper.', tag: 'Scan' },

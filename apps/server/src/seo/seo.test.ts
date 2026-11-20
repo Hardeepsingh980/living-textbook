@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import sharp from 'sharp';
 import { escHtml, escXml, jsonForScript, plain } from './escape.js';
 import type { BookFacts, ChapterFacts, Facts, LessonFacts, StoryFacts } from './data.js';
-import { describe, splitPath, canonicalOrigin, cardPath } from './meta.js';
+import { describe, splitPath, canonicalOrigin, cardPath, STATIC_CARDS } from './meta.js';
 import { setDeskModels } from './desk.js';
 import { headTags, inject } from './head.js';
 import { robotsTxt, sitemapXml, resetSitemap, urlset, PER_FILE } from './sitemap.js';
@@ -116,6 +116,13 @@ group('tags for each kind of address', () => {
     expect(m.canonical).toBe(`${ORIGIN}/`);
     expect(m.jsonLd[0]!['@type']).toBe('WebSite');
     expect(JSON.stringify(m.jsonLd[0])).toContain('/search?q={search_term_string}');
+  });
+  it('homepage: says what it does (a phone on any book) and names no publisher', async () => {
+    const m = await d('/');
+    expect(m.ogTitle).toMatch(/point your phone at your book/i);
+    expect(m.description).toMatch(/your book/);
+    const card = STATIC_CARDS.home!;
+    expect(`${m.title} ${m.ogTitle} ${m.description} ${m.imageAlt} ${card.title} ${card.sub} ${card.tag}`).not.toMatch(/NCERT|school book/i);
   });
   it('a book: a Book with its chapters', async () => {
     const m = await d('/books/jesc1');
