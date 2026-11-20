@@ -81,7 +81,7 @@ function viewAt(s: number, answerLen: number): View {
 }
 
 /** How long the phone takes to come in over the page when the homepage opens, and when it has found the figure (ms). */
-const ARRIVE_MS = 1150, FOUND_MS = 1250;
+const ARRIVE_MS = 950, FOUND_MS = 1050;
 
 type Props = { scroller: RefObject<HTMLElement | null>; onScan: () => void };
 

@@ -14,7 +14,8 @@ import { useA11y } from '../../lib/a11y';
 import { useHome3d, useNear } from './use3d';
 import { MODEL_COUNT } from './Story';
 import { LESSONS_READY_FALLBACK } from './data';
-import { PAGES, PageLesson } from './lesson';
+import { PageLesson } from './lesson';
+import { PAGES } from './pages';
 import { DeskWorld, Phone, FoundMarks, StillLens, camCss, phoneCss, lensCss, phoneSize, screenRect, fitCam, mixCam, type Cam, type Pose, type PhoneSize } from './phone';
 import type { ShelfControl } from './ShelfWorld';
 

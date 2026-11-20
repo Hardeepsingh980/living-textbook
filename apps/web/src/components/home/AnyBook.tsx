@@ -10,7 +10,8 @@ import { Icon } from '../Icon';
 import { useMotionOK } from './motion';
 import { useA11y } from '../../lib/a11y';
 import { useHome3d, useNear } from './use3d';
-import { PAGES, PageLesson, lessonRecord, type LessonPage } from './lesson';
+import { PageLesson, lessonRecord, type LessonPage } from './lesson';
+import { PAGES } from './pages';
 import { Phone, FoundMarks, StillLens, camCss, phoneCss, lensCss, phoneSize, screenRect, fitCam, mixCam, type Cam, type Pose, type PhoneSize, type Box } from './phone';
 
 const LIST: LessonPage[] = [PAGES.physics, PAGES.timezones, PAGES.eclipse];
