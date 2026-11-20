@@ -78,9 +78,9 @@ app.use('/api/*', cors());
 // Read-only, and never set on Cloud Run.
 const liveOrigin = process.env.STORE !== 'cloud' ? (process.env.API_FALLBACK || '').replace(/\/+$/, '') : '';
 if (liveOrigin) {
-  // the library (its list, pages, covers and figures) too, so the homepage and the shelves can be worked on without it
-  const fromLive = /^\/api\/(showcase$|experiences\/[^/]+(\/quiz)?$|files\/|stories\/[^/]+$|books(\/|$)|lib\/files\/|figures(\/|$))/;
-  const alwaysLive = /^\/api\/(showcase|books|figures)(\/|$)/; // these answer here with an empty list, not a 404
+  // the library (its list, pages, covers and figures, and the suggestions while typing, which call no model) too, so the homepage and the shelves can be worked on without it
+  const fromLive = /^\/api\/(showcase$|experiences\/[^/]+(\/quiz)?$|files\/|stories\/[^/]+$|books(\/|$)|lib\/files\/|figures(\/|$)|search\/suggest$)/;
+  const alwaysLive = /^\/api\/(showcase|books|figures|search\/suggest)(\/|$)/; // these answer here with an empty list, not a 404
   app.use('/api/*', async (c, next) => {
     await next();
     if (c.req.method !== 'GET' || !fromLive.test(c.req.path)) return;
