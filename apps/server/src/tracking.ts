@@ -17,7 +17,17 @@ function ensurePool() {
   }
   return ready!;
 }
-const runLevel = (w: Worker, image: unknown) => new Promise<any>((resolve) => { w.once('message', resolve); w.postMessage(image); });
+// One level at a time per worker. A worker answers with a bare message, so with two compiles running at once (several
+// pages made together, or two readers) a second level posted to a busy worker took the first one's answer: every
+// `once` listener waiting on that worker got the same message. Lessons were then saved with detection levels of other
+// pages (measured 2026-11-20: 13 of 13 library lessons in jesc1 chapter 11 had none of their own), so the camera
+// could never find a lost page again. The queue keeps each answer with its own request.
+const tails = new WeakMap<Worker, Promise<unknown>>();
+const runLevel = (w: Worker, image: unknown) => {
+  const run = (tails.get(w) ?? Promise.resolve()).then(() => new Promise<any>((resolve) => { w.once('message', resolve); w.postMessage(image); }));
+  tails.set(w, run.catch(() => {}));
+  return run;
+};
 
 export type TrackingCompileResult = { buffer: Uint8Array; ms: number; trackPts: number[]; matchPts: number[]; levels: number };
 
