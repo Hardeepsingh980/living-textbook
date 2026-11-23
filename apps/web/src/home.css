@@ -505,6 +505,7 @@
 :root[data-home-doc] { scroll-padding-top: 72px; }
 :root[data-home-doc] .hm { position: relative; inset: auto; min-height: 100vh; overflow: visible; overflow-x: clip; }
 .hm.is-light > section, .hm.is-light .hm-library > .hm-section:not(.hm-library-top) { content-visibility: auto; contain-intrinsic-size: auto 1100px; }
+.hm.is-light.paper { background-image: none; } /* the paper's dot pattern is drawn again for every new piece of the page as it scrolls in: about a third of all the drawing on a phone (traced), so a phone shows plain paper */
 .hm.is-light .reveal { transform: none; transition: opacity 500ms var(--ease-out); }
 .hm.is-light .hm-story-row { scroll-snap-type: none; }
 .hm.is-light .hm-story-row li { scroll-snap-align: none; }

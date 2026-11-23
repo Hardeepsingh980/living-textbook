@@ -2,10 +2,23 @@
 // button that stops it. When the reader asked for less motion it does not start by itself: the poster is shown
 // and the same button starts it. On a phone a clip gets its file only when it plays, and gives it back (the decoder
 // and its frames) once it is off the screen.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Icon } from '../Icon';
 import { useMotionOK, sleepFilm, wakeFilm } from './motion';
 import { isLight } from './tier';
+
+/** On a phone a clip's poster is fetched only when the clip comes near (a video's poster is not lazy by itself). */
+function useNearPoster(ref: RefObject<HTMLVideoElement | null>, light: boolean) {
+  const [near, setNear] = useState(!light);
+  useEffect(() => {
+    const v = ref.current; if (near || !v) return;
+    if (typeof IntersectionObserver === 'undefined') { setNear(true); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: '900px 0px' });
+    io.observe(v);
+    return () => io.disconnect();
+  }, [ref, near]);
+  return near;
+}
 
 type ClipProps = {
   src: string; poster: string; label: string; className?: string;
@@ -26,6 +39,7 @@ export function LoopClip({ src, poster, label, className = '', eager = false, de
   const wanted = active && !stopped && (motionOK || started);
   const wantedRef = useRef(wanted); wantedRef.current = wanted;
   const light = isLight();
+  const near = useNearPoster(ref, light);
 
   useEffect(() => {
     const v = ref.current; if (!v) return;
@@ -46,7 +60,7 @@ export function LoopClip({ src, poster, label, className = '', eager = false, de
   };
   return (
     <>
-      <video ref={ref} className={`clip ${className}`} src={light ? undefined : src} poster={poster} muted loop={loop} playsInline preload={eager ? 'auto' : 'none'} aria-label={label}
+      <video ref={ref} className={`clip ${className}`} src={light ? undefined : src} poster={near ? poster : undefined} muted loop={loop} playsInline preload={eager ? 'auto' : 'none'} aria-label={label}
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={onEnded} />
       {active && (
         <button type="button" className="hm-clip-toggle" onClick={toggle} aria-label={playing ? 'Pause this clip' : 'Play this clip'}>
@@ -63,6 +77,7 @@ export function SoundClip({ src: big, poster: bigPoster, label, small }: { src: 
   const light = isLight();
   const src = light && small ? small.src : big, poster = light && small ? small.poster : bigPoster;
   const ref = useRef<HTMLVideoElement>(null);
+  const near = useNearPoster(ref, light);
   const motionOK = useMotionOK();
   const [sound, setSound] = useState(false);
   const [stopped, setStopped] = useState(false);
@@ -93,7 +108,7 @@ export function SoundClip({ src: big, poster: bigPoster, label, small }: { src: 
   };
   return (
     <div className="hm-sound-clip">
-      <video ref={ref} className="clip" src={light ? undefined : src} poster={poster} muted={!sound} loop playsInline preload="none" aria-label={label}
+      <video ref={ref} className="clip" src={light ? undefined : src} poster={near ? poster : undefined} muted={!sound} loop playsInline preload="none" aria-label={label}
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
       <button type="button" className="hm-clip-toggle" onClick={toggle} aria-label={playing ? 'Pause this video' : 'Play this video'}>
         <Icon name={playing ? 'pause' : 'play'} size={18} />

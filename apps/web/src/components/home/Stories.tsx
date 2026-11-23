@@ -101,7 +101,7 @@ function StoryPage({ pv, play, load, round, onEnded }: { pv: StoryPreview; play:
       <img src={pv.page} alt="" loading="lazy" decoding="async" width={pv.w} height={pv.h} />
       <span className="hm-story-mark" style={{ left: pct(left / 1000), top: pct(top / 1000), width: pct(pw), height: pct(ph) }} />
       <span className="hm-story-film" style={{ left: pct(fx), top: pct(fy), width: pct(fw), height: pct(fh) }}>
-        <video ref={video} src={load && !light ? pv.film : undefined} poster={pv.still} muted playsInline preload={load && !light ? 'auto' : 'none'} onEnded={onEnded} aria-hidden="true" />
+        <video ref={video} src={load && !light ? pv.film : undefined} poster={load || !light ? pv.still : undefined} muted playsInline preload={load && !light ? 'auto' : 'none'} onEnded={onEnded} aria-hidden="true" />
       </span>
     </span>
   );
