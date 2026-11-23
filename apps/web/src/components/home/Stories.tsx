@@ -5,7 +5,7 @@
 // the page and the film's first picture are shown still. A tap opens the story.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '../Icon';
-import { useMotionOK, playFilm, filmsAtOnce } from './motion';
+import { useMotionOK, playFilm, filmsAtOnce, sleepFilm, wakeFilm } from './motion';
 import type { StoryItem } from './data';
 import { isLight } from './tier';
 
@@ -89,16 +89,19 @@ function StoryPage({ pv, play, load, round, onEnded }: { pv: StoryPreview; play:
   const fw = Math.min(0.96, Math.max(pw, 0.86)), fh = (fw * aspect * 9) / 16;
   const fx = Math.min(1 - fw - 0.02, Math.max(0.02, cx - fw / 2)), fy = Math.min(1 - fh - 0.02, Math.max(0.02, cy - fh / 2));
   const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
+  // (on a phone the film gets its file only while it plays, and gives it back after: one decoder at a time)
+  const light = isLight();
   useEffect(() => {
     const v = video.current; if (!v) return;
+    if (light) { if (play) { wakeFilm(v, pv.film); v.currentTime = 0; } else sleepFilm(v); return; }
     if (play) { v.currentTime = 0; playFilm(v, filmsAtOnce()); } else v.pause();
-  }, [play, round]);
+  }, [play, round, light, pv.film]);
   return (
     <span className={`hm-story-page ${play ? 'is-playing' : ''}`} style={{ aspectRatio: `${pv.w} / ${pv.h}` } as CSSProperties}>
       <img src={pv.page} alt="" loading="lazy" decoding="async" width={pv.w} height={pv.h} />
       <span className="hm-story-mark" style={{ left: pct(left / 1000), top: pct(top / 1000), width: pct(pw), height: pct(ph) }} />
       <span className="hm-story-film" style={{ left: pct(fx), top: pct(fy), width: pct(fw), height: pct(fh) }}>
-        <video ref={video} src={load ? pv.film : undefined} poster={pv.still} muted playsInline preload={load && (play || !isLight()) ? 'auto' : 'none'} onEnded={onEnded} aria-hidden="true" />
+        <video ref={video} src={load && !light ? pv.film : undefined} poster={pv.still} muted playsInline preload={load && !light ? 'auto' : 'none'} onEnded={onEnded} aria-hidden="true" />
       </span>
     </span>
   );

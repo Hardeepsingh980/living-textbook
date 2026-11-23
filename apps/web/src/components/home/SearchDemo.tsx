@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, navigate } from '../../lib/nav';
 import { Icon } from '../Icon';
 import { useInView, useMotionOK } from './motion';
-import { OHM } from './lesson';
+import { OHM } from './ohm';
 
 const WORDS = 'ohm ka niyam';
 type Suggestion = { type: string; id: string; text: string; url: string; hint?: string; thumbUrl?: string };

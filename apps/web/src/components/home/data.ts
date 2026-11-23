@@ -17,3 +17,6 @@ export const FALLBACK: Showcase = {
 /** Library pages whose lesson is ready, until the server says (GET /api/showcase `lessons`, counted from the store):
  *  4,592 were counted on 2026-11-19, when the library's lessons were made ahead of time. */
 export const LESSONS_READY_FALLBACK = 4592;
+
+/** How many desk models there are: one build file each (counted at build time, without loading any). */
+export const MODEL_COUNT = Object.keys(import.meta.glob(['../../desk/models/*.ts', '!../../desk/models/*.meta.ts'])).length;

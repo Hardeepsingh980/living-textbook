@@ -25,7 +25,7 @@ export function Teachers() {
         </figure>
         <figure className="hm-card hm-reel">
           <span className="tack" aria-hidden="true" />
-          <SoundClip src="/home/reel.mp4#t=1.2" poster="/home/reel.jpg" label="A thirty-second video of the pendulum page, explained by the tutor" />
+          <SoundClip src="/home/reel.mp4#t=1.2" poster="/home/reel.jpg" small={{ src: '/home/phone/reel-540.mp4#t=1.2', poster: '/home/phone/reel-540.webp' }} label="A thirty-second video of the pendulum page, explained by the tutor" />
           <figcaption>
             <span className="postit">One page, a 30 second video</span>
             <Link to="/app/new/short" className="secondary"><Icon name="film" size={20} /> Make a short video</Link>

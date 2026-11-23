@@ -32,6 +32,18 @@ export function playFilm(v: HTMLVideoElement, most: number) {
   v.play().catch(off);
 }
 
+/** A film that has gone off the screen: paused, and on a phone its file let go too (the decoder and its frames are
+ *  given back; the poster shows again). `wakeFilm` brings it back. */
+export function sleepFilm(v: HTMLVideoElement) {
+  if (!v.paused) v.pause();
+  if (isLight() && v.getAttribute('src')) { v.removeAttribute('src'); v.load(); }
+}
+/** Gives a film its file (if it was let go) and plays it, within the limit of films at once. */
+export function wakeFilm(v: HTMLVideoElement, src: string) {
+  if (v.getAttribute('src') !== src) { v.preload = 'auto'; v.src = src; }
+  playFilm(v, filmsAtOnce());
+}
+
 /** False when the system or the reader asks for less motion: then nothing moves on its own. */
 export function useMotionOK(): boolean {
   return useSyncExternalStore(onMotionChange, motionOK, () => true);
@@ -67,10 +79,11 @@ export function useReveal(root: RefObject<HTMLElement | null>) {
     }
     const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
     waiting().forEach((i) => io.observe(i));
-    // many small changes (a line being typed, a card changing) are looked at once per frame, not once each
-    let frame = 0;
-    const mo = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; waiting().forEach((i) => io.observe(i)); }); });
+    // many small changes (a line being typed, a card changing) are looked at together a moment later, not once each
+    // (a timer, not an animation frame: nothing here asks the browser for frames)
+    let timer = 0;
+    const mo = new MutationObserver(() => { if (!timer) timer = window.setTimeout(() => { timer = 0; waiting().forEach((i) => io.observe(i)); }, 120); });
     mo.observe(el, { childList: true, subtree: true });
-    return () => { io.disconnect(); mo.disconnect(); if (frame) cancelAnimationFrame(frame); };
+    return () => { io.disconnect(); mo.disconnect(); if (timer) clearTimeout(timer); };
   }, [root]);
 }

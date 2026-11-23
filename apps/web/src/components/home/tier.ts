@@ -63,3 +63,12 @@ export function probeFrames() {
 
 /** Pixel ratio worth drawing a live canvas at, for this tier. */
 export const homePixelRatio = () => Math.min(window.devicePixelRatio || 1, tier === 'light' ? 1.5 : 2);
+
+/** The first screen is alive (its page is there, and on a computer its lesson draws): told once, for /?perf=1. */
+let readyAt = 0;
+export function homeReady() {
+  if (readyAt) return;
+  readyAt = performance.now();
+  (window as unknown as { __homeReady?: number }).__homeReady = readyAt;
+  window.dispatchEvent(new Event('home-ready'));
+}

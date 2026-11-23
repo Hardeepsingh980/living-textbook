@@ -252,7 +252,8 @@ function installPageHelp() {
     if (!main.id) main.id = 'lt-main';
     skip.hidden = false; skip.href = `#${main.id}`;
   };
-  new MutationObserver(() => { if (!pending) pending = requestAnimationFrame(sync); }).observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true });
+  // (a timer, not an animation frame: a change on the page never asks the browser for frames)
+  new MutationObserver(() => { if (!pending) pending = window.setTimeout(sync, 100); }).observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true });
   sync();
   skip.addEventListener('click', (e) => {
     const main = mainOf(); if (!main) return;

@@ -21,10 +21,15 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Noto+Sans+Devanagari:wght@400;700&family=Noto+Serif:wght@400;700&family=Noto+Serif+Devanagari:wght@400;700&display=swap" media="print" onload="this.media='all'" />
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Patrick+Hand&family=Noto+Sans+Devanagari:wght@400;700&family=Noto+Serif:wght@400;700&family=Noto+Serif+Devanagari:wght@400;700&display=swap" /></noscript>
   <!-- the homepage's first picture (a page of a book, then its lesson) is asked for at once, before the app's code runs;
-       the app's own code still comes first -->
+       the app's own code still comes first. A phone (the light homepage, as components/home/tier.ts decides) draws no
+       live lesson: it asks only for the page, at its size. -->
   <script>
-    if (location.pathname === '/') for (const [href, as] of [['/home/ohm-page-1000.webp', 'image'], ['/api/experiences/3a05e32b-86b0-4c1b-8de3-23ff38a7aa1c', 'fetch']]) {
-      const l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.href = href; if (as === 'fetch') { l.crossOrigin = 'anonymous'; l.fetchPriority = 'low'; } document.head.appendChild(l);
+    if (location.pathname === '/') {
+      var mq = function (q) { return matchMedia(q).matches; }, n = navigator, h = new URLSearchParams(location.search).get('home');
+      var light = h ? h === 'light' : mq('(max-width: 899px)') || mq('(max-height: 560px)') || (mq('(pointer: coarse)') && !mq('(pointer: fine)')) || (n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory || 8) <= 4 || !!(n.connection && n.connection.saveData) || mq('(prefers-reduced-data: reduce)');
+      var add = function (href, as, more) { var l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.href = href; if (more) more(l); document.head.appendChild(l); };
+      if (light) add('/home/ohm-page-1000.webp', 'image', function (l) { l.setAttribute('imagesrcset', '/home/pages/ohm-640.webp 640w, /home/ohm-page-1000.webp 1000w'); l.setAttribute('imagesizes', 'calc(100vw - 16px)'); l.fetchPriority = 'high'; });
+      else { add('/home/ohm-page-1000.webp', 'image'); add('/api/experiences/3a05e32b-86b0-4c1b-8de3-23ff38a7aa1c', 'fetch', function (l) { l.crossOrigin = 'anonymous'; l.fetchPriority = 'low'; }); }
     }
   </script>
 </head>

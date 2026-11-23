@@ -2,18 +2,28 @@
 // the tutor explains it and answers a question, then it stands up as a 3D model and other models follow. After the
 // story (loaded on its own, after the first picture): the camera on your own book, the library, search, every learner,
 // stories, teachers, trust and the last call. Nothing asks the visitor to choose anything first.
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { QrModal } from '../components/QrModal';
 import { SiteFooter } from '../components/SiteShell';
 import { useReader } from '../lib/firebase';
 import { getQuota, type Quota } from '../lib/api';
 import { HomeHeader } from '../components/home/HomeHeader';
-import { Story } from '../components/home/Story';
+import { StoryLight } from '../components/home/StoryLight';
 import { useReveal } from '../components/home/motion';
+import { useHomeTier, homeTier } from '../components/home/tier';
 import { FALLBACK, type Showcase } from '../components/home/data';
 import '../home.css';
 
+// A computer draws the story live (PixiJS, three.js: components/home/Story.tsx, its own chunk, asked for at once); a
+// phone gets the light story (components/home/StoryLight.tsx: recordings and CSS transitions), and the live code is
+// never fetched there.
+const loadStory = () => import('../components/home/Story');
+if (typeof window !== 'undefined' && location.pathname === '/' && homeTier() === 'full') void loadStory().catch(() => {});
+const Story = lazy(loadStory);
 const HomeMore = lazy(() => import('../components/home/HomeMore'));
+const HomeMoreLight = lazy(() => import('../components/home/HomeMoreLight'));
+// /?perf=1: a small measuring script for real phones (its own chunk, fetched only with the parameter)
+if (typeof window !== 'undefined' && /[?&]perf=1\b/.test(location.search)) void import('../components/home/perf').then((m) => m.startPerf()).catch(() => {});
 
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const PHONE = COARSE || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
@@ -29,6 +39,15 @@ export function HomeView({ onScan, onPhoto }: Props) {
   const [more, setMore] = useState(() => !!location.hash && !['#start', '#alive', '#ask', '#stands-up', '#on-your-desk'].includes(location.hash));
   const rootRef = useRef<HTMLElement>(null);
   useReveal(rootRef);
+  const light = useHomeTier() === 'light';
+  // on a phone the page itself scrolls (the document, the path phones make smoothest, and the address bar can fold
+  // away); on a computer the homepage scrolls inside its own element as before
+  useLayoutEffect(() => {
+    if (!light) return;
+    const html = document.documentElement;
+    html.dataset.homeDoc = '';
+    return () => { delete html.dataset.homeDoc; window.scrollTo(0, 0); };
+  }, [light]);
 
   useEffect(() => { void getQuota().then(setQuota); }, [reader?.uid]);
   useEffect(() => {
@@ -42,25 +61,30 @@ export function HomeView({ onScan, onPhoto }: Props) {
     if (more) return;
     const go = () => setMore(true);
     const t = window.setTimeout(go, 2500);
-    const sc = rootRef.current;
+    const sc: HTMLElement | Window | null = light ? window : rootRef.current;
     sc?.addEventListener('scroll', go, { once: true, passive: true });
     return () => { clearTimeout(t); sc?.removeEventListener('scroll', go); };
-  }, [more]);
-  // the page scrolls inside its own element: give it the keys (arrows, space, page down) from the start
-  useEffect(() => { if (document.activeElement === document.body) rootRef.current?.focus({ preventScroll: true }); }, []);
+  }, [more, light]);
+  // on a computer the page scrolls inside its own element: give it the keys (arrows, space, page down) from the start
+  useEffect(() => { if (!light && document.activeElement === document.body) rootRef.current?.focus({ preventScroll: true }); }, [light]);
 
   // a phone opens the camera; a computer first offers the QR code that opens it on a phone
   const scan = () => { if (PHONE) onScan(); else setQr(true); };
   const tryNote = !reader && quota ? (quota.remaining > 0 ? `${quota.remaining} free ${quota.remaining === 1 ? 'page' : 'pages'} left today without an account.` : 'No free pages left today. Sign in for more.') : '';
 
   return (
-    <main ref={rootRef} className="hm home paper" id="top" tabIndex={-1}>
+    <main ref={rootRef} className={`hm home paper ${light ? 'is-light' : ''}`} id="top" tabIndex={-1}>
       <a className="skip-link" href="#start">Skip to the page</a>
       <HomeHeader onScan={scan} />
-      <Story scroller={rootRef} onScan={scan} />
+      {light ? <StoryLight onScan={scan} /> : (
+        <Suspense fallback={<div className="hm-story-wait" />}>
+          <Story scroller={rootRef} onScan={scan} />
+        </Suspense>
+      )}
       {more ? (
         <Suspense fallback={<div className="hm-more-wait" />}>
-          <HomeMore scroller={rootRef} show={show} onScan={scan} onPhoto={onPhoto} tryNote={tryNote} />
+          {light ? <HomeMoreLight show={show} onScan={scan} onPhoto={onPhoto} tryNote={tryNote} />
+            : <HomeMore scroller={rootRef} show={show} onScan={scan} onPhoto={onPhoto} tryNote={tryNote} />}
         </Suspense>
       ) : <div className="hm-more-wait" />}
       <SiteFooter />

@@ -20,7 +20,7 @@ import { MarkerUnderline } from './Doodles';
 import { useMotionOK } from './motion';
 import { useA11y } from '../../lib/a11y';
 import { useHome3d } from './use3d';
-import { useHomeTier, isLight, probeFrames } from './tier';
+import { useHomeTier, isLight, probeFrames, homeReady } from './tier';
 import { OHM, STEPS, ASK_STEP, QUESTION, answerFor, ohmRecord, loadRenderer, PageLesson, type Step } from './lesson';
 import { DeskWorld, Phone, FoundMarks, StillLens, DESK_SPOT, camCss, phoneCss, lensCss, phoneSize, screenRect, fitCam, mixCam, mixPose, type Cam, type Pose, type PhoneSize, type Box } from './phone';
 import { deskPoster, deskUrl } from '../../desk/links';
@@ -37,8 +37,8 @@ import { meta as volcano } from '../../desk/models/volcano.meta';
 const MODELS: DeskMeta[] = [circuit, seasons, heart, dna, solar, volcano];
 const PARADE = MODELS.slice(1);
 const NAME: Record<string, string> = { seasons: 'seasons', heart: 'heart', dna: 'DNA', 'solar-system': 'solar system', volcano: 'volcano', circuit: 'circuit' };
-/** How many desk models there are: one build file each (counted at build time, without loading any). */
-export const MODEL_COUNT = Object.keys(import.meta.glob(['../../desk/models/*.ts', '!../../desk/models/*.meta.ts'])).length;
+import { MODEL_COUNT } from './data';
+export { MODEL_COUNT };
 
 /** The parts of the story and how long each one lasts, in screens of scrolling. */
 const BEATS = [
@@ -139,7 +139,7 @@ export function Story({ scroller, onScan }: Props) {
     const lite = isLight();
     const l = new PageLesson(c, {
       lesson: OHM.lesson, image: OHM.image, resolution: lite ? 0.75 : 1, maxFps: lite ? 30 : 60,
-      onAlive: () => { setAlive(true); setVolts(l.volts); if ((scroller.current?.scrollTop ?? 0) < 40) window.setTimeout(probeFrames, 600); },
+      onAlive: () => { setAlive(true); setVolts(l.volts); homeReady(); if ((scroller.current?.scrollTop ?? 0) < 40) window.setTimeout(probeFrames, 600); },
       onFail: () => setLessonFailed(true),
     });
     lesson.current = l;
@@ -494,3 +494,5 @@ function Still({ kind, model }: { kind: 'model' | 'parade'; model?: DeskMeta }) 
     </ul>
   );
 }
+
+export default Story;

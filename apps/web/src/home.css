@@ -84,7 +84,8 @@
 /* ---------- the story: one page on a stage that stays while the words scroll past ---------- */
 .hm { --desk: color-mix(in srgb, var(--paper-deep) 50%, var(--paper)); }
 /* (until the first page's picture has come, a tiny copy of it, 244 bytes, stands in: its shapes are there at once) */
-.lw-ohm .lw-print { background: var(--white) url("data:image/webp;base64,UklGRuwAAABXRUJQVlA4IOAAAADwBwCdASooADcAPxFysVEsJqSisBgKqYAiCWNmVW1lRx2uQupASpiAGkc4SZKSIxs2wKBp4fzxTzbn3cXRTFuNn5ENnRvLQAAA/vNr+SwFutFZpexuDiHdb3nVa8TrQ/6Jk/Xq1g4sUbmMXiKZ1af6oWfaPXyS1ur56d6Q26p3FWmkxdcB742tSSk6XndlKFhsFRwwrldR5ISJ7w6V/fTkIFWIjY/iWByqwHAM0rkdH918tAh96tdzl4dPTrSoYDSMaHETdowd8L5curjioM3AnSexnEZ0gz09MOVOh1gAAA==") center / 100% 100% no-repeat; }
+.hm { --ohm-tiny: url("data:image/webp;base64,UklGRuwAAABXRUJQVlA4IOAAAADwBwCdASooADcAPxFysVEsJqSisBgKqYAiCWNmVW1lRx2uQupASpiAGkc4SZKSIxs2wKBp4fzxTzbn3cXRTFuNn5ENnRvLQAAA/vNr+SwFutFZpexuDiHdb3nVa8TrQ/6Jk/Xq1g4sUbmMXiKZ1af6oWfaPXyS1ur56d6Q26p3FWmkxdcB742tSSk6XndlKFhsFRwwrldR5ISJ7w6V/fTkIFWIjY/iWByqwHAM0rkdH918tAh96tdzl4dPTrSoYDSMaHETdowd8L5curjioM3AnSexnEZ0gz09MOVOh1gAAA=="); }
+.lw-ohm .lw-print { background: var(--white) var(--ohm-tiny) center / 100% 100% no-repeat; }
 .st { position: relative; --side: max(24px, calc((100% - 1280px) / 2)); --col: min(460px, 40%); }
 .st-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; pointer-events: none; }
 /* ---------- the desk, the book and the phone (components/home/phone.tsx): drawn, placed by transforms only ---------- */
@@ -494,3 +495,123 @@
 
 /* a phone on its side: the page stays clear of the notch (zero everywhere else) */
 .hm { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+
+/* ---------- the light homepage (phones and touch screens): components/home/StoryLight.tsx, LightScene.tsx,
+   HomeMoreLight.tsx. Built to be cheap for a phone's GPU: the document scrolls (no scroller of our own), nothing is
+   sticky and moved, nothing is placed from the scroll position, and every movement is a transition or animation of
+   transform or opacity, started once by a class when a part comes into view. No filters, no masks, no blurred shadows
+   on anything that moves; parts below the first screen are not drawn until they come near (content-visibility). */
+:root[data-home-doc], :root[data-home-doc] body, :root[data-home-doc] #root { height: auto; min-height: 100%; overflow: visible; }
+:root[data-home-doc] { scroll-padding-top: 72px; }
+:root[data-home-doc] .hm { position: relative; inset: auto; min-height: 100vh; overflow: visible; overflow-x: clip; }
+.hm.is-light > section, .hm.is-light .hm-library > .hm-section:not(.hm-library-top) { content-visibility: auto; contain-intrinsic-size: auto 1100px; }
+.hm.is-light .reveal { transform: none; transition: opacity 500ms var(--ease-out); }
+.hm.is-light .hm-story-row { scroll-snap-type: none; }
+.hm.is-light .hm-story-row li { scroll-snap-align: none; }
+.hm-story-wait { min-height: 100svh; }
+
+/* the story's parts: a scene, then its words, one under the other */
+.lst-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); max-width: 560px; margin: 0 auto; padding: var(--space-5) 10px var(--space-6); }
+.lst-part:not(.lst-hero) { content-visibility: auto; contain-intrinsic-size: auto 1000px; }
+.lst-hero { max-width: none; padding: 0 0 var(--space-5); gap: 10px; }
+.lst-hero h1 { font-size: clamp(31px, 8.6vw, 64px); line-height: 1.05; }
+.lst-hero > .ls { width: calc(100% - 16px); max-width: 560px; justify-self: center; }
+.lst.is-still .st-hero-actions { display: flex; }
+.lst-card { display: grid; gap: var(--space-2); padding: var(--space-4); background: var(--white); border: 2.5px solid var(--pencil); border-radius: var(--wobbly-md); box-shadow: var(--shadow); }
+.lst-card h2 { font-size: clamp(26px, 7vw, 44px); line-height: 1.08; }
+.lst-card p { font-size: 18px; }
+.lst-card > p:not(.fineprint) { color: var(--pencil-soft); }
+.lst-steps li { padding: 4px 8px; border: 2px solid transparent; border-radius: var(--wobbly-sm); }
+.lst-steps li.is-on { background: var(--postit); border-color: var(--pencil); }
+.lst-qa { display: grid; gap: var(--space-2); }
+.lst-qa p { padding: 8px 12px; border: 2px solid var(--pencil); border-radius: var(--wobbly-md); color: var(--pencil); }
+.lst-qa p:first-child { background: var(--postit); justify-self: start; }
+.lst-models { gap: 4px; }
+.lst-models li span { font-size: 16px; }
+@media (min-width: 900px) {
+  .lst-part { max-width: 1100px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-6); padding: var(--space-7) var(--space-5); }
+  .lst .st-hero-copy { margin: 0; }
+  .lst-hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); max-width: 1180px; margin: 0 auto; padding: var(--space-6) var(--space-5); }
+  .lst-hero > .ls { width: 100%; }
+}
+
+/* a scene: the world placed in shares of the scene (the page, the desk), the phone over it */
+.ls { position: relative; margin: 0; width: 100%; overflow: hidden; contain: layout paint; background: var(--desk); border: 2.5px solid var(--pencil); border-radius: 18px; color: var(--pencil); }
+.ls.is-bare { background: #fcfbf7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='80'%3E%3Cg fill='none' stroke='%232d2d2d' stroke-opacity='.07' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M0 14 C 70 8, 140 20, 300 12'/%3E%3Cpath d='M20 46 C 100 40, 190 54, 290 42'/%3E%3Cpath d='M0 70 C 90 64, 170 76, 300 68'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 300px 80px; }
+.ls-bits { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ls-book, .ls-phone { position: absolute; }
+.ls-under { position: absolute; left: -1.5%; right: -2%; top: 0.8%; bottom: -1.6%; background: var(--paper-deep); border-radius: 8px; box-shadow: 0 0 0 2.5px var(--pencil), 7px 8px 0 0 color-mix(in srgb, var(--pencil) 16%, transparent); }
+.ls-page { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--white); border-radius: 2px 6px 6px 2px; box-shadow: 0 0 0 2px var(--pencil); }
+.lst-hero .ls-page, .lst-hero .ls-page-in { background: var(--white) var(--ohm-tiny) center / 100% 100% no-repeat; }
+.ls-tag { position: absolute; left: 4%; bottom: 2%; font-size: 14px; padding: 1px 8px; border-width: 2px; box-shadow: 2px 2px 0 0 var(--pencil); transform: rotate(-2deg); white-space: nowrap; }
+/* the phone: drawn with box shadows (no borders, so the screen's place is exact); it comes in from below */
+.ls-phone { background: var(--white); border-radius: 13% / 6.5%; box-shadow: 0 0 0 4px var(--pencil), 9px 11px 0 0 color-mix(in srgb, var(--pencil) 22%, transparent); }
+.ls-screen { position: absolute; overflow: hidden; border-radius: 9% / 4.5%; background: var(--desk); box-shadow: 0 0 0 2.5px var(--pencil); }
+.ls.is-bare .ls-screen { background: #fcfbf7; }
+.ls-glue, .ls-media { position: absolute; inset: 0; }
+.ls-page-in { position: absolute; display: block; max-width: none; }
+.ls-poster, .ls-clip { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; }
+.ls-clip { opacity: 0; }
+.ls.is-playing .ls-clip { opacity: 1; }
+.ls-found { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; z-index: 2; }
+.ls-found path { fill: none; stroke: var(--marker); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.ls.is-found .ls-found, .ls.is-awake .ls-found { opacity: 1; }
+.ls-found-note { position: absolute; z-index: 3; font-size: 13px; padding: 0 8px; border-width: 2px; box-shadow: 2px 2px 0 0 var(--pencil); transform: rotate(-3deg); opacity: 0; }
+.ls.is-found .ls-found-note { opacity: 1; }
+.ls-glass { position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--white) 45%, transparent); }
+.ls .ph-chip { left: 6px; top: 6px; font-size: 12px; padding: 1px 7px; max-width: calc(100% - 12px); }
+.ls .ph-caption { left: 5px; right: 5px; bottom: 5px; padding: 5px 7px; font-size: 13px; line-height: 1.25; box-shadow: 2px 2px 0 0 var(--pencil); }
+.ls .ph-caption-who { font-size: 12px; }
+.ls-media { z-index: 1; }
+.is-rise .ls-media { opacity: 0; transform: translate3d(0, 20%, 0) scale(0.7); }
+.is-rise.is-found .ls-media, .is-rise.is-awake .ls-media { opacity: 1; transform: none; }
+/* the question and the answer, on the phone's screen */
+.lst-talk { position: absolute; inset: 30px 5px 5px; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; gap: 6px; pointer-events: none; }
+.lst-talk .st-bubble { font-size: 13px; line-height: 1.25; padding: 5px 8px; box-shadow: 2px 2px 0 0 var(--pencil); }
+.lst-talk .st-bubble.you { font-size: 14px; min-height: 0; }
+.lst-dots { position: absolute; left: 8px; bottom: 8px; display: inline-flex; gap: 6px; padding: 6px 10px; background: var(--white); border: 2px solid var(--pencil); border-radius: var(--wobbly-sm); opacity: 0; }
+.lst-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--pencil-soft); }
+.lst.is-still .lst-talk .st-bubble { opacity: 1; transform: none; }
+/* the models in turn on the desk, in the phone */
+.lst-parade { position: absolute; inset: 0; z-index: 2; list-style: none; margin: 0; padding: 0; }
+.lst-parade li { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; }
+.lst-parade img { display: block; width: 100%; height: auto; }
+.lst-parade li:first-child { opacity: 1; }
+.lst-parade .live-dot { display: none; }
+/* any book: three pages, one under the other */
+.hm-any-light { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); max-width: 600px; }
+.lab-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-6); }
+.lab-beat { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-family: var(--font-head); font-weight: 700; font-size: 21px; }
+.lab-beat b { flex: none; width: 34px; height: 34px; display: grid; place-items: center; background: var(--postit); border: 2.5px solid var(--pencil); border-radius: var(--rough-circle); font-size: 18px; }
+@media (min-width: 900px) { .hm-any-light { max-width: 1180px; } .lab-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* the library: a class 10 shelf, the book comes up off it; then its page under the phone */
+.llb { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-top: 0; max-width: 600px; }
+.llb-says { margin: 0; }
+.llb-shelf { position: relative; padding: 40px 4px 0; }
+.llb-shelf ul { list-style: none; margin: 0; padding: 0 8px; display: flex; justify-content: center; align-items: flex-end; gap: 6px; }
+.llb-shelf li { flex: 0 1 auto; transform: rotate(calc((var(--i) - 2) * 1.3deg)); }
+.llb-shelf img { display: block; width: min(15vw, 96px); height: auto; aspect-ratio: 84 / 116; object-fit: cover; background: var(--paper-deep); border-radius: 3px 7px 7px 3px; box-shadow: 0 0 0 2.5px var(--pencil); }
+.llb-shelf.is-taken li.is-mine { transform: translate3d(0, -28px, 0) rotate(-5deg) scale(1.08); }
+.llb-board { display: block; height: 14px; margin-top: -2px; background: var(--paper); border-radius: 4px; box-shadow: 0 0 0 2.5px var(--pencil), 0 6px 0 0 color-mix(in srgb, var(--pencil) 18%, transparent); }
+.llb-tag { position: absolute; left: 10px; top: 0; font-size: 16px; transform: rotate(-2deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* the phone comes in over the page (and the page in its screen stays on the paper), slowly */
+  :root:not([data-motion="reduced"]) .ls-phone, :root:not([data-motion="reduced"]) .ls-glue { transition: transform 1300ms cubic-bezier(0.2, 0.85, 0.3, 1); }
+  :root:not([data-motion="reduced"]) .ls.is-wait .ls-phone { transform: translate3d(8vw, 75vh, 0); }
+  :root:not([data-motion="reduced"]) .ls.is-wait .ls-glue { transform: translate3d(-8vw, -75vh, 0); }
+  :root:not([data-motion="reduced"]) .ls-clip { transition: opacity 700ms var(--ease-out); }
+  :root:not([data-motion="reduced"]) .ls-found { transform: scale(1.08); transition: opacity 450ms var(--ease-out), transform 600ms var(--ease-out); }
+  :root:not([data-motion="reduced"]) .ls.is-found .ls-found, :root:not([data-motion="reduced"]) .ls.is-awake .ls-found { transform: none; }
+  :root:not([data-motion="reduced"]) .ls-found-note { transition: opacity 400ms var(--ease-out) 150ms; }
+  :root:not([data-motion="reduced"]) .is-rise .ls-media { transition: opacity 900ms var(--ease-out), transform 1500ms cubic-bezier(0.3, 1.25, 0.5, 1); }
+  :root:not([data-motion="reduced"]) .ls.is-awake .lst-talk .you { animation: hm-rise 450ms var(--ease-out) 300ms both; }
+  :root:not([data-motion="reduced"]) .ls.is-awake .lst-dots { animation: lst-think 1500ms var(--ease-inout) 900ms both; }
+  :root:not([data-motion="reduced"]) .ls.is-awake .lst-talk .tutor { animation: hm-rise 550ms var(--ease-out) 2300ms both; }
+  :root:not([data-motion="reduced"]) .ls.is-awake .lst-parade li { animation: lst-parade 16s linear infinite; animation-delay: calc(var(--i) * 3.2s); }
+  :root:not([data-motion="reduced"]) .llb-shelf li { transition: transform 1000ms cubic-bezier(0.3, 1.3, 0.5, 1) 250ms; }
+}
+@keyframes lst-think { 0% { opacity: 0; } 20%, 75% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes lst-parade { 0% { opacity: 0; transform: translate3d(0, 12%, 0) scale(0.82); } 5% { opacity: 1; transform: none; } 18% { opacity: 1; transform: none; } 21% { opacity: 0; transform: scale(0.95); } 100% { opacity: 0; } }
+/* a scene off the screen does not move at all */
+.ls.is-off .live-dot, .ls.is-off .lst-parade li, .ls.is-off .ph-chip, .ls.is-off .ph-caption-line { animation-play-state: paused; }

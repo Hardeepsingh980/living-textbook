@@ -11,14 +11,14 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type CSSP
 import { Link } from '../../lib/nav';
 import { getCatalog, peekCatalog, shelfCover, type Catalog } from '../../lib/books';
 import { Icon } from '../Icon';
-import { useInView, useMotionOK, playFilm, filmsAtOnce } from './motion';
+import { useMotionOK, playFilm, filmsAtOnce } from './motion';
+import { Numbers } from './Numbers';
 import { useHomeTier } from './tier';
 import { ShelfLight, type LightShelfControl } from './ShelfLight';
 import { Clip } from './AnyBook';
 import { useA11y } from '../../lib/a11y';
 import { useHome3d, useNear } from './use3d';
-import { MODEL_COUNT } from './Story';
-import { LESSONS_READY_FALLBACK } from './data';
+import { LESSONS_READY_FALLBACK, MODEL_COUNT } from './data';
 import { PageLesson } from './lesson';
 import { PAGES } from './pages';
 import { DeskWorld, Phone, FoundMarks, StillLens, camCss, phoneCss, lensCss, phoneSize, screenRect, fitCam, mixCam, type Cam, type Pose, type PhoneSize } from './phone';
@@ -257,32 +257,5 @@ export function Library({ scroller, lessons }: { scroller: RefObject<HTMLElement
         <p className="muted">Every book shown here carries its publisher's credit and a link to where it comes from.</p>
       </div>
     </section>
-  );
-}
-
-/** Big numbers written in marker; they count up once when they come into view. */
-function Numbers({ items }: { items: { n: number | null; label: string }[] }) {
-  const ref = useRef<HTMLUListElement>(null);
-  const seen = useInView(ref, { once: true, threshold: 0.4 });
-  const motionOK = useMotionOK();
-  const [k, setK] = useState(motionOK ? 0 : 1);
-  useEffect(() => {
-    if (!motionOK) { setK(1); return; }
-    if (!seen) return;
-    let frame = 0; const t0 = performance.now();
-    const tick = (now: number) => { const x = Math.min(1, (now - t0) / 1400); setK(1 - Math.pow(1 - x, 3)); if (x < 1) frame = requestAnimationFrame(tick); };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [seen, motionOK]);
-  return (
-    <ul ref={ref} className="hm-numbers">
-      {items.map((it) => (
-        <li key={it.label}>
-          <b aria-hidden="true">{it.n === null ? '…' : Math.round(it.n * k).toLocaleString('en-IN')}</b>
-          <span className="hm-sr">{it.n === null ? 'Counting' : it.n.toLocaleString('en-IN')} </span>
-          <span>{it.label}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
