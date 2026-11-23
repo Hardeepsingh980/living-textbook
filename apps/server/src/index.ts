@@ -17,6 +17,7 @@ import { deskModels } from './seo/desk.js';
 import { handleLiveSocket, LiveGate, LIVE_LIMITS, liveAddress } from './live.js';
 // trust and safety: report a mistake, "Your data", the child-safe check on a reader's words
 import { mountReports } from './reports.js';
+import { mountPerfBeacon } from './perfbeacon.js';
 import { mountAccount } from './account.js';
 import { guardWords } from './guard.js';
 import { deleteEvents, countEvents, dropQueued } from './bq.js';
@@ -422,6 +423,8 @@ app.use('/api/search', async (c, next) => {
   const empty = Object.fromEntries(Object.entries(body ?? {}).map(([k, x]) => [k, Array.isArray(x) ? [] : k === 'groups' ? {} : x]));
   c.res = new Response(JSON.stringify({ ...empty, query: q, didYouMean: undefined, canMake: false, notice: v.message, error: v.message, code: 'not-for-search' }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 });
+// how smooth the homepage is on real phones (/?perf=1): one log line per report, nothing kept
+mountPerfBeacon(app);
 mountReports(app, { store, user: userFromRequest, samples: () => ({ lessons: SHOWCASE_LESSONS, stories: showcaseStories() }), libraryOwners: new Set([LIBRARY_OWNER, 'library']) });
 mountAccount(app, {
   store, user: userFromRequest, events: { deleteEvents, countEvents, dropQueued }, protectedStories: showcaseStories,
