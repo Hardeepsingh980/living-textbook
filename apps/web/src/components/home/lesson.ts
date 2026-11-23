@@ -59,7 +59,7 @@ export class PageLesson {
       const [rec, mod, img] = await Promise.all([lessonRecord(this.opts.lesson), loadRenderer(), picture(this.opts.image)]);
       if (this.gone) return;
       this.tools = mod;
-      const r = new mod.SceneRenderer({ scene: rec.scene, pageImage: img, assetUrls: Object.fromEntries(rec.assets.map((a) => [a.id, a.url])), resolution: this.opts.resolution, maxFps: this.opts.maxFps });
+      const r = new mod.SceneRenderer({ scene: rec.scene, pageImage: img, assetUrls: Object.fromEntries(rec.assets.map((a) => [a.id, a.url])), resolution: this.opts.resolution, maxFps: this.opts.maxFps, taps: false });
       this.r = r;
       await r.init(this.canvas);
       if (this.gone) { r.destroy(); return; }

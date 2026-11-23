@@ -1,6 +1,6 @@
 // PixiJS renderer for LivingScene. Draws resolved elements each frame into a page-sized canvas (page units = pixels),
 // which the presentation layer then warps onto the physical page (AR), the frozen capture (photo) or the screen (flat).
-import { Application, Container, Sprite, Texture, Graphics, Text, TextStyle, Rectangle, Assets, BlurFilter, ColorMatrixFilter, FillPattern, getTestContext } from 'pixi.js';
+import { Application, Container, Sprite, Texture, Graphics, Text, TextStyle, Rectangle, Assets, BlurFilter, ColorMatrixFilter, FillPattern, getTestContext, EventsTicker, Ticker } from 'pixi.js';
 import { SceneRuntime, renderTemplate, compile, createColourMapper, parseColour, colourNumber, formatColour, contrastRatio, readableOn, relativeLuminance, daltonizeValues, type Scene, type Element, type ResolvedElement, type BoxT, type ColourMapper } from '@living-book/scene';
 import { getA11y, onA11yChange, type ReaderA11y } from '../lib/a11y';
 
@@ -14,6 +14,7 @@ export type RendererOptions = {
   onTap?: (elementId: string) => void;
   resolution?: number;                              // backing store scale (default 0.75; previews use less)
   maxFps?: number;                                  // previews draw at 30 to leave room for the rest of a page
+  taps?: boolean;                                   // false: nothing on it is tapped (the homepage's lessons)
 };
 
 const SKETCH = '"Kalam", "Patrick Hand", "Noto Sans Devanagari", system-ui, sans-serif';
@@ -190,9 +191,15 @@ export class SceneRenderer {
     document.fonts?.addEventListener?.('loadingdone', this.remeasure);
     if (this.opts.maxFps) this.app.ticker.maxFPS = this.opts.maxFps;
     this.app.ticker.add(() => this.frame());
-    this.app.stage.eventMode = 'static';
-    this.app.stage.hitArea = new Rectangle(0, 0, w, h);
-    this.app.stage.on('pointertap', (ev) => this.handleTap(ev.global.x, ev.global.y));
+    if (this.opts.taps === false) {
+      // Pixi's pointer checks run on a clock of their own (Ticker.system) every frame for as long as the page is open,
+      // even while this lesson is paused: a lesson nobody taps lets that clock go
+      EventsTicker.removeTickerListener();
+    } else {
+      this.app.stage.eventMode = 'static';
+      this.app.stage.hitArea = new Rectangle(0, 0, w, h);
+      this.app.stage.on('pointertap', (ev) => this.handleTap(ev.global.x, ev.global.y));
+    }
     // Pixi keeps a small WebGL context of its own for its checks; a phone has few contexts to give, so it is given back
     // once the lesson is up (Pixi makes it again if it ever needs it)
     try { getTestContext()?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* no matter */ }
@@ -702,8 +709,18 @@ export class SceneRenderer {
   }
 
   /** Stop drawing (and the simulation clock) while the scene is off screen; resume() picks up where it left off. */
-  pause() { if (!this.destroyed && this.app?.ticker.started) this.app.ticker.stop(); }
-  resume() { if (!this.destroyed && this.app && !this.app.ticker.started) this.app.ticker.start(); }
+  pause() { if (!this.destroyed && this.app?.ticker.started) { this.app.ticker.stop(); this.schedule(false); } }
+  resume() { if (!this.destroyed && this.app && !this.app.ticker.started) { this.app.ticker.start(); this.schedule(true); } }
+  /** The renderer's own housekeeping (its texture clean-up) runs on Pixi's page-wide clock every frame for as long as
+   *  the renderer lives, even while the lesson is paused: while paused it is taken off that clock, so a paused lesson
+   *  asks the browser for no frames at all. */
+  private scheduled = true;
+  private schedule(on: boolean) {
+    const s = (this.app?.renderer as unknown as { scheduler?: { _update: () => void } } | undefined)?.scheduler;
+    if (!s || on === this.scheduled) return;
+    this.scheduled = on;
+    if (on) Ticker.system.add(s._update, s); else Ticker.system.remove(s._update, s);
+  }
   get paused() { return !!this.app && !this.app.ticker.started; }
 
   /** The camera's view of the page (AR): page-unit shift per unit of height; null returns to the resting tilt. */
