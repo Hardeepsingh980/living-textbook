@@ -19,6 +19,7 @@ import { config } from './config.js';
 
 export type PipelineInput = { id?: string; image: Buffer; mime: string; ownerId: string; bookId?: string; api?: ApiInfo
   emphasis?: string;              // extra direction for the scene model (showcase assets), appended to its instructions
+  scene?: unknown;                // a lesson written by hand for this page: used as it is instead of a composed one
 };
 type Emit = (e: PipelineEvent) => void;
 
@@ -215,6 +216,13 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
   const sceneP = (async (): Promise<{ scene: Scene; issues: Issue[]; version: number }> => {
     stage('build', 'start', { detail: 'building the lesson', model: config.models.scene.id });
     const t = Date.now();
+    if (input.scene) {
+      // a lesson written by hand for this page (our own demo book): taken as it is, in the page's units; no model
+      // composes it, the layout pass does not move it, and a mistake in it is an error for its writer to see
+      const hand = SceneSchema.parse({ ...(input.scene as object), page, v: 1 });
+      stage('build', 'done', { ms: Date.now() - t, detail: `written by hand: ${hand.elements.length} parts, ${hand.steps.length} steps` });
+      return { scene: hand, issues: [], version: 1 };
+    }
     const parts = sceneParts;
     let issues: Issue[] = [];
     try {
@@ -243,7 +251,7 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
 
   // scene v2: the richer model, swapped in by the client at the next loop (upgrade in place, never a blank wait)
   const richP = (async (): Promise<Scene | undefined> => {
-    if (quick.kind === 'unsupported') return undefined;
+    if (quick.kind === 'unsupported' || input.scene) return undefined; // a hand-written lesson has one version
     const t = Date.now();
     try {
       const richSystem = system + '\nThis is the detailed version: use the full element budget (6–10 elements, 5 steps) while staying compact in syntax.'
@@ -368,7 +376,8 @@ export async function runPipeline(input: PipelineInput, emit: Emit): Promise<Exp
       const r = await withTimeout(generateJson<any>(verifyRequest(ex, scene)), 40000, 'verify');
       usages.push(r.usage);
       const out = settleVerdict(r.json, ex, scene, normalize);
-      scene = out.scene;
+      // a hand-written lesson is checked and reported like any other, but never rewritten: its writer fixes it
+      if (input.scene) { out.v.repaired = false; out.revoice.length = 0; } else scene = out.scene;
       const v = out.v, all = v.checks, repaired = v.repaired;
       // a narration the verifier rewrote is recorded again before the lesson is shown
       if (out.revoice.length) await revoiceSteps(scene, version, out.revoice);

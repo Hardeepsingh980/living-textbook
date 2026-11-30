@@ -24,3 +24,5 @@ spikes/tracking/index.html
 **/.env
 **/.env.*
 **/*.local
+# the desk kit for the finale (print files, the demo book's sources and pictures) is not part of the app
+booth/

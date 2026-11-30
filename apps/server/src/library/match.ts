@@ -45,7 +45,28 @@ export type MatcherDeps = {
   confirm?: (photo: Buffer, page: Buffer, text: string) => Promise<Confirmation>;
   minScore?: number;
   minYes?: number;
+  /** how long the first confirmation may take before a second one is asked beside it */
+  secondAskMs?: number;
 };
+
+/** The confirmation is asked a second time when the first is slow or fails, and the first answer that arrives
+ *  counts. One call in a few dozen to the Decisions API takes several seconds (and the first after a pause more):
+ *  with one ask and its 4 s limit, such a scan found "no page", and the reader got a newly made lesson in place of
+ *  the page's own. (Seen 2026-11-30: 1 of 21 scans of pages that are in the library.) */
+export const SECOND_ASK_MS = 1800;
+export function askTwice<T>(ask: () => Promise<T>, afterMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let asked = 0, failed = 0, done = false;
+    const timer = setTimeout(() => start(), afterMs);
+    const end = (fn: () => void) => { if (!done) { done = true; clearTimeout(timer); fn(); } };
+    function start() {
+      if (done || asked >= 2) return;
+      asked++;
+      ask().then((v) => end(() => resolve(v)), (e) => { failed++; if (failed >= 2) end(() => reject(e)); else start(); });
+    }
+    start();
+  });
+}
 
 const embedPicture = (picture: Buffer) => withRetry(() => embedImage(picture, { label: 'page-match' }), 2);
 
@@ -114,7 +135,8 @@ export class PageMatcher {
     const [page, text] = await Promise.all([this.deps.image(best.id), this.deps.text?.(best.id).catch(() => null) ?? null]);
     if (!page) return done(null, { ...trace, why: 'the page image is missing' });
     const t1 = Date.now();
-    const answers = await (this.deps.confirm ?? confirmPage)(picture, await pagePicture(page), text ?? '').catch(() => ({ same: 0 }) as Confirmation);
+    const stored = await pagePicture(page), confirm = this.deps.confirm ?? confirmPage;
+    const answers = await askTwice(() => confirm(picture, stored, text ?? ''), this.deps.secondAskMs ?? SECOND_ASK_MS).catch(() => ({ same: 0 }) as Confirmation);
     const yes = answers.same;
     trace.confirmMs = Date.now() - t1; trace.yes = yes; trace.answers = answers;
     if (yes < (this.deps.minYes ?? MIN_YES) || (answers.words ?? 1) < MIN_WORDS) return done(null, { ...trace, why: 'not the same page' });

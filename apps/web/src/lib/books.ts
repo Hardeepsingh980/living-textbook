@@ -167,8 +167,10 @@ export function lessonOrigin(lessonId: string | undefined): string | null {
 /** What POST /api/books/match answers (apps/server/src/library/routes.ts, PageMatchView). */
 export type LibraryMatch = { pageId: string; bookId: string; chapter: number; n: number; title: string; bookTitle: string; printed?: string; lessonId?: string; imageUrl: string; w: number; h: number; score: number; yes: number };
 /** Is this photo a page of a library book? Null when it is not, or when the server is not sure, or slow: then the
- *  scan goes on as before. About a second and a half (an embedding, then the Decisions API). */
-export async function matchLibraryPage(photo: Blob, timeoutMs = 5000): Promise<LibraryMatch | null> {
+ *  scan goes on as before. About two seconds (an embedding, then the Decisions API). The server asks for the
+ *  confirmation a second time when the first is slow, so the wait covers that: a page that is in the library must
+ *  open its own lesson, not a newly made one. */
+export async function matchLibraryPage(photo: Blob, timeoutMs = 8000): Promise<LibraryMatch | null> {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const body = await smaller(photo, 1280);

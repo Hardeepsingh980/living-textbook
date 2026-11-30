@@ -68,6 +68,25 @@ describe('matching a photo', () => {
       expect((await m.match(photo)).match).toBeNull();
     }
   });
+  it('asks a second time when the first confirmation is slow or fails, and takes the first answer', async () => {
+    const yes = { same: 0.9, words: 0.8 };
+    const make = (answers: ((n: number) => Promise<Confirmation>)) => { let n = 0; return { asked: () => n, m: new PageMatcher({ vectors: vectors(), image: async () => photo, text: async () => 'Ohm’s law', embed: async () => unit(1, 0.05, 0, 0), confirm: () => answers(++n), secondAskMs: 20 }) }; };
+    // the first never answers: the second, asked after a moment, names the page
+    const slow = make((n) => (n === 1 ? new Promise<Confirmation>(() => {}) : Promise.resolve(yes)));
+    expect((await slow.m.match(photo)).match?.pageId).toBe('jesc1-11-005');
+    expect(slow.asked()).toBe(2);
+    // the first fails at once: the second is asked without waiting
+    const broken = make((n) => (n === 1 ? Promise.reject(new Error('timeout')) : Promise.resolve(yes)));
+    expect((await broken.m.match(photo)).match?.pageId).toBe('jesc1-11-005');
+    // a quick first answer is the only ask, and a "no" is never asked again
+    const quick = make(() => Promise.resolve({ same: 0.2, words: 0.9 }));
+    expect((await quick.m.match(photo)).match).toBeNull();
+    expect(quick.asked()).toBe(1);
+    // both fail: no page
+    const dead = make(() => Promise.reject(new Error('timeout')));
+    expect((await dead.m.match(photo)).match).toBeNull();
+    expect(dead.asked()).toBe(2);
+  });
   it('a page without text is judged by the pictures alone', async () => {
     const { m } = matcher({ photoVec: unit(1, 0.05, 0, 0), confirm: { same: 0.8 } });
     expect((await m.match(photo)).match?.pageId).toBe('jesc1-11-005');

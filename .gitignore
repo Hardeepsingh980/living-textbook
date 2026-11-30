@@ -23,3 +23,9 @@ data/
 
 # Agent worktrees
 .claude/worktrees/
+
+# Desk kit: what the tools make again (local lesson previews, page pictures, build files)
+booth/.preview-data/
+booth/src/.html/
+booth/book/
+booth/print/
