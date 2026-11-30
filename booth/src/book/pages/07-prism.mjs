@@ -148,11 +148,11 @@ export const scene = {
     ...COLS.map((c, k) => { const u = `mod(t*0.6+${(k * 0.37 % 1).toFixed(2)},1)`; return { id: runIds[k], type: 'shape', shape: 'circle', x: `${p2x(k)}+(${XS}-${p2x(k)})*${u}-8`, y: `${p2y(k)}+(${XS}-${p2x(k)})*tan(a${k})*${u}-8`, w: 16, fill: c.col, stroke: '#ffffff', strokeW: 3.5, opacity: 0, hidden: true, z: 7, anim: [{ prop: 'opacity', from: 0, to: 1, dur: 0.3, delay: 0.3 * k + 0.7 }] }; }),
     // notes
     { id: 'nWhite', type: 'label', text: 'all the colours, mixed', x: 186, y: 488, size: 24, bg: '#fff9c4', z: 9 },
-    { id: 'nBend', type: 'label', text: 'It bends here', x: P1.x - 30, y: P1.y - 78, size: 24, bg: '#dbe7f7', hidden: true, z: 9 },
+    { id: 'nBend', type: 'label', text: 'It bends here', x: P1.x - 105, y: P1.y - 80, size: 24, bg: '#dbe7f7', hidden: true, z: 9 },
     { id: 'nSpec', type: 'label', text: 'the spectrum', x: XS - 122, y: 540, size: 24, bg: '#f7e6f1', hidden: true, z: 9 },
-    { id: 'nRed', type: 'label', text: 'Red bends least', x: XS - 190, y: `${syE(0)}-74`, size: 24, bg: '#ffe1e1', hidden: true, z: 9 },
+    { id: 'nRed', type: 'label', text: 'Red bends least', x: XS - 170, y: `${syE(0)}-96`, size: 24, bg: '#ffe1e1', hidden: true, z: 9 },
     { id: 'nViolet', type: 'label', text: 'Violet bends most', x: XS - 104, y: `${syE(6)}+52`, size: 24, bg: '#ece1ff', hidden: true, z: 9 },
-    { id: 'nTry', type: 'label', text: 'Drag the slider. Turn the torch.', x: 330, y: 392, size: 24, bg: '#fff9c4', hidden: true, z: 9 },
+    { id: 'nTry', type: 'label', text: 'Drag the slider. Turn the torch.', x: 666, y: 404, size: 24, bg: '#fff9c4', hidden: true, z: 9 },
     // the raindrop
     { id: 'sunGlow', type: 'shape', shape: 'line', points: [[92, E.y], [E.x, E.y]], stroke: 'rgba(255,196,40,0.55)', strokeW: 18, glow: true, opacity: '0.75+0.25*sin(t*5+1)', hidden: true, z: 1 },
     { id: 'sunRay', type: 'shape', shape: 'line', points: [[92, E.y], [E.x, E.y]], stroke: '#fff3b0', strokeW: 6, opacity: '1', hidden: true, z: 2 },

@@ -136,7 +136,7 @@ export const scene = {
     { id: 'blue', label: 'Blue lamp', min: 0, max: 100, init: 100, step: 5, unit: '%' },
   ],
   derived: [
-    { id: 's', expr: `${S0}-50*sin(t*0.8)` },                      // the circles slide together, then apart
+    { id: 's', expr: `${S0}-50*max(0,sin(t*0.8))+18*max(0,-sin(t*0.8))` }, // the circles slide together, then a little apart: their glow stays inside the dark wall
     { id: 'h', expr: `sqrt(${R * R}-0.75*s*s)` },
     { id: 'q', expr: 'max(0,h-s/2)' },
     { id: 'psi', expr: 'atan2(0.866025*q,s+q/2)' },
@@ -151,7 +151,7 @@ export const scene = {
     // the wall, as dark as the printed one
     part('wall', rect(PANEL), WALL, 1, { z: 0 }),
     // a soft halo round each circle of light
-    ...LAMPS.map((l, i) => ({ id: `halo_${l.k}`, type: 'shape', shape: 'circle', x: `${ex.cx(l)}-${R + 16}`, y: `${ex.cy(l)}-${R + 16}`, w: 2 * R + 32, fill: l.col.replace('#', '#') + '80', glow: true, opacity: `${l.k}*(0.75+0.25*sin(t*2.6+${i * 2}))`, z: 1 })),
+    ...LAMPS.map((l, i) => ({ id: `halo_${l.k}`, type: 'shape', shape: 'circle', x: `${ex.cx(l)}-${R + 10}`, y: `${ex.cy(l)}-${R + 10}`, w: 2 * R + 20, fill: l.col.replace('#', '#') + '80', glow: true, opacity: `${l.k}*(0.75+0.25*sin(t*2.6+${i * 2}))`, z: 1 })),
     // the three circles of light (each on a patch of wall, so a dim circle is not lit from below by its own halo)
     ...LAMPS.map((l) => part(`mask_${l.k}`, ex.circle(l), WALL, 1, { z: 1.5, visible: `${l.k}>0.01` })),
     ...LAMPS.map((l) => part(`light_${l.k}`, ex.circle(l), l.col, l.k, { z: 2 })),

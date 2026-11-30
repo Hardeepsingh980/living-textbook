@@ -41,6 +41,13 @@ const ang = (p, lag = 0) => `${p.th.toFixed(4)} + ${w(p)}*(t - ${lag})*fast`;
 const cx = (p, lag) => `${C.x} + ${p.a}*cos(${ang(p, lag)})`, cy = (p, lag) => `${C.y} + ${(p.a * FLAT).toFixed(1)}*sin(${ang(p, lag)})`;
 const box = (p) => { const m = p.key === 'saturn' ? p.r * 1.9 : p.r + 4; return [p.x - m, p.y - (p.r + 4), p.x + m, p.y + (p.r + 4)].map((v) => Math.round(v)); };
 const inner = P.slice(0, 4), outer = P.slice(4);
+// a name placed outward from the Sun: past the planet along the line from the Sun through it
+const nx = (p) => `${cx(p, 0)} + ${p.r + 60}*cos(${ang(p, 0)})`, ny = (p) => `${cy(p, 0)} + ${p.r + 30}*sin(${ang(p, 0)})`;
+// in step 4 Mercury's name turns aside, away from the Earth, while Mercury passes the Earth (it swaps sides as Mercury overtakes)
+const MDIFF = `(${ang(P[0], 0)}) - (${ang(P[2], 0)})`;
+const MPHI = `${ang(P[0], 0)} + (sin(${MDIFF}) >= 0 ? 1 : -1)*1.1*(1 - smoothstep(0.2, 0.4, abs(sin((${MDIFF})/2))))`;
+// in step 2 the inner names take turns: Mercury and Mars, then Venus, then Earth (a 6 second cycle)
+const SLOT = { mercury: 'smoothstep(0, 0.3, mod(t, 6)) - smoothstep(2.7, 3, mod(t, 6))', mars: 'smoothstep(0, 0.3, mod(t, 6)) - smoothstep(2.7, 3, mod(t, 6))', venus: 'smoothstep(3, 3.3, mod(t, 6)) - smoothstep(4.2, 4.5, mod(t, 6))', earth: 'smoothstep(4.5, 4.8, mod(t, 6)) - smoothstep(5.7, 6, mod(t, 6))' };
 
 export const scene = {
   kind: 'simulation', title: 'The solar system', lang: 'en',
@@ -58,7 +65,12 @@ export const scene = {
     // the printed planets themselves, cut out of the page and carried round
     ...P.map((p) => { const b = box(p); return { id: `pl_${p.key}`, type: 'sprite', asset: `cut_${p.key}`, x: `${cx(p, 0)} - ${(b[2] - b[0]) / 2}`, y: `${cy(p, 0)} - ${(b[3] - b[1]) / 2}`, w: b[2] - b[0], h: b[3] - b[1], z: 5, anim: [{ prop: 'scale', from: 1, to: 1.25, dur: 0.9, ease: 'back' }] }; }),
     // names that travel with the planets
-    ...P.map((p, i) => ({ id: `nm_${p.key}`, type: 'label', text: p.name, x: cx(p, 0), y: `${cy(p, 0)} ${i % 2 ? '-' : '+'} ${p.r + 28}`, size: 20, bg: '#fff9c4', hidden: true, z: 8, anim: [{ prop: 'opacity', from: 0, to: 1, dur: 0.5 }] })),
+    // outer names sit below their planet (Neptune's inside its orbit, clear of the notes at the top and of Saturn's name);
+    // inner names sit outward from the Sun along the line through the planet, a few at a time so they never pile up
+    ...outer.map((p) => ({ id: `nm_${p.key}`, type: 'label', text: p.name, x: cx(p, 0), y: p.key === 'neptune' ? `${cy(p, 0)} - ${p.r + 28}*sin(${ang(p, 0)})` : `${cy(p, 0)} + ${p.r + 28}`, size: 20, bg: '#fff9c4', hidden: true, z: 8, anim: [{ prop: 'opacity', from: 0, to: 1, dur: 0.5 }] })),
+    ...inner.map((p) => ({ id: `nm_${p.key}`, type: 'label', text: p.name, x: nx(p), y: ny(p), size: 18, bg: '#fff9c4', opacity: SLOT[p.key], hidden: true, z: 8, anim: [{ prop: 'scale', from: 0.6, to: 1, dur: 0.4, ease: 'back' }] })),
+    { id: 'nm4_earth', type: 'label', text: 'Earth', x: nx(P[2]), y: ny(P[2]), size: 18, bg: '#fff9c4', hidden: true, z: 8, anim: [{ prop: 'opacity', from: 0, to: 1, dur: 0.5 }] },
+    { id: 'nm4_mercury', type: 'label', text: 'Mercury', x: `${cx(P[0], 0)} + 66*cos(${MPHI})`, y: `${cy(P[0], 0)} + 46*sin(${MPHI})`, size: 18, bg: '#fff9c4', hidden: true, z: 8, anim: [{ prop: 'scale', from: 0.6, to: 1, dur: 0.4, ease: 'back' }] },
     { id: 'speedNote', type: 'label', text: 'Time runs {fast:0} times faster', x: 500, y: 372, size: 26, bg: '#dbe7f7', hidden: true, z: 9 },
     { id: 'yearNote', type: 'label', text: 'Earth years gone by: {years:0.1}', x: 300, y: 372, size: 26, bg: '#e2f5e3', hidden: true, z: 9 },
     { id: 'lapNote', type: 'label', text: 'Trips of Mercury: {laps:0.1}', x: 700, y: 372, size: 26, bg: '#ffe1e1', hidden: true, z: 9 },
@@ -68,11 +80,11 @@ export const scene = {
     { id: 'tryNote', type: 'label', text: 'Drag the slider. Watch Neptune.', x: 500, y: 372, size: 26, bg: '#fff9c4', hidden: true, z: 9 },
   ],
   steps: [
-    { id: 's1', title: 'The Sun and its planets', narration: 'This is our solar system. The Sun is at the centre, and eight planets go round it. Watch the printed planets. They are moving now.', set: { fast: 1 }, hide: ['speedNote', 'yearNote', 'lapNote', 'tryNote', 'earthRing', 'mercRing', 'nepRing'] },
+    { id: 's1', title: 'The Sun and its planets', narration: 'This is our solar system. The Sun is at the centre, and eight planets go round it. Watch the printed planets. They are moving now.', set: { fast: 1 }, hide: ['speedNote', 'yearNote', 'lapNote', 'tryNote', 'earthRing', 'mercRing', 'nepRing', 'nm4_earth', 'nm4_mercury', 'nm_neptune', 'orb_neptune'] },
     { id: 's2', title: 'The inner planets', narration: 'Mercury, Venus, Earth and Mars are close to the Sun. They are small and rocky, and they go round fast.', show: [...inner.map((p) => `orb_${p.key}`), ...inner.map((p) => `nm_${p.key}`), ...inner.flatMap((p) => [0, 1, 2].map((k) => `tail_${p.key}_${k}`))] },
     { id: 's3', title: 'The outer planets', narration: 'Jupiter, Saturn, Uranus and Neptune are giants, and they are far away. They move slowly. So time now runs twelve times faster.', set: { fast: 12 }, show: [...outer.map((p) => `orb_${p.key}`), ...outer.map((p) => `nm_${p.key}`), 'speedNote'], hide: [...inner.map((p) => `orb_${p.key}`), ...inner.map((p) => `nm_${p.key}`)] },
-    { id: 's4', title: 'What is a year?', narration: 'One trip round the Sun is one year. While the Earth goes round once, Mercury goes round about four times.', set: { fast: 1 }, show: ['yearNote', 'lapNote', 'earthRing', 'mercRing', 'nm_earth', 'nm_mercury', 'orb_earth', 'orb_mercury'], hide: ['speedNote', ...outer.map((p) => `orb_${p.key}`), ...outer.map((p) => `nm_${p.key}`)] },
-    { id: 's5', title: 'Your turn', narration: 'Now you try. Drag the slider to make time run faster, and watch Neptune. One trip takes it 165 Earth years.', set: { fast: 20 }, show: ['tryNote', 'nepRing', 'nm_neptune', 'orb_neptune'], hide: ['yearNote', 'lapNote', 'earthRing', 'mercRing', 'nm_mercury', 'orb_mercury', 'orb_earth'] },
+    { id: 's4', title: 'What is a year?', narration: 'One trip round the Sun is one year. While the Earth goes round once, Mercury goes round about four times.', set: { fast: 1 }, show: ['yearNote', 'lapNote', 'earthRing', 'mercRing', 'nm4_earth', 'nm4_mercury', 'orb_earth', 'orb_mercury'], hide: ['speedNote', ...outer.map((p) => `orb_${p.key}`), ...outer.map((p) => `nm_${p.key}`)] },
+    { id: 's5', title: 'Your turn', narration: 'Now you try. Drag the slider to make time run faster, and watch Neptune. One trip takes it 165 Earth years.', set: { fast: 20 }, show: ['tryNote', 'nepRing', 'nm_neptune', 'orb_neptune'], hide: ['yearNote', 'lapNote', 'earthRing', 'mercRing', 'nm4_mercury', 'orb_mercury', 'orb_earth'] },
   ],
   interactions: [{ type: 'slider', var: 'fast', label: 'Speed of time' }],
   audio: { narrator: { style: 'warm, clear teacher' }, sfx: [{ on: 'step:s2', name: 'chime' }, { on: 'step:s4', name: 'ding' }] },

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const root = path.resolve(here, '../../..');
-const LIVE = 'https://living-book-945707801757.asia-south1.run.app', BUCKET = 'gs://cheerio-app-living-book/library', LIB = path.join(root, 'data/library');
+const LIVE = process.env.LIVE_URL || 'https://living-book-945707801757.asia-south1.run.app', BUCKET = 'gs://cheerio-app-living-book/library', LIB = path.join(root, 'data/library');
 const BOOK = 'living-textbook-demo';
 const [cmd, ...ids] = process.argv.slice(2);
 const run = (bin, args, opts = {}) => execFileSync(bin, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, ...opts });
@@ -58,4 +58,36 @@ if (cmd === 'book') {
   }
   console.log(bad ? `${bad} page(s) need a look` : 'every page is recognised and opens its stored lesson');
   process.exit(bad ? 1 : 0);
-} else console.log('usage: go-live.mjs book|lessons|check [page ids]');
+} else if (cmd === 'ncert-lessons' || cmd === 'ncert-check') {
+  // pages of real books that are already in the library (booth/src/book/ncert/<pageId>.mjs): their hand-written
+  // lesson takes the place of the page's stored lesson; nothing in the library or the page vectors changes
+  const dir = path.join(here, 'ncert');
+  const all = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => f.replace(/\.mjs$/, '')).filter((id) => !ids.length || ids.includes(id));
+  const tmp = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'ncert-'));
+  let bad = 0;
+  for (const id of all) {
+    const at = /^(.+)-(\d{2})-(\d{3})$/.exec(id);
+    const scan = path.join(LIB, 'books', at[1], `ch${at[2]}`, `p${at[3]}.jpg`);
+    if (cmd === 'ncert-lessons') {
+      try {
+        run('node', ['booth/src/book/tool.mjs', 'check', id]);
+        const scene = path.join(root, 'booth/book/pages', `${id}.scene.json`);
+        const out = server(['scripts/handmade.mts', 'make', '--image', scan, '--scene', scene, '--page', id, '--book', at[1], '--chapter', String(Number(at[2]))], { STORE: 'cloud', PUBLIC_BASE: '' });
+        const last = JSON.parse(out.trim().split('\n').filter((l) => l.startsWith('{"lessonId"')).pop());
+        const verify = out.split('\n').find((l) => l.startsWith('verification ')) ?? '';
+        live[id] = { pageId: id, lessonId: last.lessonId, verification: last.verification, clips: last.clips, tracking: last.tracking, costUsd: last.costUsd, madeAt: new Date().toISOString() };
+        save();
+        console.log(`${id}: ${last.lessonId} ${last.verification}, ${last.clips} clips${/FAIL/.test(verify) ? `\n   ${verify.slice(0, 700)}` : ''}`);
+      } catch (e) { bad++; console.log(`${id}: FAILED\n${String(e.stdout || '').split('\n').filter((l) => /ERROR|FAILED|problem|verification/.test(l)).join('\n').slice(0, 900)}\n${String(e.stderr || e.message).split('\n').filter((l) => /FAILED|Error|problem/.test(l)).slice(0, 6).join('\n')}`); }
+    } else {
+      const photo = path.join(tmp, `${id}.jpg`);
+      run('node', ['booth/src/book/photo.mjs', scan, photo, '4']);
+      const m = await (await fetch(`${LIVE}/api/books/match`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: fs.readFileSync(photo) })).json().catch(() => ({}));
+      const l = await (await fetch(`${LIVE}/api/books/pages/${id}/lesson`, { method: 'POST' })).json().catch(() => ({}));
+      const ok = m.match?.pageId === id && !!l.lessonId && l.lessonId === live[id]?.lessonId;
+      if (!ok) bad++;
+      console.log(`${ok ? 'ok  ' : 'BAD '}${id}: seen as ${m.match?.pageId ?? 'nothing'}${m.match ? ` (score ${m.match.score}, yes ${m.match.yes}, ${m.ms} ms)` : ''}; lesson ${l.lessonId ?? JSON.stringify(l).slice(0, 80)}${l.lessonId && l.lessonId !== live[id]?.lessonId ? ' (NOT ours)' : ''}`);
+    }
+  }
+  process.exit(bad ? 1 : 0);
+} else console.log('usage: go-live.mjs book|lessons|check|ncert-lessons|ncert-check [page ids]');

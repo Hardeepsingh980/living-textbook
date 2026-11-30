@@ -9,8 +9,8 @@ Print files are in `print/`. The sources are in `src/`. No file plays sound, and
 | Standee | `standee-914x1829mm.pdf` | 3 ft x 6 ft (914 x 1829 mm) | Roll-up standee, matte media. The bottom 15 cm has no text, so the base can hide it. |
 | Flex | `flex-1829x914mm.pdf` | 6 ft x 3 ft (1829 x 914 mm) | Flex banner with eyelets. Any 2:1 size prints from the same file, for example 4 ft x 2 ft. |
 | Demo book | `demo-book-A4.pdf` | A4, 23 pages | ONE SIDE only, 130 to 170 gsm matte paper, wire binding on the left so the book lies flat. Matte matters: a glossy page shines under a lamp and the camera loses it. |
-| Brochure | `brochure-A4-booklet-print.pdf` | 2 sheets of A4 | Both sides, flip on the SHORT edge, 130 to 170 gsm matte paper. Fold the two sheets together and staple in the fold. It becomes an A5 booklet of 8 pages. |
-| Brochure, page by page | `brochure-A5-8-pages.pdf` | A5, 8 pages | The same booklet in reading order, for a shop that makes booklets itself, or to read on a screen. |
+| Brochure | `brochure-A4-booklet-print.pdf` | 4 sheets of A4 | Both sides, flip on the SHORT edge, 130 to 170 gsm matte paper. Put the four sheets together in order, fold them once and staple in the fold. It becomes an A5 booklet of 16 pages. |
+| Brochure, page by page | `brochure-A5-16-pages.pdf` | A5, 16 pages | The same booklet in reading order, for a shop that makes booklets itself, or to read on a screen. |
 | Table card | `table-card-A4-fold-in-half.pdf` | A4, one side | 250 to 300 gsm card, folded in half. It stands like a tent. |
 
 Each PDF keeps its text as text, with the fonts inside. The colors are RGB. Ask the shop for one proof of the red and the yellow before the full print. Print the book and the brochure at 100 % size ("actual size"), not "fit to page".
@@ -19,17 +19,43 @@ Each PDF keeps its text as text, with the fonts inside. The colors are RGB. Ask 
 
 ## The demo book and the brochure are alive
 
-The 20 pages of the demo book are in the live library as the book "The demo book". Each page has a lesson that we wrote by hand, stored on the live site. A phone that scans a page gets that lesson at once. The brochure carries four of those pages at half size (solar system, volcano, Pythagoras, mixing light): they open the same lessons.
+The 20 pages of the demo book are in the live library as the book "The demo book". Each page has a lesson that we wrote by hand, stored on the live site. A phone that scans a page gets that lesson at once. The brochure carries four of those pages at half size (solar system, volcano, Pythagoras, the poem "Daffodils"): they open the same lessons.
 
 - The pages and their lessons: `src/book/pages/NN-<id>.mjs`. The rules for writing one: `src/book/BRIEF.md`.
-- To look at a lesson while you change it: `node booth/src/book/tool.mjs preview <id>` (needs the `book-preview` server from `.claude/launch.json`).
-- To put a changed page live again: `node booth/src/book/go-live.mjs book`, then `node booth/src/book/go-live.mjs lessons <id>`, then `node booth/src/book/go-live.mjs check <id>`.
+- To look at a lesson while you change it: `node booth/src/book/tool.mjs preview <id>`.
+- To put a changed lesson live again: `node booth/src/book/tool.mjs page <id>`, then `node booth/src/book/go-live.mjs lessons <id>`, then `node booth/src/book/go-live.mjs check <id>`.
 - To build the print files again: `node booth/src/book/make-book.mjs pdf` and `node booth/src/build.mjs` (add `standee`, `flex`, `brochure` or `desk` to build one piece).
 
 If you change the PRINT of a page after the book is printed, the paper and the stored page no longer match. Change only the lesson then.
+
+## The class 10 books
+
+14 pages of the real class 10 Science and Mathematics books also have a hand-written lesson, stored on the live site in place of the lesson the app had made. The files are `src/book/ncert/<pageId>.mjs`; the rules are in `src/book/BRIEF-NCERT.md`. To store one again: `node booth/src/book/go-live.mjs ncert-lessons <pageId>`, then `ncert-check <pageId>`.
+
+Put a flag on these pages (edition "Reprint 2026-27"; in an older copy, go by the figure number):
+
+| Book | Page | Figure | What comes alive |
+| --- | --- | --- | --- |
+| Science | 92 | Fig. 5.10, 5.11 | The heart: blood runs through the chambers |
+| Science | 140 | Fig. 9.7 | Concave mirror: light runs along the rays |
+| Science | 154 | Fig. 9.14 to 9.16 | Convex lens: rays bend and meet |
+| Science | 163 | Fig. 10.2, 10.3 | Short and long sight, corrected by a lens |
+| Science | 167 | Fig. 10.5, 10.6, 10.8 | The prism and the rainbow |
+| Science | 175 | Fig. 11.2 | Ohm's law circuit, 1 to 4 cells |
+| Science | 181 | Fig. 11.6 | Resistors in series |
+| Science | 199 | Fig. 12.6 | Magnetic field round a wire |
+| Mathematics | 13 | Fig. 2.2 | The parabola and its zeroes |
+| Mathematics | 27 | Fig. 3.1 | Two lines and their meeting point |
+| Mathematics | 76 | Fig. 6.4 | Bulb, cardboard and shadow |
+| Mathematics | 133 | Fig. 9.1 | The minar and the angle of elevation |
+| Mathematics | 148 | Fig. 10.6 | Tangents from a point |
+| Mathematics | 155 | Fig. 11.3, 11.4 | Sector and segment |
+
+## The numbers in the brochure
+
+Every number is in `src/facts.mjs`, with the file or the address it comes from and the date it was measured. The screenshots come from the live site: `node booth/src/shots.mjs` takes them again (sound muted; they are kept out of git because some show pages of books).
 
 ## Before you print
 
 1. Print ONE copy of the demo book and of the brochure on an office printer. Open the scanner on a phone and try at least five pages of each under a lamp. Nobody has tested the real paper under a real phone camera yet.
 2. Ask the organiser for the real sizes of the standee space and the banner space. The flex size is a guess.
-3. Add the names of the team to the back of the brochure (`src/brochure.mjs`, page 8), if you want them there.

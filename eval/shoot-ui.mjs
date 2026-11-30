@@ -8,7 +8,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a, i, arr) => (a.star
 const SERVER = args.server || 'http://localhost:8080';
 const OUT = path.resolve(String(args.out || 'eval/output/ui'));
 await fs.mkdir(OUT, { recursive: true });
-const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ args: ['--mute-audio', '--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 430, height: 860 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const page = await ctx.newPage();
 const shots = [['landing', '/', 1500], ['scan-camera', '/scan?sim=1', 3500], ['library', '/library', 2500]];

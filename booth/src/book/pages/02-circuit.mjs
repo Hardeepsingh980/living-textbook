@@ -156,12 +156,12 @@ export const scene = {
     { id: 'ghalo', type: 'shape', shape: 'circle', x: `${gx} - (20 + 5*sin(t*5))`, y: `${gy} - (20 + 5*sin(t*5))`, w: '2*(20 + 5*sin(t*5))', fill: 'rgba(230,57,70,0.35)', glow: true, hidden: true, z: 6 },
     { id: 'gdot', type: 'shape', shape: 'circle', x: `${gx} - 11`, y: `${gy} - 11`, w: 22, fill: RED, hidden: true, z: 7 },
     // notes
-    { id: 'reads', type: 'label', text: '{I:0.1} A', x: 666, y: 664, size: 28, bg: '#fff9c4', z: 12 },
+    { id: 'reads', type: 'label', text: '{I:0.1} A', x: 648, y: 664, size: 28, bg: '#fff9c4', z: 12 },
     { id: 'dirNote', type: 'label', text: 'Current: from + round to −', x: 396, y: 622, size: 27, bg: '#ffe1e1', hidden: true, z: 12, anim: [{ prop: 'opacity', from: 0, to: 1, dur: 0.5 }] },
-    { id: 'vCard', type: 'label', text: 'Cells: {cells:0}    V = {V:0.1} V', x: 420, y: 606, size: 27, bg: '#dbe7f7', hidden: true, z: 12 },
-    { id: 'iCard', type: 'label', text: 'I = V ÷ R = {I:0.1} A', x: 420, y: 668, size: 27, bg: '#e2f5e3', hidden: true, z: 12 },
+    { id: 'vCard', type: 'label', text: 'Cells: {cells:0}    V = {V:0.1} V', x: 400, y: 606, size: 27, bg: '#dbe7f7', hidden: true, z: 12 },
+    { id: 'iCard', type: 'label', text: 'I = V ÷ R = {I:0.1} A', x: 400, y: 668, size: 27, bg: '#e2f5e3', hidden: true, z: 12 },
     { id: 'openNote', type: 'label', text: 'Switch open: no current', x: 400, y: 622, size: 28, bg: '#ffe1e1', hidden: true, z: 12, anim: [{ prop: 'scale', from: 0.6, to: 1, dur: 0.5, ease: 'back' }] },
-    { id: 'tryNote', type: 'label', text: 'Drag the slider: 1 to 4 cells', x: 420, y: 606, size: 27, bg: '#fff9c4', hidden: true, z: 12 },
+    { id: 'tryNote', type: 'label', text: 'Drag the slider: 1 to 4 cells', x: 400, y: 606, size: 27, bg: '#fff9c4', hidden: true, z: 12 },
   ],
   steps: [
     { id: 's1', title: 'A closed circuit', narration: 'This is a simple electric circuit. One cell pushes charge round the closed loop of wire. The charge goes through the switch, the bulb and the ammeter. Watch it move.', set: { cells: 1, open: 0 }, hide: ['trace', 'arrL', 'arrT', 'arrB', 'dirNote', 'vCard', 'iCard', 'openNote', 'tryNote', 'ring', 'gline', 'gdown', 'gleft', 'ghalo', 'gdot', 'meterGlow', 'lawRing'] },

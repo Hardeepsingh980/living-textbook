@@ -190,7 +190,9 @@ const TRACE_R = pts([[IVC.x, IVC.y0], [IVC.x, 770], [CH.ra.cx, CH.ra.cy], [270, 
 const TRACE_L = pts([[PV_X, 692], [CH.la.cx, 692], [500, VALVE.mit.y], [CH.lv.cx, CH.lv.cy], [AO.x, 810], ...archPts(), [AO.cx + AO.r, AO.end]]);
 const LATER = ['phaseA', 'phaseV', 'phaseR', 'slowNote', 'traceR', 'traceL', 'sTraceR', 'sTraceL', 'nmRA', 'nmRV', 'nmLA', 'nmLV', 'lungGlow', 'drop', 'dropHalo', 'sDrop', 'rgRA', 'rgRV', 'rgLA', 'rgLV', 'rgLung', 'rgBody', 'runNote', 'tryNote', 'beatNote', 'litNote'];
 const except = (...keep) => LATER.filter((x) => !keep.includes(x));
-const NOTE_Y = 1132, TOP = { x: 660, y: 352 };
+// the notes keep off the printed line under the heart and the caption: the stages of a beat sit above the drawing
+// (the slow-motion note in the clear corner left of the superior vena cava), the beat numbers in the clear strip left of the inferior vena cava
+const NOTE_Y = 352, LEFT_X = 114, TOP = { x: 660, y: 352 }, SLOW = { x: 128, y: 470 };
 
 export const scene = {
   kind: 'simulation', title: 'How the heart pumps blood', lang: 'en',
@@ -224,10 +226,10 @@ export const scene = {
     // the blood itself
     ...flows,
     // the stages of one beat
-    { id: 'phaseA', type: 'label', text: '1. The two atria squeeze', x: 376, y: NOTE_Y, size: 26, bg: '#fff9c4', visible: 'ph<0.16', hidden: true, z: 30 },
-    { id: 'phaseV', type: 'label', text: '2. The two ventricles squeeze', x: 376, y: NOTE_Y, size: 26, bg: '#ffe1e1', visible: 'ph>=0.16 && ph<0.53', hidden: true, z: 30 },
-    { id: 'phaseR', type: 'label', text: '3. The heart relaxes and fills', x: 376, y: NOTE_Y, size: 26, bg: '#e2f5e3', visible: 'ph>=0.53', hidden: true, z: 30 },
-    { id: 'slowNote', type: 'label', text: 'Slowed down {slow:0} times', x: TOP.x, y: TOP.y, size: 22, bg: '#dbe7f7', hidden: true, z: 30 },
+    { id: 'phaseA', type: 'label', text: '1. The two atria squeeze', x: TOP.x, y: NOTE_Y, size: 20, bg: '#fff9c4', visible: 'ph<0.16', hidden: true, z: 30 },
+    { id: 'phaseV', type: 'label', text: '2. The two ventricles squeeze', x: TOP.x, y: NOTE_Y, size: 20, bg: '#ffe1e1', visible: 'ph>=0.16 && ph<0.53', hidden: true, z: 30 },
+    { id: 'phaseR', type: 'label', text: '3. The heart relaxes and fills', x: TOP.x, y: NOTE_Y, size: 20, bg: '#e2f5e3', visible: 'ph>=0.53', hidden: true, z: 30 },
+    { id: 'slowNote', type: 'label', text: 'Slowed down {slow:0} times', x: SLOW.x, y: SLOW.y, size: 18, maxW: 110, bg: '#dbe7f7', hidden: true, z: 30 },
     // the right side and the left side
     { id: 'traceR', type: 'path', points: TRACE_R, stroke: '#7fb2ff', strokeW: 14, opacity: '0.55+0.2*sin(t*4)', hidden: true, z: 9 },
     { id: 'traceL', type: 'path', points: TRACE_L, stroke: '#ff8a8a', strokeW: 14, opacity: '0.55+0.2*sin(t*4)', hidden: true, z: 9 },
@@ -237,7 +239,7 @@ export const scene = {
     { id: 'nmRA', type: 'label', text: 'right atrium', x: 118, y: 770, size: 22, bg: '#dbe7f7', hidden: true, z: 30, anim: [{ prop: 'scale', from: 0.4, to: 1, dur: 0.5, ease: 'back' }] },
     { id: 'nmRV', type: 'label', text: 'right ventricle', x: 140, y: 960, size: 22, bg: '#dbe7f7', hidden: true, z: 30, anim: [{ prop: 'scale', from: 0.4, to: 1, dur: 0.5, delay: 0.6, ease: 'back' }] },
     { id: 'nmLA', type: 'label', text: 'left atrium', x: 618, y: 652, size: 22, bg: '#ffe1e1', hidden: true, z: 30, anim: [{ prop: 'scale', from: 0.4, to: 1, dur: 0.5, ease: 'back' }] },
-    { id: 'nmLV', type: 'label', text: 'left ventricle', x: 620, y: 900, size: 22, bg: '#ffe1e1', hidden: true, z: 30, anim: [{ prop: 'scale', from: 0.4, to: 1, dur: 0.5, delay: 0.6, ease: 'back' }] },
+    { id: 'nmLV', type: 'label', text: 'left ventricle', x: 612, y: 900, size: 22, bg: '#ffe1e1', hidden: true, z: 30, anim: [{ prop: 'scale', from: 0.4, to: 1, dur: 0.5, delay: 0.6, ease: 'back' }] },
     // one drop round both loops; each stage lights up as the drop reaches it
     ring('rgRA', CH.ra, 0.08, 0.17), ring('rgRV', CH.rv, 0.17, 0.27), ring('rgLA', CH.la, 0.52, 0.62), ring('rgLV', CH.lv, 0.62, 0.72),
     { id: 'rgLung', type: 'shape', shape: 'ellipse', x: LUNG.cx - 78, y: LUNG.y0 - 14, w: 156, h: LUNG.y1 - LUNG.y0 + 28, stroke: '#ffd23f', strokeW: 7, glow: true, hidden: true, z: 15, anim: [{ prop: 'opacity', keys: pulse(0.33, 0.5), dur: DROP, loop: true, ease: 'linear' }] },
@@ -246,9 +248,9 @@ export const scene = {
     { id: 'drop', type: 'shape', shape: 'circle', x: 0, y: 0, w: 26, fill: '#ffd23f', stroke: '#ffffff', strokeW: 4, hidden: true, z: 19, anim: [{ prop: 'x', keys: keysOf(MAIN, 1, 13), dur: DROP, loop: true, ease: 'linear' }, { prop: 'y', keys: keysOf(MAIN, 2, 13), dur: DROP, loop: true, ease: 'linear' }, { prop: 'opacity', keys: [{ t: 0, v: 0 }, { t: 0.02, v: 1 }, { t: 0.33, v: 1 }, { t: 0.35, v: 0 }, { t: 0.5, v: 0 }, { t: 0.52, v: 1 }, { t: 0.87, v: 1 }, { t: 0.89, v: 0 }, { t: 1, v: 0 }], dur: DROP, loop: true, ease: 'linear' }] },
     { id: 'sDrop', type: 'shape', shape: 'circle', x: 0, y: 0, w: 20, fill: '#ffd23f', stroke: '#ffffff', strokeW: 3.5, hidden: true, z: 19, anim: [{ prop: 'x', keys: keysOf(SIDE, 1, 10), dur: DROP, loop: true, ease: 'linear' }, { prop: 'y', keys: keysOf(SIDE, 2, 10), dur: DROP, loop: true, ease: 'linear' }] },
     // notes
-    { id: 'bpmNote', type: 'label', text: '{bpm:0} beats a minute', x: 170, y: NOTE_Y, size: 26, bg: '#ffe1e1', z: 30 },
-    { id: 'litNote', type: 'label', text: '{bpm:0} × 70 mL = {L:0.1} litres a minute', x: 556, y: NOTE_Y, size: 24, bg: '#fff9c4', hidden: true, z: 30 },
-    { id: 'beatNote', type: 'label', text: 'one beat: {secs:0.01} s', x: 430, y: NOTE_Y, size: 26, bg: '#dbe7f7', hidden: true, z: 30 },
+    { id: 'bpmNote', type: 'label', text: '{bpm:0} beats a minute', x: LEFT_X, y: 850, size: 20, maxW: 100, bg: '#ffe1e1', z: 30 },
+    { id: 'litNote', type: 'label', text: '{bpm:0} × 70 mL = {L:0.1} litres a minute', x: TOP.x, y: TOP.y, size: 22, bg: '#fff9c4', hidden: true, z: 30 },
+    { id: 'beatNote', type: 'label', text: 'one beat: {secs:0.01} s', x: LEFT_X, y: 982, size: 20, maxW: 100, bg: '#dbe7f7', hidden: true, z: 30 },
     { id: 'runNote', type: 'label', text: 'Running: the muscles need more oxygen', x: TOP.x, y: TOP.y, size: 24, bg: '#fff9c4', hidden: true, z: 30, anim: [{ prop: 'scale', from: 0.5, to: 1, dur: 0.5, ease: 'back' }, { prop: 'opacity', keys: [{ t: 0, v: 1 }, { t: 0.88, v: 1 }, { t: 1, v: 0 }], dur: 4.5, ease: 'linear' }] },
     { id: 'tryNote', type: 'label', text: 'Drag the slider: rest to running', x: TOP.x, y: TOP.y, size: 24, bg: '#e2f5e3', hidden: true, z: 31, anim: [{ prop: 'opacity', keys: [{ t: 0, v: 0 }, { t: 0.88, v: 0 }, { t: 1, v: 1 }], dur: 4.5, ease: 'linear' }] },
   ],

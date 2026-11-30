@@ -16,7 +16,7 @@ let ids = args.ids ? String(args.ids).split(',') : [];
 if (args.from) { const res = JSON.parse(await fs.readFile(path.join(String(args.from), 'results.json'), 'utf8')); ids = res.map((r) => r.id).filter(Boolean); }
 if (!ids.length) { console.error('no ids'); process.exit(1); }
 
-const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ args: ['--mute-audio', '--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 430, height: 860 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const MOMENTS = [2500, 7000, 14000];
 for (const id of ids) {

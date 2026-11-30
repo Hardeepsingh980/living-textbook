@@ -29,3 +29,4 @@ booth/.preview-data/
 booth/src/.html/
 booth/book/
 booth/print/
+booth/.preview-server.log
