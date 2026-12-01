@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fonts as baseFonts, wordmark, underline, ring, tick, qr } from './parts.mjs';
 import { hero } from './hero.mjs';
 import { facts as F, n } from './facts.mjs';
+import { tile, makeTiles } from './tiles.mjs';
+await makeTiles();
 const here = path.dirname(new URL(import.meta.url).pathname);
 const shot = (name) => `file://${path.resolve(here, '../book/shots/print', `${name}.jpg`)}`;
 const fonts = baseFonts.replace('family=Kalam', 'family=Noto+Sans:wght@400;700&family=Kalam');
@@ -11,8 +13,9 @@ const P = F.pipeline;
 const pct = ([a, b]) => `${Math.round((a / b) * 1000) / 10}%`.replace('.0%', '%');
 
 const step = (k, head, text) => `<li>${ring(k)}<div><b>${head}</b><span>${text}</span></div></li>`;
-// crop: [width of the picture, left, top], as parts of the frame's width, to show one part of a wide screenshot
-const feat = (colour, img, crop, head, text) => `<div class="ft ${colour}"><div class="th"><img src="${shot(img)}" style="width:${crop[0]}%;margin:${crop[2]}% 0 0 ${crop[1]}%" alt=""></div><b>${head}</b><span>${text}</span></div>`;
+// a card's picture: one or more tight crops side by side (tiles.mjs), each with an optional label
+const pic = (...xs) => `<div class="th">${xs.map(([name, label, pos]) => `<div class="tl"><img src="${tile(name)}"${pos ? ` style="object-position:${pos}"` : ''} alt="">${label ? `<i>${label}</i>` : ''}</div>`).join('')}</div>`;
+const feat = (colour, picture, head, text) => `<div class="ft ${colour}">${picture}<b>${head}</b><span>${text}</span></div>`;
 const num = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
 const ev = (v, head, detail) => `<div class="ev"><b>${v}</b><strong>${head}</strong><span>${detail}</span></div>`;
 
@@ -22,7 +25,11 @@ const body = `<div class="sheet">
   <section class="intro">
     <div class="say">
       <h1>Point your phone at a page. It <span class="under">comes alive.${underline}</span></h1>
-      <p class="sub">Any book, any page. AI reads it in seconds, the printed drawing moves on the paper, and a voice explains it.</p>
+      <div class="keys">
+        <div class="red"><b>AR</b><span>on the real printed page</span></div>
+        <div class="blue"><b>AI</b><span>makes every lesson</span></div>
+        <div class="green"><b>Interactive simulation</b><span>of any theoretical topic</span></div>
+      </div>
       <ol class="steps">
         ${step(1, 'Scan the code.', 'No app to install.')}
         ${step(2, 'Point at any page', 'of any printed book.')}
@@ -33,12 +40,12 @@ const body = `<div class="sheet">
   </section>
 
   <section class="feats">
-    ${feat('red', 'lesson-solar-system-30', [100, 0, -38], 'Any book, any page', 'A page it has never seen? AI makes the lesson while you watch.')}
-    ${feat('yellow', 'library-3d', [100, 0, -10], 'A library built in', `${n(F.books)} books, ${n(F.pages)} pages and ${n(F.figures)} figures, ready to open.`)}
-    ${feat('blue', 'search-hinglish', [100, 0, 0], 'Ask in your words', 'English, Hindi, or Hindi in English letters. It finds the page.')}
-    ${feat('green', 'figure-3d-heart', [250, -30, -62], '3D on your desk', 'A diagram becomes a model that stands on the real table.')}
-    ${feat('purple', 'story-cover', [130, -15, -16], 'Stories become films', 'Each character has a voice, and you choose what happens.')}
-    ${feat('teal', 'every-learner-colour', [100, 0, 0], 'For every learner', 'One tap for colour blindness, dyslexia, low vision or calm.')}
+    ${feat('red', pic(['real-prism', 'Science, class 10'], ['real-parabola', 'Maths, class 10']), 'Any book, any page', 'A page it has never seen? AI makes the lesson while you watch.')}
+    ${feat('yellow', pic(['library', 'The 3D library']), 'A library built in', `${n(F.books)} books, ${n(F.pages)} pages and ${n(F.figures)} figures, ready to open.`)}
+    ${feat('blue', pic(['search', '', 'left top']), 'Ask in your words', 'English, Hindi, or Hindi in English letters. It finds the page.')}
+    ${feat('green', pic(['model-heart'], ['model-dna']), '3D on your desk', 'A diagram becomes a model that stands on the real table.')}
+    ${feat('purple', pic(['stories']), 'Stories become films', 'Each character has a voice, and you choose what happens.')}
+    ${feat('teal', pic(['mode-default', 'as made'], ['mode-colour', 'colour blind'], ['mode-low-vision', 'low vision']), 'For every learner', 'One tap for colour blindness, dyslexia, low vision or calm.')}
   </section>
 
   <section class="eval">
@@ -55,7 +62,7 @@ const body = `<div class="sheet">
     <div class="postit"><span class="tape"></span><b>Try it now</b><div class="qr">${qr('home')}</div></div>
     <div class="last">
       <p class="built">${tick}<span>Every lesson is made by AI: Gemini reads the page, makes it move, gives it a voice and checks it. Built on Google Cloud: Cloud Run, Firestore, Gemini Live, TTS and Embeddings.</span></p>
-      <p class="who"><b>Hardeep Singh &amp; Ritul Dhadwal</b><span>Come to our desk and bring any book.</span></p>
+      <p class="who"><span class="team">Team Malwa, India</span><b>Hardeep Singh &amp; Ritul Dhadwal</b><span>Come to our desk and bring any book.</span></p>
     </div>
   </footer>
 </div>`;
@@ -64,7 +71,7 @@ const css = `
   :root { --W: 210mm; --H: 297mm; --red: #ff4d4d; --red-w: #ffe1e1; --yellow: #b58a00; --yellow-w: #fff6c4; --blue: #2d5da1; --blue-w: #dbe7f7;
     --green: #2f8f4e; --green-w: #e2f5e3; --purple: #7b4bb3; --purple-w: #efe5fa; --teal: #16827a; --teal-w: #dcf3f0; }
   body { background: #fff; font-size: 11pt; line-height: 1.25; }
-  .sheet { width: 210mm; height: 297mm; padding: 11mm 12mm 11mm; display: flex; flex-direction: column; gap: 4mm; }
+  .sheet { width: 210mm; height: 297mm; padding: 11mm 12mm 11mm; display: flex; flex-direction: column; gap: 3.4mm; }
   .top { display: flex; justify-content: space-between; align-items: center; }
   .top .wordmark { font-size: 17pt; }
   .cup { font: 700 8.6pt/1 'Noto Sans', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: var(--pencil); padding: 1.8mm 3mm; border-radius: 1.6mm; }
@@ -78,10 +85,16 @@ const css = `
   .steps b { font-family: var(--font-head); font-size: 13.4pt; line-height: 1.1; } .steps span { font-size: 11pt; margin-left: 1.2mm; }
   .art svg { width: 100%; height: auto; display: block; }
 
+  .keys { display: flex; flex-wrap: wrap; gap: 2.4mm; margin-top: 4mm; }
+  .keys div { display: flex; align-items: baseline; gap: 1.6mm; background: #fff; border: 0.55mm solid var(--k); border-radius: var(--wobbly-md); padding: 1.6mm 2.6mm 1.2mm; box-shadow: 0.9mm 0.9mm 0 0 var(--k); white-space: nowrap; }
+  .keys b { font-family: var(--font-head); font-size: 15pt; line-height: 1; color: var(--k); }
+  .keys span { font-size: 10pt; line-height: 1; }
   .feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm 4mm; }
   .ft { background: var(--w); border-radius: var(--wobbly-md); padding: 2.6mm 2.6mm 3mm; display: flex; flex-direction: column; }
-  .th { height: 24mm; background: #fff; border: 0.45mm solid var(--pencil); border-radius: 1.8mm; overflow: hidden; box-shadow: 1mm 1mm 0 0 var(--pencil); }
-  .th img { display: block; height: auto; }
+  .th { height: 25mm; display: flex; gap: 0.45mm; background: var(--pencil); border: 0.45mm solid var(--pencil); border-radius: 1.8mm; overflow: hidden; box-shadow: 1mm 1mm 0 0 var(--pencil); }
+  .tl { flex: 1; min-width: 0; position: relative; background: #fff; }
+  .tl i { position: absolute; left: 1.2mm; bottom: 1.2mm; font: 700 7.6pt/1 var(--font-head); font-style: normal; background: var(--postit); border: 0.3mm solid var(--pencil); border-radius: 1mm; padding: 0.8mm 1.4mm 0.5mm; white-space: nowrap; }
+  .th img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .ft b { font-family: var(--font-head); font-size: 14pt; line-height: 1.1; margin-top: 2.6mm; color: var(--k); }
   .ft span { font-size: 10.2pt; line-height: 1.22; margin-top: 0.6mm; }
   .red { --k: #d63a3a; --w: var(--red-w); } .yellow { --k: var(--yellow); --w: var(--yellow-w); } .blue { --k: var(--blue); --w: var(--blue-w); }
@@ -106,7 +119,7 @@ const css = `
   .qr { padding: 1.2mm; border: 0.3mm solid var(--pencil); background: #fff; }
   .built { display: grid; grid-template-columns: 5.4mm 1fr; gap: 2.4mm; font-size: 10.6pt; line-height: 1.3; }
   .built svg { width: 5.4mm; height: 5.4mm; }
-  .who { margin-top: 4mm; } .who b { font-family: var(--font-head); font-size: 17pt; display: block; line-height: 1.1; } .who span { font-size: 10.6pt; color: var(--pencil-soft); }`;
+  .who { margin-top: 4mm; } .who .team { display: inline-block; font: 700 8.6pt/1 'Noto Sans', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: var(--red); padding: 1.6mm 2.6mm; border-radius: 1.4mm; margin-bottom: 1.8mm; } .who b { font-family: var(--font-head); font-size: 17pt; display: block; line-height: 1.1; } .who span { font-size: 10.6pt; color: var(--pencil-soft); }`;
 
 export const sheet = () => ({
   name: 'flyer-A4', W: 210, H: 297, jpgScale: 2,
