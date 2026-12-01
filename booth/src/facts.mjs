@@ -23,6 +23,12 @@ export const facts = {
   // (eval/output/finale-handmade-2/JUDGE.md; the first run, eval/output/finale-handmade/JUDGE.md, gave 4.3 overall and 4.6 for correctness)
   judgeHand: { lessons: 20, overall: 4.5, correctness: 4.8, clarity: 4.8, liveliness: 4.8, narration: 4.8, ship: 18, perfect: 6 },
 
+  // ---- every lesson we wrote by hand and stored on live, 2026-11-30 (booth/book/live.json): 20 for the demo book (two of
+  // them, the poem and the crow, have since left the printed book) and 14 for pages of the class 10 books. Each passed
+  // the app's check against its page (verified-page, checked-independently or faithful), and each page was recognised
+  // from a stand-in phone photo and opened its own lesson (go-live.mjs check and ncert-check).
+  written: { lessons: 34, passed: 34, recognised: 34 },
+
   // ---- the 20 demo book lessons at run time, 2026-11-30 (booth/book/live.json): every one passed its check against the page
   handmade: { lessons: 20, passed: 20, partsMin: 39, partsMax: 79 },
 

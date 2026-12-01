@@ -89,7 +89,8 @@ if (!flags.includes('--no-vectors')) {
   const mine = new Set(pages.map((p) => p.id));
   const keepIds: string[] = [], keepRows: Int8Array[] = [];
   const old = new Int8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-  meta.ids.forEach((pid, r) => { if (!mine.has(pid)) { keepIds.push(pid); keepRows.push(old.subarray(r * d, (r + 1) * d)); } });
+  // rows of this book's pages are all replaced: a page that left the book leaves the vectors too
+  meta.ids.forEach((pid, r) => { if (!mine.has(pid) && !pid.startsWith(`${id}-`)) { keepIds.push(pid); keepRows.push(old.subarray(r * d, (r + 1) * d)); } });
   const data = new Int8Array((keepIds.length + pages.length) * d);
   keepRows.forEach((row, r) => data.set(row, r * d));
   let clipped = 0;

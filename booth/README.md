@@ -8,18 +8,18 @@ Print files are in `print/`. The sources are in `src/`. No file plays sound, and
 | --- | --- | --- | --- |
 | Standee | `standee-914x1829mm.pdf` | 3 ft x 6 ft (914 x 1829 mm) | Roll-up standee, matte media. The bottom 15 cm has no text, so the base can hide it. |
 | Flex | `flex-1829x914mm.pdf` | 6 ft x 3 ft (1829 x 914 mm) | Flex banner with eyelets. Any 2:1 size prints from the same file, for example 4 ft x 2 ft. |
-| Demo book | `demo-book-A4.pdf` | A4, 23 pages | ONE SIDE only, 130 to 170 gsm matte paper, wire binding on the left so the book lies flat. Matte matters: a glossy page shines under a lamp and the camera loses it. |
-| Brochure | `brochure-A4-booklet-print.pdf` | 4 sheets of A4 | Both sides, flip on the SHORT edge, 130 to 170 gsm matte paper. Put the four sheets together in order, fold them once and staple in the fold. It becomes an A5 booklet of 16 pages. |
-| Brochure, page by page | `brochure-A5-16-pages.pdf` | A5, 16 pages | The same booklet in reading order, for a shop that makes booklets itself, or to read on a screen. |
+| Demo book | `demo-book-A4.pdf` | A4, 25 pages | ONE SIDE only, 130 to 170 gsm matte paper, wire binding on the left so the book lies flat. Matte matters: a glossy page shines under a lamp and the camera loses it. |
+| Brochure | `brochure-A4-booklet-print.pdf` | 3 sheets of A4 | Both sides, flip on the SHORT edge, 130 to 170 gsm matte paper. Put the three sheets together in order, fold them once and staple in the fold. It becomes an A5 booklet of 12 pages. |
+| Brochure, page by page | `brochure-A5-12-pages.pdf` | A5, 12 pages | The same booklet in reading order, for a shop that makes booklets itself, or to read on a screen. |
 | Table card | `table-card-A4-fold-in-half.pdf` | A4, one side | 250 to 300 gsm card, folded in half. It stands like a tent. |
 
 Each PDF keeps its text as text, with the fonts inside. The colors are RGB. Ask the shop for one proof of the red and the yellow before the full print. Print the book and the brochure at 100 % size ("actual size"), not "fit to page".
 
 `desk-plan-A3.pdf` is the plan of the desk with the packing list. `desk-mock.jpg` is a picture from Gemini's image model of the dressed desk. It is a sketch, so its small text is wrong in places.
 
-## The demo book and the brochure are alive
+## The demo book is alive
 
-The 20 pages of the demo book are in the live library as the book "The demo book". Each page has a lesson that we wrote by hand, stored on the live site. A phone that scans a page gets that lesson at once. The brochure carries four of those pages at half size (solar system, volcano, Pythagoras, the poem "Daffodils"): they open the same lessons.
+The demo book has 22 pages that come alive. Pages 1 to 18 are pages we drew; each has a lesson that we wrote by hand, stored on the live site, and the book is in the live library as "The demo book". Pages 19 to 22 are pages of real books (one page each of four stories that already have their film in the app: `src/book/stories.mjs`). Scanning one of them plays the film. The brochure carries no demo pages: it shows one feature a page.
 
 - The pages and their lessons: `src/book/pages/NN-<id>.mjs`. The rules for writing one: `src/book/BRIEF.md`.
 - To look at a lesson while you change it: `node booth/src/book/tool.mjs preview <id>`.
