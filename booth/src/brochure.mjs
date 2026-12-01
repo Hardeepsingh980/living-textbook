@@ -30,6 +30,7 @@ const p1 = `<section class="pg cover">
   <div class="card">
     ${wordmark}
     <h1>Point your phone at a page.<br>It <span class="under">comes alive.${underline}</span></h1>
+    <div class="keys"><span class="r"><b>AR</b> on the real page</span><span class="b"><b>AI</b> makes every lesson</span><span class="g"><b>Interactive simulation</b> of any theoretical topic</span></div>
     <div class="art">${hero('hero')}</div>
     <p class="sub">Any book, any page. AI makes the printed drawing move, and a voice explains it. You ask, and it answers.</p>
   </div>
@@ -154,7 +155,12 @@ const css = `
   .cover .wordmark { font-size: 15pt; align-self: flex-start; }
   .cover h1 { font-size: 34pt; line-height: 1.04; margin-top: 7mm; }
   .cover .art { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin: 2mm -6mm 0 -8mm; }
-  .cover .art svg { width: 100%; height: auto; max-height: 100%; }
+  .cover .card { min-height: 0; }
+  .cover .art svg { height: 100%; width: auto; max-width: 100%; }
+  .cover .keys { display: flex; flex-wrap: wrap; gap: 1.8mm; margin-top: 4.5mm; }
+  .cover .keys span { background: #fff; border: 0.45mm solid var(--k); border-radius: var(--wobbly-md); box-shadow: 0.7mm 0.7mm 0 0 var(--k); padding: 1.2mm 2.2mm 0.9mm; font-size: 9.4pt; line-height: 1; white-space: nowrap; }
+  .cover .keys b { font-family: var(--font-head); font-size: 12.5pt; color: var(--k); }
+  .cover .keys .r { --k: #d63a3a; } .cover .keys .b { --k: var(--blue); } .cover .keys .g { --k: var(--green); }
   .cover .sub { font-size: 13.4pt; line-height: 1.25; }
   .cover { padding-bottom: 16mm; }
 
