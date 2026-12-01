@@ -44,3 +44,15 @@ export const flatVolcano = `
   <text x="94" y="38" text-anchor="end">Crater</text><text x="216" y="74">Ash and gas</text><text x="230" y="122">Vent</text>
   <text x="58" y="98" text-anchor="end">Lava</text><text x="238" y="210">Magma</text>
 </g>`;
+
+/** the flag of India, 3:2, drawn as vectors: saffron, white and green bands, the Ashoka Chakra (24 spokes) in navy */
+export const flagIN = (() => {
+  const cx = 450, cy = 300, r = 75, spokes = [], dots = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (i * 15 * Math.PI) / 180, b = ((i * 15 + 7.5) * Math.PI) / 180;
+    spokes.push(`<path d="M${cx} ${cy} L${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}"/>`);
+    dots.push(`<circle cx="${(cx + (r - 3) * Math.cos(b)).toFixed(1)}" cy="${(cy + (r - 3) * Math.sin(b)).toFixed(1)}" r="3.2"/>`);
+  }
+  return `<svg class="flag" viewBox="0 0 900 600" aria-label="Flag of India" role="img"><rect width="900" height="200" fill="#FF9933"/><rect y="200" width="900" height="200" fill="#FFFFFF"/><rect y="400" width="900" height="200" fill="#138808"/><g stroke="#000080" stroke-width="3.2" fill="none"><circle cx="${cx}" cy="${cy}" r="${r}" stroke-width="7"/>${spokes.join('')}</g><g fill="#000080">${dots.join('')}<circle cx="${cx}" cy="${cy}" r="13"/></g><rect x="1.5" y="1.5" width="897" height="597" fill="none" stroke="#2d2d2d" stroke-width="3"/></svg>`;
+})();
+export const cupLogo = `<img class="cup-logo" src="file://${asset('ai-builder-cup.png')}" alt="AI Builder Cup">`;

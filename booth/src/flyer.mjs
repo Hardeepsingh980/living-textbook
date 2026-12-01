@@ -1,7 +1,7 @@
 // One-page flyer, A4 portrait, one side: the idea, six features with real screenshots of the live site, the size of
 // the library, the best test results (99 % or more only), the scan code and our names. Every number is in facts.mjs.
 import path from 'node:path';
-import { fonts as baseFonts, wordmark, underline, ring, tick, qr } from './parts.mjs';
+import { fonts as baseFonts, wordmark, underline, ring, tick, qr, flagIN, cupLogo } from './parts.mjs';
 import { hero } from './hero.mjs';
 import { facts as F, n } from './facts.mjs';
 import { tile, makeTiles } from './tiles.mjs';
@@ -20,7 +20,7 @@ const num = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
 const ev = (v, head, detail) => `<div class="ev"><b>${v}</b><strong>${head}</strong><span>${detail}</span></div>`;
 
 const body = `<div class="sheet">
-  <header class="top">${wordmark}<span class="cup">Google Cloud AI Builder Cup 2026</span></header>
+  <header class="top">${wordmark}${cupLogo}</header>
 
   <section class="intro">
     <div class="say">
@@ -62,7 +62,7 @@ const body = `<div class="sheet">
     <div class="postit"><span class="tape"></span><b>Try it now</b><div class="qr">${qr('home')}</div></div>
     <div class="last">
       <p class="built">${tick}<span>Every lesson is made by AI: Gemini reads the page, makes it move, gives it a voice and checks it. Built on Google Cloud: Cloud Run, Firestore, Gemini Live, TTS and Embeddings.</span></p>
-      <p class="who"><span class="team">Team Malwa, India</span><b>Hardeep Singh &amp; Ritul Dhadwal</b><span>Come to our desk and bring any book.</span></p>
+      <p class="who"><span class="tm"><span class="team">Team Malwa, India</span><span class="mii">${flagIN}Made in India</span></span><b>Hardeep Singh &amp; Ritul Dhadwal</b><span>Come to our desk and bring any book.</span></p>
     </div>
   </footer>
 </div>`;
@@ -74,6 +74,12 @@ const css = `
   .sheet { width: 210mm; height: 297mm; padding: 11mm 12mm 11mm; display: flex; flex-direction: column; gap: 3.4mm; }
   .top { display: flex; justify-content: space-between; align-items: center; }
   .top .wordmark { font-size: 17pt; }
+  .sheet { position: relative; }
+  .cup-logo { position: absolute; top: 8mm; right: 12mm; height: 15mm; border-radius: 2.4mm; display: block; }
+  .tm { display: flex; align-items: center; gap: 3mm; margin-bottom: 1.8mm; }
+  .tm .team { margin-bottom: 0 !important; }
+  .who .mii { color: var(--pencil); display: inline-flex; align-items: center; gap: 1.8mm; font-family: var(--font-head); font-weight: 700; font-size: 13pt; line-height: 1; }
+  .who .mii .flag { height: 5.4mm; width: auto; display: block; }
   .cup { font: 700 8.6pt/1 'Noto Sans', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: var(--pencil); padding: 1.8mm 3mm; border-radius: 1.6mm; }
 
   .intro { display: grid; grid-template-columns: 1fr 86mm; gap: 4mm; align-items: center; }

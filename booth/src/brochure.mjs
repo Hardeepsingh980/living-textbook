@@ -7,7 +7,7 @@
 //                                    fold, staple. Sides: [12|1] [2|11] [10|3] [4|9] [8|5] [6|7].
 // Every number comes from booth/src/facts.mjs, with its source and date there.
 import path from 'node:path';
-import { fonts as baseFonts, wordmark, underline, ring, tick, qr } from './parts.mjs';
+import { fonts as baseFonts, wordmark, underline, ring, tick, qr, flagIN, cupLogo } from './parts.mjs';
 import { hero } from './hero.mjs';
 import { facts as F, n } from './facts.mjs';
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -124,7 +124,8 @@ const p12 = `<section class="pg back">
   <h2>Every printed page can teach.</h2>
   <div class="postit"><span class="tape"></span><b>Open the app</b><div class="qr">${qr('home')}</div></div>
   <p class="made">Made with Gemini on Google Cloud</p>
-  <p class="who"><span class="team">Team Malwa, India</span><b>Hardeep Singh &amp; Ritul Dhadwal</b><span>Google Cloud AI Builder Cup 2026</span></p>
+  <p class="who"><span class="team">Team Malwa, India</span><b>Hardeep Singh &amp; Ritul Dhadwal</b><span class="mii">${flagIN}Made in India</span></p>
+  ${cupLogo}
 </section>`;
 
 const panels = [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12]
@@ -223,6 +224,9 @@ const css = `
   .back .postit { width: 58mm; padding: 4mm; transform: rotate(-2deg); } .back .postit b { font-size: 16pt; margin-bottom: 2mm; }
   .back .made { font-family: var(--font-head); font-weight: 700; font-size: 13pt; }
   .back .who .team { display: inline-block; font: 700 8.6pt/1 'Noto Sans', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: var(--red); padding: 1.6mm 2.6mm; border-radius: 1.4mm; margin-bottom: 2mm; }
+  .back .who .mii { display: inline-flex; align-items: center; gap: 1.8mm; font-family: var(--font-head); font-weight: 700; font-size: 12pt; margin-top: 2mm; color: var(--pencil); }
+  .back .who .mii .flag { height: 5mm; width: auto; }
+  .back .cup-logo { height: 17mm; border-radius: 2.4mm; }
   .back .who b { font-family: var(--font-head); font-size: 15pt; display: block; } .back .who span { font-size: 10.5pt; color: var(--pencil-soft); }
   .fold { position: absolute; left: 50%; top: 0; height: 3mm; border-left: 0.2mm solid rgba(45, 45, 45, 0.5); } .fold.b { top: auto; bottom: 0; }`;
 const doc = (PW, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Living Textbook brochure</title>${fonts}
