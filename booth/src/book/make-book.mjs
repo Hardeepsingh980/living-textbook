@@ -48,7 +48,7 @@ const howto = `<section class="pg plain">
 </section>`;
 const back = `<section class="pg plain backpg">
   <h2>These pages are ordinary paper.</h2>
-  <p class="big">The lesson is made by Gemini from what the camera sees. For this book we wrote the lessons by hand, to show how far a printed page can go. For any other book, the app makes the lesson while you watch.</p>
+  <p class="big">Every lesson is made by AI. For this book the lessons were made ahead of time and saved, so they open at once. Bring any other book, and the app makes the lesson while you watch.</p>
   <div class="scan"><div class="postit"><span class="tape"></span><b>Try your own book</b><div class="qr">${qr('home')}</div></div></div>
   <div class="by">${wordmark}<span>Made with Gemini on Google Cloud</span></div>
 </section>`;

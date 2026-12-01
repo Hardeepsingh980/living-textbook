@@ -30,7 +30,7 @@ ${dots(26, 1.15)}
   ${hero('hero')}
   <div class="row">
     <div class="points"><ul>
-      <li>${tick}<span>Works on any printed book.</span></li>
+      <li>${tick}<span>Any printed book. AI makes the lesson in seconds.</span></li>
       <li>${tick}<span>A tutor explains it out loud. Ask it anything.</span></li>
       <li>${tick}<span>Diagrams stand up in 3D on your desk.</span></li>
     </ul></div>

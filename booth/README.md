@@ -11,26 +11,31 @@ Print files are in `print/`. The sources are in `src/`. No file plays sound, and
 | Demo book | `demo-book-A4.pdf` | A4, 25 pages | ONE SIDE only, 130 to 170 gsm matte paper, wire binding on the left so the book lies flat. Matte matters: a glossy page shines under a lamp and the camera loses it. |
 | Brochure | `brochure-A4-booklet-print.pdf` | 3 sheets of A4 | Both sides, flip on the SHORT edge, 130 to 170 gsm matte paper. Put the three sheets together in order, fold them once and staple in the fold. It becomes an A5 booklet of 12 pages. |
 | Brochure, page by page | `brochure-A5-12-pages.pdf` | A5, 12 pages | The same booklet in reading order, for a shop that makes booklets itself, or to read on a screen. |
+| Flyer | `flyer-A4.pdf` | A4, one side | 130 to 170 gsm matte paper, or any office printer. To hand out. `flyer-A4.jpg` is the same page for WhatsApp or email. |
 | Table card | `table-card-A4-fold-in-half.pdf` | A4, one side | 250 to 300 gsm card, folded in half. It stands like a tent. |
 
 Each PDF keeps its text as text, with the fonts inside. The colors are RGB. Ask the shop for one proof of the red and the yellow before the full print. Print the book and the brochure at 100 % size ("actual size"), not "fit to page".
 
 `desk-plan-A3.pdf` is the plan of the desk with the packing list. `desk-mock.jpg` is a picture from Gemini's image model of the dressed desk. It is a sketch, so its small text is wrong in places.
 
+## How we talk about it
+
+The app works with ANY printed book, not only the books in its library or the pages in our demo book, and every lesson is made by AI. Every printed piece says this. The demo book's lessons and the 14 class 10 lessons were also made by AI, ahead of time, and saved so they open at once; say so if a judge asks. A page the app has never seen gets a new lesson while the judge watches (about 7 s to the first moving drawing, 11 s to a checked lesson).
+
 ## The demo book is alive
 
-The demo book has 22 pages that come alive. Pages 1 to 18 are pages we drew; each has a lesson that we wrote by hand, stored on the live site, and the book is in the live library as "The demo book". Pages 19 to 22 are pages of real books (one page each of four stories that already have their film in the app: `src/book/stories.mjs`). Scanning one of them plays the film. The brochure carries no demo pages: it shows one feature a page.
+The demo book has 22 pages that come alive. Pages 1 to 18 are pages we drew; each has a lesson made by AI ahead of time and stored on the live site, and the book is in the live library as "The demo book". Pages 19 to 22 are pages of real books (one page each of four stories that already have their film in the app: `src/book/stories.mjs`). Scanning one of them plays the film. The brochure carries no demo pages: it shows one feature a page.
 
 - The pages and their lessons: `src/book/pages/NN-<id>.mjs`. The rules for writing one: `src/book/BRIEF.md`.
 - To look at a lesson while you change it: `node booth/src/book/tool.mjs preview <id>`.
 - To put a changed lesson live again: `node booth/src/book/tool.mjs page <id>`, then `node booth/src/book/go-live.mjs lessons <id>`, then `node booth/src/book/go-live.mjs check <id>`.
-- To build the print files again: `node booth/src/book/make-book.mjs pdf` and `node booth/src/build.mjs` (add `standee`, `flex`, `brochure` or `desk` to build one piece).
+- To build the print files again: `node booth/src/book/make-book.mjs pdf` and `node booth/src/build.mjs` (add `standee`, `flex`, `brochure`, `flyer` or `desk` to build one piece).
 
 If you change the PRINT of a page after the book is printed, the paper and the stored page no longer match. Change only the lesson then.
 
 ## The class 10 books
 
-14 pages of the real class 10 Science and Mathematics books also have a hand-written lesson, stored on the live site in place of the lesson the app had made. The files are `src/book/ncert/<pageId>.mjs`; the rules are in `src/book/BRIEF-NCERT.md`. To store one again: `node booth/src/book/go-live.mjs ncert-lessons <pageId>`, then `ncert-check <pageId>`.
+14 pages of the real class 10 Science and Mathematics books also have a lesson made by AI ahead of time, stored on the live site in place of the lesson the app had made. The files are `src/book/ncert/<pageId>.mjs`; the rules are in `src/book/BRIEF-NCERT.md`. To store one again: `node booth/src/book/go-live.mjs ncert-lessons <pageId>`, then `ncert-check <pageId>`.
 
 Put a flag on these pages (edition "Reprint 2026-27"; in an older copy, go by the figure number):
 

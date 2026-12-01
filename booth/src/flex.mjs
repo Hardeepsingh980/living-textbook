@@ -36,7 +36,7 @@ ${rules(W, H)}
 <div class="abs step s1">${ring(1).replace('<svg', '<svg class="n"')}<span>Pick up a book.</span></div>
 <div class="abs step s2">${ring(2).replace('<svg', '<svg class="n"')}<span>Point the phone.</span></div>
 <div class="abs step s3">${ring(3).replace('<svg', '<svg class="n"')}<span>It <span class="under">comes alive.${underline}</span></span></div>
-<div class="abs foot">Any printed book. Made with Gemini on Google Cloud.</div>
+<div class="abs foot">Any printed book. AI makes every lesson, with Gemini on Google Cloud.</div>
 ${card('solar-system', 'the solar system', 60.6, 3.4, 20.4, -2.5)}
 ${card('heart', 'the heart', 82.4, 3, 14.4, 3)}
 ${card('volcano', 'a volcano', 64.4, 23, 15.6, 2)}

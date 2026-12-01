@@ -31,7 +31,7 @@ const p1 = `<section class="pg cover">
     ${wordmark}
     <h1>Point your phone at a page.<br>It <span class="under">comes alive.${underline}</span></h1>
     <div class="art">${hero('hero')}</div>
-    <p class="sub">The printed drawing moves on the paper. A voice explains it. You ask, and it answers.</p>
+    <p class="sub">Any book, any page. AI makes the printed drawing move, and a voice explains it. You ask, and it answers.</p>
   </div>
 </section>`;
 
@@ -41,20 +41,20 @@ const p2 = `<section class="pg how">
   <header>${kicker('How it works')}<h2>Three steps. No app to install.</h2></header>
   <ol class="steps">
     ${step(1, 'Scan the code.', 'The camera opens in your browser.')}
-    ${step(2, 'Point the phone at a page.', 'Any page of a printed textbook.')}
-    ${step(3, 'The page comes alive.', 'In seconds, the drawing starts to move.')}
+    ${step(2, 'Point the phone at a page.', 'Any page of any printed book.')}
+    ${step(3, 'The page comes alive.', 'AI makes the lesson in seconds.')}
   </ol>
   <div class="try">
     <div class="postit"><span class="tape"></span><b>Try it now</b><div class="qr">${qr('scan')}</div></div>
-    <div class="try-text"><b>On our desk</b><p>The demo book has 22 pages that come alive: physics, chemistry, maths, light, the heart, a volcano, and four stories that become films.</p></div>
+    <div class="try-text"><b>On our desk</b><p>The demo book has 22 pages that come alive, from physics to stories. Or bring your own book: the app does not need to have seen it before.</p></div>
   </div>
 </section>`;
 
 // ---- 3 to 9: one feature a page
-const p3 = feature(3, 'red', 'The lesson', 'The page itself comes alive', 'Not a video next to the book. The printed drawing moves, right on the paper.', `
+const p3 = feature(3, 'red', 'The lesson', 'The page itself comes alive', 'Not a video next to the book. AI reads the page and makes the printed drawing move, right on the paper.', `
   <div class="phones">${phone('lesson-pythagoras-26', 'tl')}${phone('lesson-heart-40', 'tr')}</div>
   ${highlights(['A voice explains each step.', 'Stop it and ask a question out loud.'], ['Drag a slider.', 'Change a number and watch what happens.'], ['Every number is checked', 'against the page before you see it.'])}`);
-const p4 = feature(4, 'yellow', 'The library', 'A whole library behind the camera', 'School books for every class, open page by page. Scan your own copy and the app knows the page.', `
+const p4 = feature(4, 'yellow', 'The library', 'A library, ready to open', 'School books for every class, open page by page. And any other book works too: the camera is enough.', `
   ${browser('library-3d')}
   ${big([n(F.books), 'books'], [n(F.pages), 'pages'], [n(F.figures), 'figures'], [n(F.lessonsReady), 'lessons ready'])}`);
 const p5 = feature(5, 'blue', 'Search', 'Ask in your own words', 'English, Hindi, or Hindi typed in English letters. It finds the idea, the page and the picture.', `
@@ -85,7 +85,7 @@ const box = (cls, head, lines) => `<div class="bx ${cls}"><b>${head}</b>${lines.
 const p10 = `<section class="pg tech">
   <header>${kicker('How it is built')}<h2>Gemini on Google Cloud, from end to end</h2></header>
   <div class="timeline">${tline(`${P.firstWords} s`, 'it knows the page')}${tline(`${P.firstPicture} s`, 'the drawing moves')}${tline(`${P.voice.toFixed(1)} s`, 'the voice starts')}${tline(`${P.checked} s`, 'checked, complete')}</div>
-  <p class="cap">One new page, from photo to a checked lesson (middle of 10 test pages). A page that was scanned before opens at once.</p>
+  <p class="cap">A page the app has never seen, from photo to a checked lesson (middle of 10 test pages). A page that was scanned before opens at once.</p>
   <div class="arch">
     ${box('phone', 'The phone', ['Camera, page tracking', 'Lesson drawn on the page', '3D: WebXR and USDZ'])}
     ${box('run', 'Cloud Run', ['Reads, builds, voices', 'and checks each lesson', 'Recognises book pages'])}
@@ -97,7 +97,7 @@ const p10 = `<section class="pg tech">
   "x": "500 + 128*cos(0.5236 + 0.7854*t*fast) - 16",
   "y": "668 + 89.6*sin(0.5236 + 0.7854*t*fast) - 16" }</pre>
     <span>t is the time in seconds, fast is the slider.</span></div>
-  <div class="eng"><b>For engineers</b>A lesson is not a video: it is a small description of shapes, paths and rules that the phone draws on the page, frame by frame. The server checks it with the same rules. ${F.modelRoles} jobs run on ${F.models} Google models, each with a second model to fall back on. ${F.tests} automated tests run on every change.</div>
+  <div class="eng"><b>For engineers</b>A lesson is not a video, and no person draws it: AI writes a small description of shapes, paths and rules that the phone draws on the page, frame by frame. The server checks it with the same rules. ${F.modelRoles} jobs run on ${F.models} Google models, each with a second model to fall back on. ${F.tests} automated tests run on every change.</div>
 </section>`;
 
 // ---- 11: evaluation, only results of 99 % or more (each one is in facts.mjs with its source)
@@ -112,7 +112,7 @@ const p11 = `<section class="pg eval">
     ${card(pct([F.written.passed, F.written.lessons]), 'Lessons pass the page check', `${F.written.passed} of ${F.written.lessons} lessons, checked against their page`)}
     ${card(pct([F.match.photos - F.match.wrong, F.match.photos]), 'No wrong page, ever', `${F.match.wrong} wrong pages named in ${F.match.photos} test photos`)}
     ${card(pct(F.match.right), 'Book pages recognised', `${F.match.right[0]} of ${F.match.right[1]} photos of library pages`)}
-    ${card(pct(F.match.refused), 'Unknown pages refused', `${F.match.refused[0]} of ${F.match.refused[1]} pages that are not in the library`)}
+    ${card(pct(F.match.refused), 'New pages never mistaken', `${F.match.refused[0]} of ${F.match.refused[1]} pages from other books get a lesson of their own`)}
     ${card(pct(P.rendered), 'Lessons drawn without error', `${P.rendered[0]} of ${P.rendered[1]} new lessons, with ${P.unsupported} claims the page does not support`)}
   </div>
   <p class="cap">Every test runs again from the code: eval/run.mjs, verify-bench.mts and eval-match.mts.</p>

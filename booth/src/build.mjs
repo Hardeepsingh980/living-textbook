@@ -13,7 +13,7 @@ fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(tmp, { recursive: true });
 fs.copyFileSync(path.join(here, 'booth.css'), path.join(tmp, 'booth.css'));
 
 const want = process.argv.slice(2);
-const mods = { standee: './standee.mjs', flex: './flex.mjs', brochure: './brochure.mjs', desk: './desk.mjs' };
+const mods = { standee: './standee.mjs', flex: './flex.mjs', brochure: './brochure.mjs', flyer: './flyer.mjs', desk: './desk.mjs' };
 const sheets = [];
 for (const [key, file] of Object.entries(mods)) {
   if (want.length && !want.includes(key)) continue;
