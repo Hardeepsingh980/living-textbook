@@ -6,17 +6,20 @@ Print files are in `print/`. The sources are in `src/`. No file plays sound, and
 
 | Piece | File | Size | How to print |
 | --- | --- | --- | --- |
-| Standee | `standee-914x1829mm.pdf` | 3 ft x 6 ft (914 x 1829 mm) | Roll-up standee, matte media. The bottom 15 cm has no text, so the base can hide it. |
-| Flex | `flex-1829x914mm.pdf` | 6 ft x 3 ft (1829 x 914 mm) | Flex banner with eyelets. Any 2:1 size prints from the same file, for example 4 ft x 2 ft. |
+| Standee | `standee-914x1829mm.pdf` | 3 ft x 6 ft (914 x 1829 mm) | NOT for the finale: we cannot take a standee there. Kept for later events. |
+| Flex for the table front | `flex-1829x762mm.pdf` | 6 ft x 2.5 ft (1829 x 762 mm) | THE ONE FOR THE FINALE. It covers the front of a plain event table from its top edge to the floor. Eyelets on the top edge; clip or tie it to the table. Check the real table first: if it is 4 ft, ask for 4 ft x 1.7 ft from the same file. |
+| Flex, wall size | `flex-1829x914mm.pdf` | 6 ft x 3 ft (1829 x 914 mm) | For a wall or a counter. Any 2:1 size prints from the same file. |
 | Demo book | `demo-book-A4.pdf` | A4, 25 pages | ONE SIDE only, 130 to 170 gsm matte paper, wire binding on the left so the book lies flat. Matte matters: a glossy page shines under a lamp and the camera loses it. |
 | Brochure | `brochure-A4-booklet-print.pdf` | 3 sheets of A4 | Both sides, flip on the SHORT edge, 130 to 170 gsm matte paper. Put the three sheets together in order, fold them once and staple in the fold. It becomes an A5 booklet of 12 pages. |
 | Brochure, page by page | `brochure-A5-12-pages.pdf` | A5, 12 pages | The same booklet in reading order, for a shop that makes booklets itself, or to read on a screen. |
 | Flyer | `flyer-A4.pdf` | A4, one side | 130 to 170 gsm matte paper, or any office printer. To hand out. `flyer-A4.jpg` is the same page for WhatsApp or email. |
+| Poster on the table | `flyer-A4.pdf` printed at A3 | A3, one side | The flyer, printed at A3 ("fit to page"), on 170 to 250 gsm matte paper or card. It stands on a small tabletop easel at the back of the table. |
+| Chair sign | `chair-sign-A4.pdf` | A4, one side | Taped to the back of the chair in front of the table: "Take a seat. You are the student." |
 | Table card | `table-card-A4-fold-in-half.pdf` | A4, one side | 250 to 300 gsm card, folded in half. It stands like a tent. |
 
 Each PDF keeps its text as text, with the fonts inside. The colors are RGB. Ask the shop for one proof of the red and the yellow before the full print. Print the book and the brochure at 100 % size ("actual size"), not "fit to page".
 
-`desk-plan-A3.pdf` is the plan of the desk with the packing list. `desk-mock.jpg` is a picture from Gemini's image model of the dressed desk. It is a sketch, so its small text is wrong in places.
+`desk-plan-A3.pdf` is the plan of the table (a plain event table with two chairs; no standee, no screen) with the packing list. `table-mock.jpg` is a picture from Gemini's image model of the dressed table. It is a sketch, so its small text is wrong in places.
 
 ## How we talk about it
 
@@ -63,4 +66,4 @@ Every number is in `src/facts.mjs`, with the file or the address it comes from a
 ## Before you print
 
 1. Print ONE copy of the demo book and of the brochure on an office printer. Open the scanner on a phone and try at least five pages of each under a lamp. Nobody has tested the real paper under a real phone camera yet.
-2. Ask the organiser for the real sizes of the standee space and the banner space. The flex size is a guess.
+2. Ask the organiser for the size of the table (6 ft x 2.5 ft is the usual event table, and the flex is made for it), and whether we may clip a banner to its front and stand a small easel on it.
