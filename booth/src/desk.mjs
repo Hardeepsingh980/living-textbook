@@ -9,68 +9,70 @@ const num = (n, x, y) => `<g transform="translate(${x - 21} ${y - 21}) scale(0.7
 const flag = (x, y, c) => `<rect x="${x}" y="${y}" width="16" height="7" fill="${c}" stroke="#2d2d2d" stroke-width="1.5"/>`;
 const sticky = (x, y, r) => `<rect x="${x}" y="${y}" width="34" height="34" fill="#fff9c4" stroke="#2d2d2d" stroke-width="2" transform="rotate(${r} ${x + 17} ${y + 17})"/><path d="M${x + 7} ${y + 12} h20 M${x + 7} ${y + 20} h14" stroke="#2d2d2d" stroke-width="1.6" transform="rotate(${r} ${x + 17} ${y + 17})"/>`;
 
-// The plan is for a plain event table (about 1.8 m x 0.75 m, 75 cm high) with two chairs: no wall, no standee, no screen.
-// Drawn at 400 units a metre. Front view below, the table seen from above in the corner.
+// The plan is for a ROUND event table (about 1.5 m across, 75 cm high) with chairs round it: no wall, no standee, no
+// screen. Judges come one at a time. The table is set like a dinner table where every plate is a book.
+// Left: the table from the front. Right: from above. About 267 units a metre.
+const indiaFlag = (x, y, w) => { const h = w * 2 / 3, b = h / 3; return `<rect x="${x}" y="${y}" width="${w}" height="${b}" fill="#FF9933" stroke="none"/><rect x="${x}" y="${y + b}" width="${w}" height="${b}" fill="#fff" stroke="none"/><rect x="${x}" y="${y + 2 * b}" width="${w}" height="${b}" fill="#138808" stroke="none"/><circle cx="${x + w / 2}" cy="${y + h / 2}" r="${b * 0.38}" fill="none" stroke="#000080" stroke-width="1.4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke-width="2"/>`; };
+const chairSide = (x, y, flip) => `<g transform="translate(${x} ${y}) scale(${flip ? -1 : 1} 1)"><path d="M0 0 V-120 M0 -2 H70 M6 0 L10 100 M64 0 L60 100" fill="none" stroke-width="6"/><rect x="-6" y="-14" width="82" height="16" rx="4" fill="#c9d8ec" stroke-width="4"/></g>`;
 const scene = `
-<svg viewBox="0 20 1040 720" class="scene" aria-hidden="true">
+<svg viewBox="0 40 1040 640" class="scene" aria-hidden="true">
+  <defs><clipPath id="skirt"><path d="M60 440 A200 46 0 0 0 460 440 L460 640 A200 46 0 0 1 60 640 Z"/></clipPath></defs>
   <g stroke="#2d2d2d" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M10 720 H1030" stroke-width="4"/>
-    <!-- the table: top and its front, covered by the table-front flex -->
-    <path d="M60 420 L780 420 L812 388 L92 388 Z" fill="#fff" stroke-width="4"/>
-    <path d="M110 418 L118 390" stroke="#ff4d4d" stroke-width="3"/>
-    <image href="${print('preview-flex-1829x762mm.png')}" x="60" y="420" width="720" height="300" preserveAspectRatio="none"/>
-    <rect x="60" y="420" width="720" height="300" fill="none" stroke-width="4"/>
-    <path d="M780 420 L812 388 V690 L780 720 Z" fill="#e8e2d6" stroke-width="4"/>
-    <!-- topics that visitors wrote on the paper top -->
-    <text font-family="Kalam" font-size="13" fill="#2d5da1" stroke="none"><tspan x="510" y="417">black holes</tspan><tspan x="652" y="417">fractions</tspan></text>
-    <!-- the A3 poster on a small easel, at the back -->
-    <path d="M540 390 L566 236 M624 390 L598 236 M582 236 V392" fill="none" stroke-width="4"/>
-    <image href="${print('preview-flyer-A4.png')}" x="524" y="200" width="116" height="164"/>
-    <rect x="524" y="200" width="116" height="164" fill="none" stroke-width="3"/>
-    <rect x="518" y="362" width="128" height="9" fill="#b98a5e" stroke-width="3"/>
-    <!-- the open book, the phone on its arm, the lamp -->
-    <path d="M300 414 L460 414 L476 396 L316 396 Z" fill="#fff" stroke-width="3"/><path d="M380 414 L396 396" stroke-width="2"/>
-    <path d="M410 409 l12 -9 l12 9 z" fill="#ffd9a8" stroke-width="1.6"/><path d="M322 409 h40 M328 403 h36" stroke-width="1.4"/>
-    <path d="M494 404 C 506 330, 484 288, 456 292" fill="none" stroke-width="6"/><rect x="482" y="400" width="26" height="14" fill="#2d2d2d"/>
-    <path d="M364 304 L452 304 L446 286 L358 286 Z" fill="#2d2d2d" stroke-width="3"/><path d="M370 300 L446 300 L442 290 L366 290 Z" fill="#fff9c4" stroke="none"/>
-    <path d="M378 312 L360 392 M436 312 L452 392" stroke="#2d5da1" stroke-width="2.4" stroke-dasharray="6 6" fill="none"/>
-    <path d="M250 404 h40 M270 404 V318 L304 292" fill="none" stroke-width="5"/><path d="M290 280 L326 296 L314 318 L278 302 Z" fill="#fff9c4" stroke-width="3"/>
-    <!-- books with flags, and the tent card -->
-    <rect x="92" y="392" width="110" height="16" fill="#b9d3f0" stroke-width="3"/><rect x="98" y="376" width="104" height="16" fill="#ffd9a8" stroke-width="3"/>
-    <rect x="90" y="360" width="112" height="16" fill="#c9e7c6" stroke-width="3"/><rect x="100" y="344" width="98" height="16" fill="#f6c1c1" stroke-width="3"/><rect x="94" y="328" width="106" height="16" fill="#fff9c4" stroke-width="3"/>
-    ${flag(198, 347, '#ff4d4d')}${flag(200, 364, '#2d5da1')}${flag(198, 380, '#ff4d4d')}${flag(200, 396, '#2d5da1')}
-    <path d="M216 412 L246 352 L276 412" fill="#fff" stroke-width="3"/><path d="M232 392 h28 M236 382 h20" stroke-width="1.6"/>
-    <!-- flyers in a holder, pencils, the flag of India -->
-    <path d="M656 404 L656 346 L702 346 L702 404 Z" fill="#eef4fb" stroke-width="3"/><image href="${print('preview-flyer-A4.png')}" x="660" y="350" width="38" height="54"/>
-    <path d="M712 404 L712 368 L738 368 L738 404 Z" fill="#fff" stroke-width="3"/><path d="M717 368 L713 336 M725 368 L725 332 M733 368 L738 338" stroke="#e0a800" stroke-width="5"/>
-    <path d="M746 404 h26 M759 404 V318" fill="none" stroke-width="3"/>
-    <rect x="759" y="318" width="45" height="10" fill="#FF9933" stroke="none"/><rect x="759" y="328" width="45" height="10" fill="#fff" stroke="none"/><rect x="759" y="338" width="45" height="10" fill="#138808" stroke="none"/>
-    <circle cx="781.5" cy="333" r="3.8" fill="none" stroke="#000080" stroke-width="1.4"/><rect x="759" y="318" width="45" height="30" fill="none" stroke-width="2"/>
-    <!-- the student's chair, in front, turned to the book; its sign -->
-    <path d="M884 556 H970 L962 720 M892 556 L900 720 M884 556 V430 L900 428 L900 556" fill="none" stroke-width="6"/>
-    <rect x="876" y="540" width="104" height="18" rx="4" fill="#c9d8ec" stroke-width="4"/>
-    <rect x="862" y="436" width="56" height="78" fill="#fff" stroke-width="3" transform="rotate(-3 890 475)"/>
-    <text x="890" y="470" text-anchor="middle" font-family="Kalam" font-weight="700" font-size="12" fill="#2d2d2d" stroke="none" transform="rotate(-3 890 475)"><tspan x="890" dy="0">Take a</tspan><tspan x="890" dy="14">seat.</tspan></text>
+    <text x="20" y="80" font-family="Kalam" font-weight="700" font-size="24" fill="#2d2d2d" stroke="none">From the front</text>
+    <path d="M10 640 H515" stroke-width="4"/>
+    <!-- chairs at the sides: the judge on the left -->
+    ${chairSide(4, 540, false)}${chairSide(512, 540, true)}
+    <!-- the round table: cloth top, and the banner bent round its front -->
+    <ellipse cx="260" cy="440" rx="200" ry="46" fill="#fff" stroke-width="4"/>
+    <image href="${print('preview-flex-1829x762mm.png')}" x="60" y="430" width="400" height="214" preserveAspectRatio="none" clip-path="url(#skirt)"/>
+    <path d="M60 440 A200 46 0 0 0 460 440 L460 640 A200 46 0 0 1 60 640 Z" fill="none" stroke-width="4"/>
+    <!-- at the back: the demo book under the phone on its arm, and the lamp -->
+    <path d="M300 424 L372 424 L380 410 L308 410 Z" fill="#fff" stroke-width="2.5"/>
+    <path d="M392 424 C 404 360, 380 330, 352 334" fill="none" stroke-width="5"/>
+    <path d="M314 344 L360 344 L356 332 L310 332 Z" fill="#2d2d2d" stroke-width="2"/>
+    <path d="M408 426 V372 L430 352" fill="none" stroke-width="4"/><path d="M420 340 L446 352 L438 368 L412 356 Z" fill="#fff9c4" stroke-width="2.5"/>
+    <!-- the tower of books with the flag of India on top -->
+    <rect x="166" y="414" width="76" height="13" fill="#b9d3f0" stroke-width="2.5"/><rect x="170" y="401" width="70" height="13" fill="#ffd9a8" stroke-width="2.5"/>
+    <rect x="164" y="388" width="78" height="13" fill="#c9e7c6" stroke-width="2.5"/><rect x="172" y="375" width="66" height="13" fill="#f6c1c1" stroke-width="2.5"/><rect x="168" y="362" width="72" height="13" fill="#fff9c4" stroke-width="2.5"/>
+    ${flag(238, 378, '#ff4d4d')}${flag(240, 404, '#2d5da1')}
+    <path d="M204 362 V292" stroke-width="3"/>${indiaFlag(204, 292, 42)}
+    <!-- the A3 poster on its easel, facing the walkway -->
+    <path d="M262 446 L282 318 M330 446 L310 318 M296 318 V446" fill="none" stroke-width="3.5"/>
+    <image href="${print('preview-flyer-A4.png')}" x="252" y="296" width="88" height="124"/><rect x="252" y="296" width="88" height="124" fill="none" stroke-width="2.5"/>
+    <rect x="248" y="418" width="96" height="8" fill="#b98a5e" stroke-width="2.5"/>
+    <!-- the judge's place, on the left edge: a book as the plate, a place card -->
+    <path d="M78 448 L134 448 L140 438 L84 438 Z" fill="#fff" stroke-width="2.5"/><path d="M118 436 L128 418 L138 436" fill="#fff" stroke-width="2.5"/>
   </g>
-  <!-- seen from above -->
-  <g transform="translate(40 24) scale(0.7)" stroke="#2d2d2d" stroke-linejoin="round" stroke-linecap="round">
-    <text x="0" y="16" font-family="Kalam" font-weight="700" font-size="22" fill="#2d2d2d" stroke="none">Seen from above</text>
-    <text x="196" y="52" text-anchor="middle" font-family="Kalam" font-size="15" fill="#2d2d2d" stroke="none">we stand here, no chairs</text>
-    <rect x="300" y="38" width="44" height="40" rx="6" fill="#e8e2d6" stroke-width="3"/><text x="322" y="62" text-anchor="middle" font-family="Kalam" font-size="11" fill="#2d2d2d" stroke="none">bags</text>
-    <rect x="16" y="84" width="360" height="150" fill="#fff" stroke-width="4"/><path d="M32 84 V234" stroke="#ff4d4d" stroke-width="2.5"/>
-    <rect x="44" y="100" width="56" height="74" fill="#ffd9a8" stroke-width="3"/><rect x="50" y="106" width="56" height="74" fill="#c9e7c6" stroke-width="3"/>
-    <rect x="164" y="92" width="64" height="18" fill="#b98a5e" stroke-width="3"/>
-    <rect x="146" y="150" width="100" height="70" fill="#fff" stroke-width="3"/><path d="M196 150 V220" stroke-width="2"/>
-    <circle cx="214" cy="140" r="7" fill="#2d2d2d" stroke="none"/><path d="M214 140 C 250 140, 268 170, 268 230" fill="none" stroke-width="4"/>
-    <circle cx="128" cy="150" r="10" fill="#fff9c4" stroke-width="3"/>
-    <rect x="284" y="110" width="40" height="54" fill="#eef4fb" stroke-width="3"/><circle cx="342" cy="186" r="12" fill="#fff" stroke-width="3"/><circle cx="358" cy="104" r="5" fill="#FF9933" stroke-width="2"/>
-    <path d="M120 206 l14 -14 l14 14 Z" fill="#fff" stroke-width="2.4"/>
-    <rect x="170" y="252" width="54" height="50" rx="8" fill="#c9d8ec" stroke-width="3" transform="rotate(-10 197 277)"/>
-    <text x="250" y="284" font-family="Kalam" font-size="15" fill="#2d2d2d" stroke="none">the student's chair</text>
-    <path d="M10 330 H380" stroke="#2d5da1" stroke-width="3" stroke-dasharray="9 8"/><path d="M366 320 L382 330 L366 340" fill="none" stroke="#2d5da1" stroke-width="3"/>
-    <text x="10" y="356" font-family="Kalam" font-weight="700" font-size="16" fill="#2d5da1" stroke="none">judges walk past</text>
+  <!-- from above -->
+  <g stroke="#2d2d2d" stroke-linejoin="round" stroke-linecap="round">
+    <text x="560" y="80" font-family="Kalam" font-weight="700" font-size="24" fill="#2d2d2d" stroke="none">From above</text>
+    <text x="780" y="128" text-anchor="middle" font-family="Kalam" font-size="17" fill="#2d2d2d" stroke="none">we stand here</text>
+    <rect x="880" y="104" width="54" height="34" rx="6" fill="#e8e2d6" stroke-width="3"/><text x="907" y="126" text-anchor="middle" font-family="Kalam" font-size="13" fill="#2d2d2d" stroke="none">bags</text>
+    <circle cx="780" cy="360" r="175" fill="#fff" stroke-width="4"/>
+    <path d="M${780 + 186 * Math.cos(0.6)} ${360 + 186 * Math.sin(0.6)} A186 186 0 0 1 ${780 + 186 * Math.cos(Math.PI - 0.6)} ${360 + 186 * Math.sin(Math.PI - 0.6)}" fill="none" stroke="#2d5da1" stroke-width="12" stroke-linecap="butt"/>
+    <!-- our side: the demo book, the arm and the lamp -->
+    <rect x="730" y="212" width="100" height="62" fill="#fff" stroke-width="3"/><path d="M780 212 V274" stroke-width="2"/>
+    <path d="M800 186 C 812 210, 806 232, 786 240" fill="none" stroke-width="4"/><rect x="790" y="180" width="20" height="10" fill="#2d2d2d"/>
+    <circle cx="862" cy="232" r="13" fill="#fff9c4" stroke-width="3"/>
+    <!-- the middle: the tower of books and the poster -->
+    <rect x="752" y="320" width="56" height="40" fill="#ffd9a8" stroke-width="3" transform="rotate(-8 780 340)"/><rect x="757" y="324" width="56" height="40" fill="#c9e7c6" stroke-width="3" transform="rotate(6 785 344)"/>
+    <circle cx="770" cy="334" r="5" fill="#FF9933" stroke-width="2"/>
+    <path d="M740 392 H820" stroke-width="6"/><path d="M752 400 L760 392 M808 400 L800 392" stroke-width="3"/>
+    <!-- the two places: book, place card, pencil, flyer -->
+    <rect x="634" y="326" width="58" height="76" fill="#fff" stroke-width="3"/><path d="M634 364 H692" stroke-width="2"/>
+    <path d="M704 344 V384" stroke-width="5"/><path d="M628 414 L686 414" stroke="#e0a800" stroke-width="5"/><rect x="640" y="290" width="38" height="26" fill="#eef4fb" stroke-width="2.5"/>
+    <rect x="868" y="326" width="58" height="76" fill="#fff" stroke-width="3"/><path d="M868 364 H926" stroke-width="2"/>
+    <path d="M856 344 V384" stroke-width="5"/><path d="M874 414 L932 414" stroke="#e0a800" stroke-width="5"/><rect x="882" y="290" width="38" height="26" fill="#eef4fb" stroke-width="2.5"/>
+    <!-- chairs -->
+    <rect x="534" y="334" width="56" height="54" rx="8" fill="#c9d8ec" stroke-width="3"/><path d="M534 334 V388" stroke-width="7"/>
+    <rect x="982" y="340" width="56" height="54" rx="8" fill="#c9d8ec" stroke-width="3" transform="rotate(14 1010 367)"/>
+    <text x="562" y="420" text-anchor="middle" font-family="Kalam" font-weight="700" font-size="16" fill="#2d2d2d" stroke="none">judge</text>
+    <text x="1004" y="430" text-anchor="middle" font-family="Kalam" font-size="15" fill="#2d2d2d" stroke="none">next one</text>
+    <path d="M560 616 H1010" stroke="#2d5da1" stroke-width="3" stroke-dasharray="9 8"/><path d="M996 606 L1012 616 L996 626" fill="none" stroke="#2d5da1" stroke-width="3"/>
+    <text x="560" y="646" font-family="Kalam" font-weight="700" font-size="17" fill="#2d5da1" stroke="none">judges walk past</text>
   </g>
-  ${num(1, 80, 560)}${num(2, 132, 434)}${num(3, 664, 214)}${num(4, 300, 426)}${num(5, 246, 286)}${num(6, 352, 260)}${num(7, 74, 322)}${num(8, 680, 324)}${num(9, 830, 304)}${num(10, 994, 452)}
+  ${num(1, 456, 600)}${num(2, 84, 470)}${num(3, 160, 300)}${num(4, 360, 300)}${num(5, 452, 336)}${num(6, 96, 404)}
+  ${num(1, 870, 560)}${num(3, 730, 316)}${num(4, 838, 410)}${num(5, 712, 228)}${num(6, 612, 270)}${num(7, 950, 270)}${num(8, 820, 160)}
 </svg>`;
 
 const item = (n, head, text) => `<li>${ring(n)}<div><b>${head}</b><p>${text}</p></div></li>`;
@@ -96,29 +98,27 @@ const plan = () => ({ name: 'desk-plan-A3', W: 420, H: 297, jpg: false, html: `<
   .take li::before { content: ''; position: absolute; left: 0; top: 0.4mm; width: 3.2mm; height: 3.2mm; border: 0.5mm solid var(--pencil); border-radius: 0.8mm; background: #fff; }
 </style></head><body>${dots(9, 0.4)}
 <div class="sheet">
-  <div class="left"><h1>How our table looks</h1><p class="lede">A plain event table, made into a school desk. No standee, no screen: the book and the phone in the judge's hand do the work.</p>${scene}</div>
+  <div class="left"><h1>How our table looks</h1><p class="lede">A round table, set like a dinner table where every plate is a book. No standee, no screen: the judge sits, picks a page and holds the phone.</p>${scene}</div>
   <div class="right">${wordmark}
     <ol>
-      ${item(1, 'Flex on the front', 'The 6 ft x 2.5 ft flex, clipped along the front edge, top to floor. It hides the legs and our bags.')}
-      ${item(2, 'A notebook on top', 'White chart paper taped over the top, a red margin line on the left. Visitors write a topic they want to see alive.')}
-      ${item(3, 'Poster on an easel', 'The flyer printed at A3 on a small easel at the back. It gives the table height, and its QR code works from a metre away.')}
-      ${item(4, 'One book, always alive', 'The demo book lies open under a phone on an arm. It runs all day, so a passing judge sees it move.')}
-      ${item(5, 'Lamp', 'Even, warm light on the page. The camera needs it; hall light is not enough.')}
-      ${item(6, "The phone goes in the judge's hand", 'With no screen, the judge holds the second phone and points it at a page they choose. A tablet is even better, if you have one.')}
-      ${item(7, 'Books to pick from', 'School books with flags on tested pages, and the card: "Pick any page."')}
-      ${item(8, 'To take away', 'Flyers in a stand, brochures, a mug of pencils.')}
-      ${item(9, 'Flag of India', 'A small desk flag on the right corner.')}
-      ${item(10, "The student's chair", 'One chair in front, turned to the book, with its sign: "Take a seat. You are the student." We stand behind the table.')}
+      ${item(1, 'Banner round the front', 'The 6 ft x 2.5 ft flex, clipped to the table edge facing the walkway. It bends with the curve. The sides stay free for the chairs.')}
+      ${item(2, 'A white cloth', 'A round white tablecloth to the floor. Ask the venue; if they have none, a white bedsheet works.')}
+      ${item(3, 'A tower of books', 'Five school books in the middle, with flags on tested pages, and the flag of India on top.')}
+      ${item(4, 'Poster on an easel', 'The flyer at A3, facing the walkway. It gives the table height, and its QR code works from a metre away.')}
+      ${item(5, 'One book, always alive', 'On our side: the demo book under a phone on an arm, with a lamp. It runs all day, so a passing judge sees it move.')}
+      ${item(6, "The judge's place", 'Set like a dinner place: an open book as the plate, a place card that names the page, a pencil, a flyer. The judge sits and holds the phone.')}
+      ${item(7, 'A second place', 'Set the same way, the chair pulled out, for the next judge or a visitor.')}
+      ${item(8, 'We stand', 'Behind our book, the bags under the cloth. Extra chairs go away from the table.')}
     </ol>
     <h2>Take with you</h2>
     <ul class="take">
-      <li>Flex 6 x 2.5 ft, 8 binder clips, zip ties</li><li>3 sheets of white chart paper, masking tape</li>
-      <li>Red marker, 4 black markers for visitors</li><li>A3 print of the flyer, small tabletop easel</li>
+      <li>Flex 6 x 2.5 ft, 12 binder clips, tape</li><li>White round cloth or a white bedsheet</li>
+      <li>A3 print of the flyer, small tabletop easel</li><li>Place cards (2 sheets), cut and folded</li>
       <li>Demo book and 4 or 5 school books, flagged</li><li>Phone arm with a clamp, and a spare</li>
       <li>2 phones (and a tablet if you have one)</li><li>Clip lamp or small desk lamp</li>
       <li>Your own mobile hotspot</li><li>Extension board with a long cord, chargers, power bank</li>
-      <li>A4 stand for flyers, brochures, pencils, a mug</li><li>Small desk flag of India</li>
-      <li>Chair sign and the table card, printed</li><li>Small speaker, so the voice is heard in the hall</li>
+      <li>Flyers, brochures, pencils</li><li>Small desk flag of India</li>
+      <li>Chair sign, printed, and tape</li><li>Small speaker, so the voice is heard in the hall</li>
     </ul>
   </div>
 </div></body></html>` });
@@ -143,6 +143,35 @@ const chair = () => ({ name: 'chair-sign-A4', W: 210, H: 297, jpgScale: 2, html:
 <div class="by">${wordmark}</div></div>
 </body></html>` });
 
+
+// Place cards for the judge's place: 4 on an A4 sheet, each 105 x 148.5 mm, folded across the middle into a small tent.
+// The top half is upside down, so the card reads from both sides. Every page here was scanned on the live site.
+const PLACES = [
+  ['The demo book, page 18', 'Inside a volcano'],
+  ['The demo book, page 17', 'How the heart pumps blood'],
+  ['The demo book, page 13', 'The Pythagoras theorem'],
+  ['The demo book, page 1', 'The solar system'],
+  ['The demo book, page 19', 'A story that becomes a film'],
+  ['Science, class 10, page 167', 'The prism and the rainbow'],
+  ['Mathematics, class 10, page 133', 'How tall is the minar?'],
+  ['Any book on the table', 'Any page you like'],
+];
+const placeFace = ([where, title], flip) => `<div class="pf${flip ? ' flip' : ''}"><span class="k">Your page</span><b>${title}</b><span class="w">${where}</span><span class="h">Point the phone at it. Then ask it a question.</span></div>`;
+const placeCards = () => ({ name: 'place-cards-A4', W: 210, H: 297, pages: 2, jpg: false, html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Place cards</title>${fonts.replace('family=Kalam', 'family=Noto+Sans:wght@700&family=Kalam')}
+<link rel="stylesheet" href="booth.css">
+<style>
+  :root { --W: 210mm; --H: 297mm; } @page { size: 210mm 297mm; margin: 0; }
+  body { background: #fff; height: auto; overflow: visible; }
+  .sheet { width: 210mm; height: 297mm; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; position: relative; break-after: page; }
+  .card { border: 0.2mm dashed rgba(45,45,45,0.35); display: grid; grid-template-rows: 1fr 1fr; }
+  .pf { padding: 7mm 8mm 6mm; display: flex; flex-direction: column; gap: 1.6mm; }
+  .pf.flip { transform: rotate(180deg); border-bottom: 0.2mm dashed rgba(45,45,45,0.35); }
+  .k { align-self: flex-start; font: 700 8pt/1 'Noto Sans', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #fff; background: #ff4d4d; padding: 1.4mm 2.2mm; border-radius: 1.2mm; }
+  .pf b { font-family: var(--font-head); font-size: 21pt; line-height: 1.05; margin-top: 1mm; }
+  .w { font-size: 11pt; color: var(--pencil-soft); }
+  .h { font-size: 11pt; margin-top: auto; }
+</style></head><body>${[0, 4].map((i) => `<div class="sheet">${PLACES.slice(i, i + 4).map((p) => `<div class="card">${placeFace(p, true)}${placeFace(p, false)}</div>`).join('')}</div>`).join('')}</body></html>` });
+
 const face = (head, sub, flip) => `<section class="face${flip ? ' flip' : ''}"><h1>${head}</h1><p>${sub}</p><div class="by">${wordmark}</div></section>`;
 const tent = () => ({ name: 'table-card-A4-fold-in-half', W: 210, H: 297, jpgScale: 3, html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Table card</title>${fonts}
 <link rel="stylesheet" href="booth.css">
@@ -161,4 +190,4 @@ ${face(`Ask the book <span class="under">a question.${underline}</span>`, 'Say i
 <span class="fold"></span><span class="fold r"></span>
 </body></html>` });
 
-export const sheets = () => [plan(), tent(), chair()];
+export const sheets = () => [plan(), tent(), chair(), placeCards()];
