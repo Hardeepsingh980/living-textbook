@@ -30,3 +30,5 @@ booth/src/.html/
 booth/book/
 booth/print/
 booth/.preview-server.log
+booth/video/raw/
+booth/video/made/

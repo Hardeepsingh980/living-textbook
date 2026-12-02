@@ -11,6 +11,8 @@ const shots = path.resolve(here, '../../book/shots');
 const pr = (name) => `file://${path.join(shots, 'print', `${name}.jpg`)}`;
 const raw = (name) => `file://${path.join(shots, `${name}.jpg`)}`;
 const tile = (name) => pr(`tile-${name}`);
+// frames from our own phone recordings of the live app on real paper (booth/book/shots/demo, from booth/video/raw)
+const demo = (name) => `file://${path.join(shots, 'demo', `${name}.jpg`)}`;
 export const fonts = baseFonts.replace('family=Kalam', 'family=Noto+Sans:wght@400;700&family=Kalam');
 const P = F.pipeline;
 const pct = ([a, b]) => `${Math.round((a / b) * 1000) / 10}%`.replace('.0%', '%');
@@ -50,7 +52,7 @@ const ticks = (...xs) => `<ul class="ticks">${xs.map(([b, t]) => `<li>${tick}<sp
 const win = (src, style = '') => `<div class="win" style="${style}"><div class="bar"><i></i><i></i><i></i></div><img src="${src}" alt=""></div>`;
 
 // ---- Brief about the idea
-const brief = `<div class="pn" style="display:grid;grid-template-columns:1fr 372px;gap:22px;align-items:center">
+const brief = `<div class="pn" style="display:grid;grid-template-columns:1fr 360px;gap:22px;align-items:center">
   <div>
     <h2 style="font-size:38px">Point your phone at any page of any book. It <span class="under">comes alive.${underline}</span></h2>
     <div style="margin-top:16px">${tags}</div>
@@ -61,9 +63,9 @@ const brief = `<div class="pn" style="display:grid;grid-template-columns:1fr 372
     )}</div>
   </div>
   <div style="position:relative;height:385px">
-    <div class="phone" style="position:absolute;left:0;top:14px;width:178px;height:356px;transform:rotate(-4deg)"><img src="${pr('lesson-heart-40')}" alt=""></div>
-    <div class="phone" style="position:absolute;right:4px;top:0;width:178px;height:356px;transform:rotate(3deg)"><img src="${pr('lesson-jesc1-10-007-34')}" style="object-position:62% 8%" alt=""></div>
-    <span class="tag yellow" style="position:absolute;left:58px;bottom:2px;transform:rotate(-2deg);background:var(--postit)"><b>Our drawn page</b>&amp; a real class 10 page</span>
+    <div class="phone" style="position:absolute;left:4px;top:8px;width:172px;height:360px;transform:rotate(-4deg)"><img src="${demo('prism-spectrum')}" alt=""></div>
+    <div class="phone" style="position:absolute;right:4px;top:0;width:172px;height:360px;transform:rotate(3deg)"><img src="${demo('story-bloom')}" alt=""></div>
+    <span class="tag yellow" style="position:absolute;left:40px;bottom:0;transform:rotate(-2deg);background:var(--postit)"><b>Recorded live</b>on a phone, on paper</span>
   </div>
 </div>`;
 
@@ -84,18 +86,18 @@ const opp = `<div class="pn" style="gap:14px">
   </div>
 </div>`;
 
-// ---- Features: nine real pictures from the live site
+// ---- Features: nine real pictures, most from our own phone recordings
 const fcard = (colour, src, head, text, pos = 'center') => `<div class="soft ${colour}" style="padding:7px;display:grid;grid-template-columns:104px 1fr;gap:9px;align-items:center">
   <div style="height:78px;border:1.5px solid var(--pencil);border-radius:6px;overflow:hidden;background:#fff"><img src="${src}" style="width:100%;height:100%;object-fit:cover;object-position:${pos};display:block" alt=""></div>
   <div><b style="font-family:var(--font-head);font-size:19px;line-height:1.05;color:var(--k);display:block">${head}</b><span style="font-size:15px;line-height:1.18;display:block;margin-top:2px">${text}</span></div></div>`;
 const features = `<div class="pn" style="display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:10px">
-  ${fcard('red', tile('real-prism'), 'AR lesson on the page', 'The printed figure moves on the paper and stays there.')}
-  ${fcard('orange', pr('lesson-heart-40'), 'A voice tutor', 'Gemini Live explains and stops for your question.', '60% 45%')}
-  ${fcard('yellow', tile('real-parabola'), 'What-if simulations', 'Change a number with a slider. The page follows.')}
-  ${fcard('blue', tile('library'), `A library of ${n(F.books)} books`, `${n(F.pages)} pages and ${n(F.figures)} figures, ready to open.`)}
+  ${fcard('red', demo('prism-rainbow'), 'AR lesson on the page', 'The printed figure moves on the paper and stays there.', '50% 32%')}
+  ${fcard('orange', demo('prism-ends'), 'A voice tutor', 'Gemini Live explains and stops for your question.', '50% 78%')}
+  ${fcard('yellow', demo('prism-slider'), 'What-if simulations', 'Drag a slider: the torch turns, the colours follow.', '50% 30%')}
+  ${fcard('blue', tile('library'), 'A library of books', `${n(F.pages)} pages and ${n(F.figures)} figures, ready to open.`)}
   ${fcard('teal', tile('search'), 'Search in your words', 'English, Hindi, or Hindi typed in English letters.', 'left top')}
-  ${fcard('green', tile('model-heart'), `${F.models3d} 3D models`, 'A diagram stands on your real table in AR.')}
-  ${fcard('purple', tile('stories'), 'Stories become films', 'Choose what happens, then talk to the characters.')}
+  ${fcard('green', demo('desk-prism'), 'Interactive 3D models', 'A diagram stands on your real table in AR.', '50% 40%')}
+  ${fcard('purple', demo('story-bloom'), 'Stories become films', 'Choose what happens, then talk to the characters.', '50% 62%')}
   ${fcard('teal', tile('mode-colour'), 'For every learner', 'One tap: colour blind, dyslexia, low vision, calm.')}
   ${fcard('orange', pr('developers'), 'Teachers and apps', 'Class films from a chapter; an SDK and REST API.', 'left top')}
 </div>`;
@@ -128,36 +130,48 @@ const flow = `<div class="pn" style="gap:12px">
   </div>
 </div>`;
 
-// ---- Wireframes / mock: the real app on a phone, step by step
+// ---- Wireframes / mock: the real app on a phone, step by step (frames from our own recordings)
 const ph = (k, src, head, pos = 'top') => `<div style="display:flex;flex-direction:column;align-items:center;gap:7px">
-  <div class="phone" style="width:146px;height:300px"><img src="${src}" style="object-position:${pos}" alt=""></div>
+  <div class="phone" style="width:150px;height:316px"><img src="${src}" style="object-position:${pos}" alt=""></div>
   <div style="display:flex;align-items:center;gap:6px;font-family:var(--font-head);font-weight:700;font-size:17px;line-height:1.05"><span style="width:26px;height:26px;flex:none">${ring(k)}</span>${head}</div></div>`;
-const wire = `<div class="pn" style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:start;padding-top:10px">
-  ${ph(1, raw('home-phone'), 'Open the site')}
-  ${ph(2, raw('scanner-phone'), 'Fit the page')}
-  ${ph(3, pr('lesson-volcano-40'), 'It comes alive', '50% 30%')}
-  ${ph(4, raw('figure-3d-dna-phone'), '3D on the desk')}
-  ${ph(5, raw('library-phone'), 'Or open the library')}
+const wire = `<div class="pn" style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;align-items:start;padding-top:4px">
+  ${ph(1, demo('scan-reading'), 'Point at a page')}
+  ${ph(2, demo('prism-beam'), 'It comes alive')}
+  ${ph(3, demo('prism-slider'), 'Drag a slider')}
+  ${ph(4, demo('desk-prism'), '3D on the desk')}
+  ${ph(5, demo('story-choice'), 'A story you steer')}
 </div>`;
 
-// ---- Architecture
-const box = (cls, head, lines, style = '') => `<div class="card" style="padding:9px 12px 10px;background:var(--w);${style}"><b style="font-family:var(--font-head);font-size:20px;line-height:1.05;display:block;color:var(--k)">${head}</b>${lines.map((l) => `<span style="display:block;font-size:14.5px;line-height:1.25">${l}</span>`).join('')}</div>`;
-const arch = `<div class="pn" style="display:grid;grid-template-columns:190px 34px 1fr 34px 236px;align-items:center">
-  <div class="yellow" style="display:flex;flex-direction:column;gap:10px">${box('', 'The phone (browser)', ['React + TypeScript', 'Camera + MindAR tracking', 'The lesson drawn on the page (WebGL)', 'WebXR / USDZ for 3D', 'Firebase Auth, Analytics'])}</div>
-  <div style="display:flex;justify-content:center">${arrow()}</div>
-  <div class="green" style="display:flex;flex-direction:column;gap:8px">
-    <div class="card" style="padding:9px 12px;background:var(--w)"><b style="font-family:var(--font-head);font-size:20px;color:var(--k)">Cloud Run: one gen2 service, asia-south1</b>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;font-size:14.5px;line-height:1.25;margin-top:4px">
-        <span>Lesson pipeline: read, build, voice, check</span><span>Page recognition (vectors + Decisions)</span>
-        <span>Search: hybrid, Hindi-aware</span><span>Story engine: plan, film, review</span>
-        <span>Gemini Live proxy: the voice tutor</span><span>REST API, SDK, developer keys</span></div></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      <div class="blue">${box('', 'Firestore', ['Lessons, library lessons, page index', 'Jobs, users, quotas, API keys'])}</div>
-      <div class="teal">${box('', 'Storage, Tasks, BigQuery', [`${n(F.books)} books, ${n(F.pageVectors)} page vectors`, 'Long jobs; learning analytics'])}</div>
-    </div>
+// ---- Architecture, low level: components, endpoints, protocols, stores
+const lld = (cls, head, sub, rows) => `<div class="card" style="background:var(--w);padding:7px 9px 8px;display:flex;flex-direction:column;gap:3px" ><div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px"><b style="font-family:var(--font-head);font-size:19px;line-height:1;color:var(--k)">${head}</b><span class="mono" style="font-size:10.5px;color:var(--pencil-soft)">${sub}</span></div>${rows.map((r) => `<div class="mono" style="font-size:12.2px;line-height:1.32">${r}</div>`).join('')}</div>`;
+const wire2 = (label) => `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:52px">${[...label.split('|')].map((l) => `<span class="mono" style="font-size:9.5px;line-height:1.1;text-align:center;color:var(--blue)">${l}</span>`).join('')}<svg viewBox="0 0 50 14" style="width:48px;height:14px"><path d="M2 7 H44 M38 2 L46 7 L38 12" fill="none" stroke="#2d2d2d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+const R = (verb, route, what) => `<b style="color:var(--green)">${verb}</b> ${route} <span style="color:var(--pencil-soft)">${what}</span>`;
+const arch = `<div class="pn" style="display:grid;grid-template-columns:198px 50px 1fr 50px 206px;align-items:center;gap:0">
+  <div class="yellow" style="display:flex;flex-direction:column;gap:7px">
+    ${lld('yellow', 'Client', 'React 19, Vite', ['getUserMedia camera', 'MindAR tracking (WebGL)', 'PixiJS 8: scene on page', 'LivingScene JSON + expr', 'three.js, WebXR, USDZ', 'Firebase Auth, Analytics'])}
+    ${lld('yellow', 'Embed SDK', '/sdk, /embed', ['script tag for other apps'])}
   </div>
-  <div style="display:flex;justify-content:center">${arrow()}</div>
-  <div class="red">${box('', 'Gemini on Vertex AI', ['3.1 Flash-Lite: fast first read', '4 Hydrogen: rich scene, quiz', '3.6 / 3.8 Flash: careful read, check', '3.8 Live: voice tutor', '3.8 TTS: narration, voices', 'Embedding 2: page vectors', 'Decisions API: yes/no grading', '4 Argon, Nano Banana, Omni: films'])}</div>
+  ${wire2('HTTPS|SSE|WSS')}
+  <div class="green" style="display:flex;flex-direction:column;gap:6px">
+    <div class="card" style="background:var(--w);padding:7px 10px 8px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-family:var(--font-head);font-size:18px;color:var(--k);line-height:1;white-space:nowrap">Cloud Run · Hono, Node 24</b><span class="mono" style="font-size:10.5px;color:var(--pencil-soft);white-space:nowrap">gen2 · asia-south1</span></div>
+      <div style="display:grid;grid-template-columns:1fr;gap:1px;margin-top:3px" class="mono">
+        <div style="font-size:11.4px;line-height:1.3">${R('POST', '/api/experiences', 'SSE: triage ‖ read → extract ‖ scene v1 → TTS → verify → save → scene v2, quiz')}</div>
+        <div style="font-size:11.4px;line-height:1.3">${R('POST', '/api/books/match', `embed 768-d → int8 cosine top-k (${n(F.pageVectors)} rows) → Decisions yes/no → lib_lesson`)}</div>
+        <div style="font-size:11.4px;line-height:1.3">${R('POST', '/api/pages/match', 'pageindex → the story film for that page')}</div>
+        <div style="font-size:11.4px;line-height:1.3">${R('GET ', '/api/search', `hybrid: ${n(F.searchVectors)} vectors + keywords, Hindi-aware`)}</div>
+        <div style="font-size:11.4px;line-height:1.3">${R('WSS ', '/api/live', 'Gemini Live proxy; tool calls move the scene')}</div>
+        <div style="font-size:11.4px;line-height:1.3">${R('REST', '/v1/lessons', 'API keys, usage metering, OpenAPI')}</div>
+        <div style="font-size:11.4px;line-height:1.3">${R('TASK', '/api/jobs/:id/run', 'Cloud Tasks: story and chapter films')}</div>
+      </div></div>
+    <div class="card red" style="background:var(--w);padding:6px 10px 7px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-family:var(--font-head);font-size:18px;line-height:1;color:var(--k)">Vertex AI: Gemini</b><span class="mono" style="font-size:10.5px;color:var(--pencil-soft)">18 roles, each with a fallback</span></div>
+      <div class="mono" style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px;font-size:11.4px;line-height:1.32;margin-top:2px"><span><b>3.1 Flash-Lite</b> quick read, scene v1</span><span><b>4 Hydrogen</b> scene v2, quiz</span><span><b>3.6/3.8 Flash</b> extract, verify</span><span><b>3.8 TTS · Live</b> voice, tutor</span><span><b>Embedding 2</b> page vectors</span><span><b>Decisions</b> yes/no grading</span></div></div>
+  </div>
+  ${wire2('gRPC|HTTPS')}
+  <div class="blue" style="display:flex;flex-direction:column;gap:7px">
+    ${lld('blue', 'Firestore', 'collections', ['experiences, lib_lessons', 'pageindex, stories, jobs', 'users, quota, devkeys'])}
+    ${lld('teal', 'Cloud Storage', 'bucket', ['library/books/**', 'index/pages int8 + meta', 'media: voices, films'])}
+    ${lld('blue', 'BigQuery', 'events', ['learning analytics'])}
+  </div>
 </div>`;
 
 // ---- Technologies: every job has a model chosen by measurement, and a fallback
@@ -180,12 +194,11 @@ const tech = `<div class="pn" style="gap:8px">
 // ---- Cost
 const cost1 = (colour, big, head, text) => `<div class="soft ${colour}" style="padding:12px 14px 13px;display:flex;flex-direction:column;gap:3px">
   <b style="font-family:var(--font-head);font-size:34px;line-height:1;color:var(--k)">${big}</b><b style="font-family:var(--font-head);font-size:19px;line-height:1.1">${head}</b><span style="font-size:15px;line-height:1.2">${text}</span></div>`;
-const cost = `<div class="pn" style="gap:12px">
-  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+const cost = `<div class="pn" style="gap:16px;justify-content:center">
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
     ${cost1('red', `$${P.costUsd.toFixed(2)}`, 'One new lesson', 'Read, build, voice and check a page it has never seen (average of 10 test pages).')}
-    ${cost1('green', '$0', 'A page made before', 'A library page\'s lesson is stored and shared: the next reader pays nothing.')}
+    ${cost1('green', '$0', 'A page made before', 'The lesson is stored with the page and shared: the next reader pays nothing.')}
     ${cost1('blue', '< $0.001', 'Recognising a page', 'One image embedding and one yes/no check.')}
-    ${cost1('purple', '$12 to $23', 'A story film, once', 'Then free for every reader of that story.')}
   </div>
   <div class="card" style="padding:12px 16px;display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:center">
     <div><b style="font-family:var(--font-head);font-size:22px">A class of 40 reads the same page</b><div style="font-size:16px;margin-top:3px">One lesson is made; 39 students open it at once. That is under <b>$0.002 a student</b> for the page, and nothing for the next class.</div></div>
@@ -193,11 +206,12 @@ const cost = `<div class="pn" style="gap:12px">
   </div>
 </div>`;
 
-// ---- Snapshots
-const snap = (src, label, style = '') => `<figure style="margin:0;position:relative;${style}">${win(src)}<figcaption style="position:absolute;left:8px;bottom:6px;font-family:var(--font-head);font-weight:700;font-size:14px;background:var(--postit);border:1.5px solid var(--pencil);border-radius:5px;padding:2px 7px 0">${label}</figcaption></figure>`;
-const snaps = `<div class="pn" style="display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:auto auto;gap:14px 12px;align-content:center">
-  ${snap(pr('library-3d'), 'The 3D library')}${snap(pr('search-hindi'), 'Search in Hindi')}${snap(pr('figure-3d-heart'), 'A 3D model')}${snap(pr('home-stories'), 'Story films')}
-  ${snap(pr('every-learner-colour'), 'For every learner')}${snap(pr('a11y-settings'), 'Access settings')}${snap(pr('home-teachers'), 'Class films')}${snap(pr('developers'), 'For developers')}
+// ---- Snapshots: our phone recordings on the left, the site on the right
+const dph = (src, label, pos = 'top') => `<figure style="margin:0;display:flex;flex-direction:column;align-items:center;gap:5px"><div class="phone" style="width:118px;height:252px"><img src="${src}" style="object-position:${pos}" alt=""></div><figcaption style="font-family:var(--font-head);font-weight:700;font-size:14px">${label}</figcaption></figure>`;
+const snap = (src, label) => `<figure style="margin:0;position:relative">${win(src)}<figcaption style="position:absolute;left:8px;bottom:6px;font-family:var(--font-head);font-weight:700;font-size:14px;background:var(--postit);border:1.5px solid var(--pencil);border-radius:5px;padding:2px 7px 0">${label}</figcaption></figure>`;
+const snaps = `<div class="pn" style="display:grid;grid-template-columns:540px 1fr;gap:16px;align-items:center">
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${dph(demo('prism-spectrum'), 'The spectrum')}${dph(demo('prism-rainbow'), 'The raindrop')}${dph(demo('desk-prism-2'), 'On the desk')}${dph(demo('story-dream'), 'A story film')}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${snap(pr('library-3d'), 'The 3D library')}${snap(pr('search-hindi'), 'Search in Hindi')}${snap(pr('every-learner-colour'), 'For every learner')}${snap(pr('developers'), 'For developers')}</div>
 </div>`;
 
 // ---- Performance and evaluation
@@ -235,7 +249,7 @@ const future = `<div class="pn" style="display:grid;grid-template-columns:repeat
   ${fut('green', 'Next in the product', [['Classroom mode:', 'a teacher assigns pages and sees who understood.'], ['More Indian languages:', 'Hindi works today; state-board languages next.'], ['Low bandwidth:', 'lessons kept on the phone for weak internet.']])}
   ${fut('blue', 'Every lesson shared', [['Same page, same lesson:', 'any page made once opens free for the next reader, not only library pages.'], ['Publishers:', 'their own books in the library, with films of their stories.']])}
   ${fut('red', 'How it earns', [['Free for students,', 'with a daily limit.'], ['Schools pay per seat;', 'apps pay per lesson through the API, already built.'], ['Publishers order films', 'of their books, made once.']])}
-  <div class="card" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);padding:9px 6px;text-align:center">${[[`${F.weeks} weeks`, 'from idea to live'], [n(F.commits), 'commits'], [`${n(F.lines)}+`, 'lines of TypeScript'], [n(F.tests), 'automated tests'], [`${F.modelRoles} jobs`, `on ${F.models} Google models`]].map(([v, l], i) => `<div style="${i ? 'border-left:1.5px dashed var(--pencil-faint);' : ''}"><b style="font-family:var(--font-head);font-size:24px;line-height:1;display:block">${v}</b><span style="font-size:14px">${l}</span></div>`).join('')}</div>
+  <div class="card" style="grid-column:1/-1;padding:9px 12px"><b style="font-family:var(--font-head);font-size:18px">Our evaluation sets, run again on every change</b><div style="display:grid;grid-template-columns:repeat(5,1fr);margin-top:4px;text-align:center">${[[`${F.pipeline.pages} pages`, `${F.pipeline.values[1]} known numbers`], [`${F.planted.cases}`, 'planted mistakes'], [`${F.match.photos}`, 'phone photos of pages'], [`${F.search.questions}`, 'labelled search questions'], [n(F.tests), 'automated tests']].map(([v, l], i) => `<div style="${i ? 'border-left:1.5px dashed var(--pencil-faint);' : ''}"><b style="font-family:var(--font-head);font-size:23px;line-height:1;display:block">${v}</b><span style="font-size:13.5px">${l}</span></div>`).join('')}</div></div>
 </div>`;
 
 // ---- Links
