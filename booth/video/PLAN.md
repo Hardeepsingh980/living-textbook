@@ -2,7 +2,7 @@
 
 ## The story in one line
 
-A plain printed page, a phone, and the page comes alive. Then the proof that it works with ANY page: one we draw by hand, live, that the app has never seen.
+A plain printed page, a phone, and the page comes alive. Then the proof that it works with ANY page: a page from a book the app has never seen, made into a lesson while you watch.
 
 ## How it stays real (not AI slop)
 
@@ -18,7 +18,7 @@ A plain printed page, a phone, and the page comes alive. Then the proof that it 
 | --- | --- | --- |
 | 0:00 to 0:10 | **HOOK.** Shot A1: the class 10 Science book open at the prism (page 167). A hand brings the phone over it. The rainbow spreads out of the printed prism, on the paper. | The page's own sound from the app. No voice yet. One caption: "A normal printed page." |
 | 0:10 to 0:30 | Webcam V1, full screen, then shrinks to a corner. | "This is a normal class 10 science book..." (V1) |
-| 0:30 to 1:05 | **THE PROOF.** Shot A2: you draw a simple circuit on a blank sheet with a pen (sped up 4x), then point the phone at it. A timer counts. The drawing starts to move at about 7 s; the voice starts. | V2 over the drawing, then the app's voice. |
+| 0:30 to 1:05 | **THE PROOF.** Shot A2: a book that is not in our library (a guide book, a magazine, any printed page with a diagram). Point the phone at it. A timer counts in real time. The diagram starts to move at about 7 s; the voice starts. | The app's voice. Captions: "A book the app has never seen." and "Real time. No cuts." |
 | 1:05 to 1:35 | Shot A3: you ask the tutor out loud, "What happens if I add one more cell?" It stops, answers, the slider moves and the bulb gets brighter. | Your question and the tutor's answer, real sound. |
 | 1:35 to 1:55 | Shot A4: the heart in 3D standing on the real table; you walk the phone around it. | V3, short. |
 | 1:55 to 2:15 | Shot A5: the demo book's story page (The Tiger, the Brahman and the Jackal). The film plays; you pick a choice. | The film's own sound, then V4 over the end. |
@@ -37,20 +37,19 @@ Before each take: clap once in front of both (I use it to line them up), and say
 | Shot | What to do | Length |
 | --- | --- | --- |
 | A1 | Science book, page 167 (prism). Start with the phone out of frame, bring it over the page, hold still. Let the rainbow play 8 s. | 20 s |
-| A2 | A blank A4 sheet. Draw a battery, a switch and a bulb in a loop with a black marker (big, thick lines, about 1 minute). Then scan it. Keep holding until the voice has said its first sentence. Do NOT cut while it is thinking. | 1 min 30 s |
-| A3 | Same page as A2 once it is alive. Tap the mic, ask: "What happens if I add one more cell?" Let it answer fully. Then drag the slider yourself. | 45 s |
+| A2 | A page from any book that is NOT in the app's library and NOT one of our demo pages: a guide book, a reference book, a magazine, a printout. Pick a page with one clear diagram (a circuit, a lens, a cell). Scan it and keep holding until the voice has said its first sentence. Do NOT cut while it is thinking. Try two or three different pages and keep the best. | 1 min |
+| A3 | Same page as A2 once it is alive. Tap the mic and ask a short question about the diagram (for a circuit: "What happens if I add one more cell?"). Let it answer fully. Then drag a slider if the lesson has one. | 45 s |
 | A4 | Any lesson with a 3D model (the heart, demo book page 17). Tap "On my desk", place the heart on the table, walk the phone slowly half way round it. | 30 s |
 | A5 | Demo book page 19 (The Tiger, the Brahman, and the Jackal). Scan; let the film play to the first choice; tap one choice. | 45 s |
 | A6 | Close the book slowly with one hand, the phone lowered. Just the book and the hand. | 10 s |
 
-If A2 fails on a hand drawing, do A2 on demo book page 2 (the circuit) instead, and tell me: I will change V2.
+If no outside book works well, do A2 on any other page of the class 10 Mathematics book that is not on our flag list, and tell me which page.
 
 ## 2. Webcam lines for you to record (V1 to V7)
 
 Face the webcam, eye level, a window or lamp in front of you, quiet room. Say each line 2 times. Pause 2 s before and after. It does not need to be word for word: say it the way you would say it to a judge.
 
 - **V1 (20 s):** "This is a normal class 10 science book. Every student in India has one like it. The drawings are flat: a prism is a triangle and seven lines. I'm Hardeep, this is Ritul, we're Team Malwa from India. We built Living Textbook: point your phone at any page of any book, and it comes alive."
-- **V2 (10 s):** "But that page could be prepared in advance. So let's try a page that did not exist a minute ago. I'll draw it."
 - **V3 (8 s):** "A diagram from the page can stand on your table in 3D. You can walk round it."
 - **V4 (8 s):** "Story pages become short films, and you choose what happens."
 - **V5 (15 s):** "There is a library of 121 school books inside, about twenty thousand pages. You can search in English or Hindi, and every lesson has modes for colour blindness, dyslexia and low vision."
@@ -68,4 +67,4 @@ Ritul can say V4 and V5, so both of you are in it.
 
 ## 4. What I need back
 
-Put the files in `booth/video/raw/` with their names: `A1-take1-camera.mp4`, `A1-take1-screen.mp4`, ..., `V1-take1.mp4`. Tell me which take you liked best, if you have a favourite.
+Put the files in `booth/video/raw/` with their names: `A1-take1-camera.mp4`, `A1-take1-screen.mp4`, ..., `V1-take1.mp4` (there is no V2). Tell me which take you liked best, if you have a favourite.
