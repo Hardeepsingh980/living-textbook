@@ -43,4 +43,10 @@ await page.pdf({ path: out, width: '10in', height: '5.625in', printBackground: t
 // previews of the cover and the new-title slide, to check the added text sits right
 await page.screenshot({ path: path.join(deck, 'pdf-cover.png'), clip: { x: 0, y: 0, width: 1600, height: 900 } });
 await browser.close();
-console.log(out);
+// compress to under 5 MB for the upload form (images at 200 dpi, JPEG 85; the links stay)
+const { execFileSync } = await import('node:child_process');
+const tmp = out.replace(/\.pdf$/, '.big.pdf');
+fs.renameSync(out, tmp);
+execFileSync('gs', ['-q', '-dNOPAUSE', '-dBATCH', '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6', '-dPDFSETTINGS=/ebook', '-dDownsampleColorImages=true', '-dColorImageResolution=200', '-dColorImageDownsampleType=/Bicubic', '-dAutoFilterColorImages=false', '-dColorImageFilter=/DCTEncode', '-dJPEGQ=85', `-sOutputFile=${out}`, tmp]);
+fs.rmSync(tmp);
+console.log(`${out}: ${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);
