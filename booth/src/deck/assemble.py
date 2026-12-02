@@ -103,6 +103,15 @@ def main():
         pic._element.nvPicPr.cNvPr.set('descr', alt)
         pic.name = f'Panel: {panel}'
         s.notes_slide.notes_text_frame.text = notes
+        lf = PANELS / f'{panel}.links.json'
+        if lf.exists():
+            import json
+            from pptx.enum.shapes import MSO_SHAPE
+            for k in json.loads(lf.read_text()):
+                box = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.4 + k['x'] / 100), Inches(1.28 + k['y'] / 100), Inches(k['w'] / 100), Inches(k['h'] / 100))
+                box.fill.background(); box.line.fill.background()
+                box.click_action.hyperlink.address = k['href']
+                box.name = f"Link: {k['href']}"
 
     # drop the template's own instruction slide (slide 2)
     ids = prs.slides._sldIdLst

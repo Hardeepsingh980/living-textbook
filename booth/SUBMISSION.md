@@ -2,8 +2,8 @@
 
 | Field | What to submit |
 | --- | --- |
-| Pitch deck | `booth/print/Living-Textbook-final-pitch.pptx` (on the organiser's template; build: `node booth/src/deck/render.mjs && python3 booth/src/deck/assemble.py`) |
-| Video demonstration | 3 to 4 minutes. Put its link on slide 13 of the deck before you upload it. |
+| Pitch deck | `booth/print/Living-Textbook-final-pitch.pptx` and the same as `.pdf` (on the organiser's template; build: `node booth/src/deck/render.mjs && python3 booth/src/deck/assemble.py && node booth/src/deck/pdf.mjs`) |
+| Video demonstration | https://drive.google.com/drive/folders/11KKeFsG7Gus8JYLqltRz_mbrdihxLl-Y?usp=sharing (3 min 35 s; file: booth/video/made/living-textbook-demo.mp4). Also on slide 13 of the deck. |
 | Deployed prototype | https://living-book-945707801757.asia-south1.run.app |
 | GitHub repository | https://github.com/Hardeepsingh980/living-textbook (push the latest commits first) |
 | Brief description | Below. |

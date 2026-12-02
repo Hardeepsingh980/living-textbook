@@ -13,7 +13,8 @@ const tpl = (n) => `file://${path.join(deck, 'tpl', `p-${String(n).padStart(2, '
 const panel = (name) => `file://${path.join(deck, `${name}.png`)}`;
 // slide: [template page, panel, extra html]. 1 inch = 160 px on a 1600 x 900 page.
 const IN = 160;
-const body = (name) => `<img class="body" src="${panel(name)}" style="left:${0.4 * IN}px;top:${1.28 * IN}px;width:${9.2 * IN}px;height:${3.95 * IN}px">`;
+const linksOf = (name) => { const f = path.join(deck, `${name}.links.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : []; };
+const body = (name) => `<img class="body" src="${panel(name)}" style="left:${0.4 * IN}px;top:${1.28 * IN}px;width:${9.2 * IN}px;height:${3.95 * IN}px">${linksOf(name).map((k) => `<a href="${k.href}" style="position:absolute;display:block;left:${(0.4 + k.x / 100) * IN}px;top:${(1.28 + k.y / 100) * IN}px;width:${(k.w / 100) * IN}px;height:${(k.h / 100) * IN}px"></a>`).join('')}`;
 const SLIDES = [
   [1, null, `<div class="cover-v" style="left:432px;top:637px">Team Malwa (India)</div><div class="cover-v" style="left:555px;top:685px">Hardeep Singh</div><div class="cover-v" style="left:574px;top:732px">Theme 4, Media,</div><div class="cover-v" style="left:574px;top:778px">Content &amp; Digital</div><div class="cover-v" style="left:574px;top:824px">Experiences</div>
     <img class="body" src="${panel('cover')}" style="left:${5.7 * IN}px;top:${3.12 * IN}px;width:${3.95 * IN}px;height:${2.29 * IN}px">`],

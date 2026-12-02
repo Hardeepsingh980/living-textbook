@@ -27,6 +27,8 @@ for (const j of jobs) {
   // anything that spills past the panel is a layout bug: report it
   const spill = await p.evaluate(({ W, H }) => [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > W + 1 || r.bottom > H + 1); }).slice(0, 3).map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}x${Math.round(e.getBoundingClientRect().bottom)}`), { W: j.W, H: j.H });
   await p.screenshot({ path: path.join(out, `${j.name}.png`), omitBackground: j.name === 'cover' });
+  const links = await p.evaluate(() => [...document.querySelectorAll('[data-href]')].map((e) => { const r = e.getBoundingClientRect(); return { href: e.dataset.href, x: r.x, y: r.y, w: r.width, h: r.height }; }));
+  if (links.length) fs.writeFileSync(path.join(out, `${j.name}.links.json`), JSON.stringify(links));
   console.log(`${j.name}${spill.length ? `  SPILL: ${spill.join(' | ')}` : ''}`);
   await ctx.close();
 }
