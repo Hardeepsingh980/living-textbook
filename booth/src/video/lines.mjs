@@ -57,7 +57,8 @@ if (srcs.length > 1) {
     const c = cl.slice(best.i, best.j + 1);
     const start = Math.max(0, c[0].start - 0.25), end = Math.min(total, c.at(-1).end + 0.4);
     if (result[best.id]) report.push(`${best.id} is in two files; keeping ${path.basename(file)}`);
-    result[best.id] = { source: path.resolve(file), start: +start.toFixed(2), end: +end.toFixed(2), text: best.text, score: +best.sc.toFixed(2), clauses: c.map((x) => ({ start: +x.start.toFixed(2), end: +x.end.toFixed(2), text: x.text })) };
+    // the whole file is used: one file holds one line, and nothing the speaker said may be cut
+    result[best.id] = { source: path.resolve(file), start: 0, end: +(total - 0.05).toFixed(2), text: best.text, score: +best.sc.toFixed(2), clauses: c.map((x) => ({ start: +x.start.toFixed(2), end: +x.end.toFixed(2), text: x.text })) };
     console.log(`${path.basename(file).padEnd(12)} ${best.id.padEnd(4)} ${best.sc.toFixed(2)}  ${start.toFixed(1)}-${end.toFixed(1)}  ${best.text.slice(0, 100)}`);
   }
   const missing = Object.keys(LINES).filter((id) => !result[id]);
