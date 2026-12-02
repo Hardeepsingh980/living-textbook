@@ -40,7 +40,7 @@ SLIDES = {
         'We test with known answers and with mistakes planted on purpose. Every result here can be run again from the repository.'),
     13: ('future', None, 'Future development and business model: classroom mode, more Indian languages, low bandwidth, every lesson shared, publishers; free for students, schools per seat, apps per lesson, publisher films. Evaluation sets: 10 pages with 27 known numbers, 234 planted mistakes, 283 phone photos, 70 labelled search questions, 475 automated tests.',
         'Next: classrooms, more Indian languages, and sharing every lesson. Students are free; schools, apps and publishers pay.'),
-    14: ('links', 'Links: GitHub repository, demo video and the product', 'Links to the GitHub repository, the demo video, the live product, the scanner and the developer docs, with a QR code to the product.',
+    14: ('links', 'Provide links to your:', 'Links to the GitHub repository, the demo video, the live product, the scanner and the developer docs, with a QR code to the product.',
         'Scan the code to try it now.'),
     15: ('gcp', 'How we use Gemini, Cloud Run, Firestore and Firebase', 'How the solution uses Gemini on Vertex AI, Cloud Run, Firestore and Firebase.',
         'This answers the four platforms the brief asks about.'),

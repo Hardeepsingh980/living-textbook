@@ -17,6 +17,11 @@ const boothCss = fs.readFileSync(path.resolve(here, '../booth.css'), 'utf8');
 const fonts = baseFonts.replace('family=Kalam', 'family=Noto+Sans:wght@400;700&family=Kalam');
 const shot = (name) => `file://${path.resolve(here, '../../book/shots', name)}`;
 const P = F.pipeline;
+// timings that follow the voiceover (written by edit.mjs from the line times); without the file, the defaults below
+const timingFile = path.resolve(here, '../../video/made/timing.json');
+const T = fs.existsSync(timingFile) ? JSON.parse(fs.readFileSync(timingFile, 'utf8')) : {};
+const st = (i, x) => T.M1?.stages?.[i] ?? 0.9 + (x / 100) * 4.2;
+const cd = (i) => T.M3?.cards?.[i] ?? [0.8, 1.5, 2.2, 2.9][i];
 
 const css = `
   :root { --W: 1920px; --H: 1080px; --red: #e03e3e; --red-w: #ffe1e1; --blue: #2d5da1; --blue-w: #dbe7f7; --green: #2a8048; --green-w: #e2f5e3; --yellow-w: #fff6c4; --purple: #7b4bb3; --purple-w: #efe5fa; --teal: #16827a; --teal-w: #dcf3f0; }
@@ -37,18 +42,18 @@ const dots = `<svg class="dots" aria-hidden="true"><defs><pattern id="dp" width=
 
 // ---- M1: how a page becomes a lesson
 const stepT = [[P.firstWords, 'it reads the page', 'Gemini 3.1 Flash-Lite'], [P.firstPicture, 'the drawing moves', 'the first scene, on the paper'], [P.voice, 'the voice starts', 'Gemini 3.8 TTS'], [P.checked, 'checked and complete', 'a second model checks every number']];
-const M1 = { length: 9, html: `${dots}<div class="stage">
+const M1 = { length: T.M1?.length ?? 9, html: `${dots}<div class="stage">
   <span class="kick in" style="${d(0)}">A page it has never seen</span>
   <h1 class="in" style="${d(0.2)}">From photo to a checked lesson</h1>
   <div style="position:relative;margin-top:150px;height:460px">
     <div style="position:absolute;left:0;right:0;top:66px;height:12px;background:#ece7df;border-radius:6px"></div>
-    <div class="grow" style="position:absolute;left:0;right:0;top:66px;height:12px;background:var(--red);border-radius:6px;${d(0.9)}"></div>
-    ${stepT.map(([t, head, sub], i) => { const x = 12.5 + i * 25; return `<div class="in" style="position:absolute;left:${x}%;top:0;margin-left:-200px;width:400px;text-align:center;${d(0.9 + (x / 100) * 4.2)}">
+    <div class="grow" style="position:absolute;left:0;right:0;top:66px;height:12px;background:var(--red);border-radius:6px;${d(0.9)};animation-duration:${Math.max(1, st(3, 87.5) - 0.9 + 0.3).toFixed(2)}s"></div>
+    ${stepT.map(([t, head, sub], i) => { const x = 12.5 + i * 25; return `<div class="in" style="position:absolute;left:${x}%;top:0;margin-left:-200px;width:400px;text-align:center;${d(st(i, x))}">
       <div class="card" style="display:inline-block;background:var(--postit);padding:12px 22px 6px;font-family:var(--font-head);font-weight:700;font-size:66px;line-height:1">${t.toFixed(1)} s</div>
       <div style="font-family:var(--font-head);font-weight:700;font-size:46px;margin-top:26px;line-height:1.1">${head}</div>
       <div style="font-size:30px;color:var(--pencil-soft);margin-top:8px;line-height:1.2">${sub}</div></div>`; }).join('')}
   </div>
-  <div class="in" style="${d(6.2)};display:flex;align-items:center;gap:18px;font-size:34px;margin-top:auto">${tick.replace('<svg', '<svg style="width:44px;height:44px"')}<span><b style="font-family:var(--font-head)">Saved with the page.</b> The next student opens it at once, for free.</span></div>
+  <div class="in" style="${d(T.M1?.saved ?? 6.2)};display:flex;align-items:center;gap:18px;font-size:34px;margin-top:auto">${tick.replace('<svg', '<svg style="width:44px;height:44px"')}<span><b style="font-family:var(--font-head)">Saved with the page.</b> The next student opens it at once, for free.</span></div>
   <div class="cap" style="position:absolute;right:120px;bottom:40px;font-size:22px;color:var(--pencil-soft)">Medians of 10 test pages on Cloud Run, 30 Nov 2026</div>
 </div>` };
 
@@ -73,16 +78,16 @@ const M2 = { length: 8, html: `${dots}<div class="stage">
 // ---- M3: the test results, counting up
 const count = (to, delay, suffix = '', from = 0) => `<b class="num" data-to="${to}" data-from="${from}" data-delay="${delay}" data-suffix="${suffix}" style="font-family:var(--font-head);font-size:96px;line-height:1;color:var(--green)">${from}${suffix}</b>`;
 const res = (big, head, sub, delay) => `<div class="card in" style="background:var(--green-w);padding:36px 34px 38px;${d(delay)}"><div style="white-space:nowrap">${big}</div><div style="font-family:var(--font-head);font-weight:700;font-size:40px;margin-top:10px;line-height:1.1">${head}</div><div style="font-size:27px;color:var(--pencil-soft);margin-top:6px">${sub}</div></div>`;
-const M3 = { length: 8, html: `${dots}<div class="stage">
+const M3 = { length: T.M3?.length ?? 8, html: `${dots}<div class="stage">
   <span class="kick in" style="${d(0)}">Tested on purpose</span>
   <h1 class="in" style="${d(0.2)}">Known answers. Planted mistakes.</h1>
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:34px;margin:auto 0">
-    ${res(`${count(P.values[0], 0.9)}<span style="font-family:var(--font-head);font-size:46px;color:var(--green)"> / ${P.values[1]}</span>`, 'numbers read right', '10 test pages', 0.8)}
-    ${res(`${count(F.planted.cases, 1.6)}<span style="font-family:var(--font-head);font-size:46px;color:var(--green)"> / ${F.planted.cases}</span>`, 'planted mistakes caught', 'wrong numbers, false sentences', 1.5)}
-    ${res(`${count(0, 2.3, '', 0)}`, 'wrong pages named', `in ${F.match.photos} phone photos`, 2.2)}
-    ${res(`${count(99.2, 3.0, '%')}`, 'pages recognised', `${F.match.right[0]} of ${F.match.right[1]} photos`, 2.9)}
+    ${res(`${count(P.values[0], cd(0) + 0.1)}<span style="font-family:var(--font-head);font-size:46px;color:var(--green)"> / ${P.values[1]}</span>`, 'numbers read right', '10 test pages', cd(0))}
+    ${res(`${count(F.planted.cases, cd(1) + 0.1)}<span style="font-family:var(--font-head);font-size:46px;color:var(--green)"> / ${F.planted.cases}</span>`, 'planted mistakes caught', 'wrong numbers, false sentences', cd(1))}
+    ${res(`${count(0, cd(2) + 0.1, '', 0)}`, 'wrong pages named', `in ${F.match.photos} phone photos`, cd(2))}
+    ${res(`${count(99.2, cd(3) + 0.1, '%')}`, 'pages recognised', `${F.match.right[0]} of ${F.match.right[1]} photos`, cd(3))}
   </div>
-  <div class="in" style="${d(4.6)};font-size:30px;color:var(--pencil-soft)">Every test runs again from our GitHub repository. ${F.tests} automated tests run on every change.</div>
+  <div class="in" style="${d(T.M3?.foot ?? 4.6)};font-size:30px;color:var(--pencil-soft)">Every test runs again from our GitHub repository. ${F.tests} automated tests run on every change.</div>
 </div>
 <script>window.__frame = (t) => { for (const e of document.querySelectorAll('.num')) { const to = +e.dataset.to, from = +e.dataset.from, d0 = +e.dataset.delay; const k = Math.max(0, Math.min(1, (t - d0) / 1.4)); const e2 = 1 - Math.pow(1 - k, 3); const v = from + (to - from) * e2; e.textContent = (to % 1 ? v.toFixed(1) : Math.round(v)) + e.dataset.suffix; } };</script>` };
 
